@@ -142,9 +142,18 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <div><h2>Spaardoelen</h2><p>Voortgang op de gekozen peildatum</p></div><span className="summary-icon peach"><Flag size={19} /></span>
       </div>
         {goals.map(goal => <section className="goal-progress" key={goal.id}>
-          <h3>{goal.name}</h3><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
-          <progress max={100} value={Math.min(100, Math.max(goal.pct, 0))} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
-          <div className="goal-meta"><b>{goal.pct}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div>
+          <h3>{goal.name}</h3>
+          {goal.kind === 'debt-free'
+            ? <><p className="goal-balance">{goal.remaining === null ? 'Geen volledige stand op deze peildatum.'
+                : goal.remaining === 0 ? <strong>Schuldenvrij</strong>
+                  : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
+              {goal.pct !== null && <>
+                <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
+                <div className="goal-meta"><b>{goal.pct}% afgelost</b><span>Hoogste schuldstand {euros(goal.peak)}</span></div>
+              </>}</>
+            : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
+              <progress max={100} value={Math.min(100, Math.max(goal.pct, 0))} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
+              <div className="goal-meta"><b>{goal.pct}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
           <p>{goal.assetNames.join(', ')}</p>
         </section>)}
         {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}

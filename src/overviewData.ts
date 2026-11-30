@@ -1,4 +1,4 @@
-import { history, isDebt, kinds, monthlyReturns, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts'
+import { activeOn, history, isDebt, kinds, monthlyReturns, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts'
 
 export type OverviewRange = 3 | 6 | 12 | 'all'
 type Month = { month: string; contribution: number | null; gain: number | null }
@@ -29,6 +29,25 @@ function monthlySeries(data: Ledger, from: string, date: string): Month[] {
   return months
 }
 
+function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string) {
+  const changes = new Map<string, number>()
+  for (const id of assetIds) {
+    let previous = 0
+    for (const point of history(data, id)) {
+      if (point.date > date) break
+      changes.set(point.date, (changes.get(point.date) ?? 0) + point.cents - previous)
+      previous = point.cents
+    }
+  }
+  let debt = 0
+  let peak = 0
+  for (const day of [...changes.keys()].sort()) {
+    debt += changes.get(day)!
+    peak = Math.max(peak, debt)
+  }
+  return peak
+}
+
 export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string) {
   const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort()
   const from = firstDate(date, range, dates)
@@ -56,10 +75,21 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
   const debtChange = chart.length > 1 ? { from: chart[0].date, cents: chart.at(-1)!.debt - chart[0].debt } : null
 
   const goals = data.preferences.goals.map(goal => {
-    const value = snapshot(data, date, goal.assetIds).total
+    const assets = data.assets.filter(row => goal.assetIds.includes(row.id))
+    const assetNames = assets.map(row => row.name)
+    const balance = snapshot(data, date, goal.assetIds)
+    const detail = { id: goal.id, name: goal.name, cents: goal.cents, assetNames }
+    if (goal.cents === 0) {
+      const known = assets.every(asset => !activeOn(asset, date) || balance.rows.some(row => row.id === asset.id))
+      const remaining = known ? balance.debts : null
+      const peak = peakDebtThrough(data, goal.assetIds, date)
+      const pct = remaining === null ? null : remaining === 0 ? 100
+        : Math.min(99, Math.round((peak - remaining) / peak * 100))
+      return { ...detail, kind: 'debt-free' as const, value: remaining, remaining, pct, peak }
+    }
+    const value = balance.total
     const pct = Math.round(value / goal.cents * 100)
-    const assetNames = data.assets.filter(row => goal.assetIds.includes(row.id)).map(row => row.name)
-    return { id: goal.id, name: goal.name, cents: goal.cents, value, pct, remaining: Math.max(0, goal.cents - value), assetNames }
+    return { ...detail, kind: 'savings' as const, value, pct, remaining: Math.max(0, goal.cents - value) }
   })
 
   return {

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react'
 import { changes, csv, decrypt, encrypt } from './backup.ts'
-import { inputCents, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
+import { allowsZeroGoal, inputCents, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
 import { Dialog, errorText } from './ui.tsx'
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string }
@@ -38,9 +38,11 @@ export function Settings({ data, save, restore, offline }: {
     setBusy(true)
     try {
       const savedGoals = goals.map(({ id, name, amount, assetIds }) => {
-        const cents = amount.trim() ? parseCents(amount) : 0
-        if (!name.trim() || cents <= 0 || !assetIds.length) {
-          throw new Error('Vul voor elk spaardoel een naam en positief streefbedrag in en kies minstens één post.')
+        if (!name.trim() || !assetIds.length) throw new Error('Vul voor elk spaardoel een naam in en kies minstens één post.')
+        const cents = parseCents(amount)
+        if (cents < 0) throw new Error('Vul een streefbedrag van € 0 of hoger in.')
+        if (cents === 0 && !allowsZeroGoal(data.assets, assetIds)) {
+          throw new Error('Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.')
         }
         return { id, name: name.trim(), cents, assetIds }
       })
@@ -77,6 +79,7 @@ export function Settings({ data, save, restore, offline }: {
                 {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
               </label>)}
             </fieldset>
+            {allowsZeroGoal(data.assets, assetIds) && <p className="field-note">Vul € 0 in als streefbedrag om schuldenvrij te worden.</p>}
             <button type="button" className="text-button" disabled={busy}
               onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError('') }}>Doel verwijderen</button>
           </div>

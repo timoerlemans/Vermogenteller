@@ -37,6 +37,10 @@ export function isDebt(kind: Kind) {
   return kind === 'debt' || kind === 'mortgage'
 }
 
+export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly string[]) {
+  return assetIds.length > 0 && assetIds.every(id => assets.some(asset => asset.id === id && isDebt(asset.kind)))
+}
+
 export function blank(): Ledger {
   return { assets: [], measurements: [], contributions: [], preferences: { rhythm: 'month', chart: 'line', goals: [] } }
 }
@@ -125,6 +129,10 @@ export function changeCategory(data: Ledger, assetId: string, kind: Kind, availa
   const asset = data.assets.find(row => row.id === assetId)
   if (!asset) throw new Error('Deze post bestaat niet meer.')
   if (asset.kind === kind && asset.availability === availability) return data
+  if (isDebt(asset.kind) && !isDebt(kind) &&
+      data.preferences.goals.some(goal => goal.cents === 0 && goal.assetIds.includes(assetId))) {
+    throw new Error('Pas eerst het schuldenvrije spaardoel aan waarin deze post meetelt.')
+  }
   if (isDebt(kind) && data.measurements.some(row => row.assetId === assetId && row.cents < 0)) {
     throw new Error('Corrigeer eerst de negatieve standen voordat je deze post als hypotheek of schuld kunt indelen.')
   }
@@ -357,14 +365,16 @@ export function validate(value: unknown): Ledger {
   const storedGoals = Object.hasOwn(value.preferences, 'goals') ? value.preferences.goals
     : goal === null ? [] : record(goal) ? [{ ...goal, id: 'legacy-goal' }] : undefined
   if (!Array.isArray(storedGoals)) throw error
+  const cleanAssets = [...assets.values()]
   const goalIds = new Set<string>()
   const goals = storedGoals.map((row): Goal => {
     if (!record(row) || !nonempty(row.id) || goalIds.has(row.id) ||
-        !nonempty(row.name) || !validCents(row.cents) || row.cents <= 0 ||
+        !nonempty(row.name) || !validCents(row.cents) || row.cents < 0 ||
         !Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
-        !row.assetIds.every(id => typeof id === 'string' && assets.has(id))) throw error
+        !row.assetIds.every(id => typeof id === 'string' && assets.has(id)) ||
+        (row.cents === 0 && !allowsZeroGoal(cleanAssets, row.assetIds))) throw error
     goalIds.add(row.id)
     return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds }
   })
-  return { assets: [...assets.values()], measurements, contributions, preferences: { rhythm, chart, goals } }
+  return { assets: cleanAssets, measurements, contributions, preferences: { rhythm, chart, goals } }
 }

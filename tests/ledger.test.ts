@@ -61,6 +61,25 @@ test('een versleutelde back-up behoudt alle spaardoelen en hun eigen posten', as
   assert.deepEqual((await decrypt(await encrypt(withGoals, password), password)).preferences, withGoals.preferences)
 })
 
+test('een doel van nul euro kan worden hersteld als alleen schulden en hypotheken meetellen', async () => {
+  const data = addAsset(fixture(), { id: 'mortgage', name: 'Woninglening', kind: 'mortgage' }, '2026-01-31', 500_000)
+  const goal = { id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['debt', 'mortgage'] }
+  data.preferences.goals = [goal]
+  const password = 'een eigen back-upwachtwoord'
+  assert.deepEqual((await decrypt(await encrypt(data, password), password)).preferences.goals, [goal])
+  for (const assetIds of [[], ['cash'], ['cash', 'debt'], ['debt', 'onbekend']]) {
+    assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, assetIds }] } }), /ongeldig/)
+  }
+  assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, cents: -1 }] } }), /ongeldig/)
+})
+
+test('een meetellende schuld kan niet worden omgezet naar een bezitting zolang het nuldoel bestaat', () => {
+  const data = fixture()
+  data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['debt'] }]
+  assert.throws(() => changeCategory(data, 'debt', 'property'), /spaardoel/)
+  assert.equal(changeCategory(data, 'debt', 'mortgage').assets.find(row => row.id === 'debt')?.kind, 'mortgage')
+})
+
 test('spaardoelen met dubbele sleutels of ongeldige posten worden geweigerd', () => {
   const data = fixture()
   const goal = { id: 'buffer', name: 'Buffer', cents: 800_000, assetIds: ['cash'] }

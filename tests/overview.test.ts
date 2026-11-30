@@ -60,3 +60,38 @@ test('het overzicht vergelijkt peildata en berekent de voortgang van ieder spaar
   assert.equal(deriveOverview(data, '2026-02-15', 3, '').delta, null)
   assert.equal(deriveOverview(data, '2023-12-31', 'all', '').hasStand, false)
 })
+
+test('een schuldenvrij doel toont het openstaande bedrag op de gekozen peildatum', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 5_000)
+  const both = addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2026-02-01', 10_000)
+  const paidOff = closeAsset(both, 'loan', '2026-03-01')
+  const data = applyRound(paidOff, '2026-04-01', [{ assetId: 'mortgage', cents: 0 }])
+  data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }]
+  for (const [date, amount, pct] of [['2026-01-15', null, null], ['2026-02-15', 15_000, 0],
+    ['2026-03-15', 10_000, 33], ['2026-04-01', 0, 100]] as const) {
+    const goal = deriveOverview(data, date, 3, '').goals[0]
+    assert.equal(goal.value, amount)
+    assert.equal(goal.remaining, amount)
+    assert.equal(goal.pct, pct)
+  }
+})
+
+test('schuldvoortgang gebruikt de gezamenlijke historische piek tot de peildatum, ook buiten de grafiekperiode', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-01-01', 10_000)
+  const both = addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-01-01', 5_000)
+  const peak = applyRound(both, '2025-02-01', [{ assetId: 'loan', cents: 1_000 }, { assetId: 'mortgage', cents: 19_000 }])
+  const repaid = applyRound(peak, '2026-01-01', [{ assetId: 'loan', cents: 0 }, { assetId: 'mortgage', cents: 5_000 }])
+  const data = applyRound(repaid, '2026-02-01', [{ assetId: 'mortgage', cents: 30_000 }])
+  data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }]
+  assert.equal(deriveOverview(data, '2026-01-15', 3, '').goals[0].pct, 75)
+  assert.equal(deriveOverview(data, '2026-02-15', 3, '').goals[0].pct, 0)
+})
+
+test('de voortgang van een schuldenvrij doel bereikt pas 100 procent bij een nulstand', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 0)
+  const borrowed = applyRound(start, '2026-02-01', [{ assetId: 'loan', cents: 10_000 }])
+  const data = applyRound(borrowed, '2026-03-01', [{ assetId: 'loan', cents: 1 }])
+  data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }]
+  assert.equal(deriveOverview(data, '2026-01-01', 3, '').goals[0].pct, 100)
+  assert.equal(deriveOverview(data, '2026-03-01', 3, '').goals[0].pct, 99)
+})
