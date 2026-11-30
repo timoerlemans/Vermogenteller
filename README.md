@@ -46,6 +46,7 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 `mcp/server.ts` is een alleen-lezen MCP-server voor Claude en andere MCP-clients, met de tools `gebruikers`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
 
 - Zonder extra instellingen leest hij de lokale D1 van `wrangler dev`.
+- Met `VERMOGENTELLER_DB=remote` leest hij de uitgerolde database via de ingelogde Wrangler (`npx wrangler login`).
 - Met `CLOUDFLARE_API_TOKEN` (alleen het recht *D1 Read*), `CLOUDFLARE_ACCOUNT_ID` en `D1_DATABASE_ID` leest hij de uitgerolde database.
 
 ```sh

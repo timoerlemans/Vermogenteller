@@ -1,13 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
-import { localFile, localSource, remoteSource } from './sources.ts'
+import { localFile, localSource, remoteSource, wranglerSource } from './sources.ts'
 import { performance, schema, sql, users, wealth } from './tools.ts'
 
 const env = process.env
 const root = new URL('..', import.meta.url).pathname
 const db = env.CLOUDFLARE_API_TOKEN
   ? remoteSource({ accountId: env.CLOUDFLARE_ACCOUNT_ID ?? '', databaseId: env.D1_DATABASE_ID ?? '', token: env.CLOUDFLARE_API_TOKEN })
+  : env.VERMOGENTELLER_DB === 'remote' ? wranglerSource(root)
   : localSource(env.VERMOGENTELLER_SQLITE || localFile(root))
 
 const server = new McpServer({ name: 'vermogenteller', version: '1.0.0' }, {

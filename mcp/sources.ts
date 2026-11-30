@@ -51,3 +51,36 @@ export function remoteSource({ accountId, databaseId, token }: { accountId: stri
   })
   return { prepare: sql => statement(sql), batch: refuseBatch, query: sql => run(sql) }
 }
+
+/** Zet parameters als SQL-literals in de query, voor bronnen die geen gebonden parameters kennen. */
+export function inline(sql: string, values: unknown[]) {
+  let index = 0
+  return sql.replace(/\?/g, () => {
+    if (index >= values.length) throw new Error('Te weinig parameters voor de query.')
+    const value = values[index++]
+    if (value === null || value === undefined) return 'NULL'
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+    if (typeof value === 'boolean') return value ? '1' : '0'
+    return "'" + String(value).replaceAll("'", "''") + "'"
+  })
+}
+
+/** De uitgerolde D1 via de ingelogde Wrangler (`wrangler login`), zonder apart API-token. */
+export function wranglerSource(root: string): Source {
+  async function run<T>(sql: string): Promise<T[]> {
+    const { execFile } = await import('node:child_process')
+    const output = await new Promise<string>((resolve, reject) => execFile(
+      join(root, 'node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--remote', '--json', '--command', sql],
+      { cwd: root, maxBuffer: 50_000_000 },
+      (error, stdout, stderr) => error ? reject(new Error('Wrangler kon de query niet uitvoeren: ' + (stderr || error.message).slice(0, 500))) : resolve(stdout)))
+    const body = JSON.parse(output) as { results: T[]; success: boolean }[]
+    if (!body.every(part => part.success)) throw new Error('D1 weigerde de query.')
+    return body.at(-1)?.results ?? []
+  }
+  const statement = (sql: string, values: unknown[] = []): Statement => ({
+    bind: (...next) => statement(sql, next),
+    all: async <T>() => ({ results: await run<T>(inline(sql, values)) }),
+    first: async <T>() => (await run<T>(inline(sql, values)))[0] ?? null,
+  })
+  return { prepare: sql => statement(sql), batch: refuseBatch, query: sql => run(sql) }
+}

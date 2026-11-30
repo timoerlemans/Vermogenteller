@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { snapshot } from '../src/ledger.ts'
 import { saveLedger, userId } from '../worker/repository.ts'
-import type { Source } from '../mcp/sources.ts'
+import { inline, type Source } from '../mcp/sources.ts'
 import { performance, sql, users, wealth } from '../mcp/tools.ts'
 import { memoryDatabase } from './d1.ts'
 import { sample } from './fixtures.ts'
@@ -31,4 +31,9 @@ test('de SQL-tool staat alleen één leesquery toe', async () => {
   assert.ok((await sql(db, 'with x as (select 1 as a) select a from x')).rows.length)
   await assert.rejects(sql(db, 'DELETE FROM assets'), /Alleen/)
   await assert.rejects(sql(db, 'SELECT 1; DROP TABLE assets'), /Alleen/)
+})
+
+test('parameters worden veilig als SQL-literals ingevoegd', () => {
+  assert.equal(inline('SELECT ? , ?, ?, ?', ["o'brien", 12, null, true]), "SELECT 'o''brien' , 12, NULL, 1")
+  assert.throws(() => inline('SELECT ?', []), /Te weinig/)
 })
