@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { planClosure, planUpdate } from '../src/entryPlanning.ts'
-import { addAsset, applyRound, blank, type Ledger } from '../src/ledger.ts'
+import { addAsset, applyRound, blank, noteOn, type Ledger } from '../src/ledger.ts'
 
 const firstDate = '2026-01-31'
 const splitDate = '2026-02-28'
@@ -99,4 +99,34 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   })
   assert.throws(() => withoutBalance.apply(), { message: invalidField.split?.error })
   assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined)
+})
+
+test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendement en totalen', () => {
+  const start = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000)
+  const debt = addAsset(start, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000)
+  const data = applyRound(debt, splitDate, [
+    { assetId: 'cash', cents: 120_000, contribution: 15_000 }, { assetId: 'loan', cents: 49_000, contribution: 1_000 },
+  ])
+  const plan = planUpdate(data, lastDate, { cash: { balance: '1400' }, loan: { balance: '481,50' } })
+  const cash = plan.rows.find(row => row.asset.id === 'cash')!
+  assert.equal(cash.contribution.kind === 'input' && cash.contribution.suggested, true)
+  assert.deepEqual([cash.flow, cash.gain], [15_000, 5_000])
+  const loan = plan.rows.find(row => row.asset.id === 'loan')!
+  assert.deepEqual([loan.flow, loan.gain], [1_000, -150])
+  assert.deepEqual(plan.totals, { contribution: 16_000, gain: 4_850, assets: 140_000, total: 91_850 })
+  const saved = plan.apply()
+  assert.deepEqual(saved.contributions.filter(row => row.to === lastDate).map(row => row.cents), [15_000, 1_000])
+
+  const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } }
+  assert.equal(planUpdate(without, lastDate, { loan: { balance: '481,50' } }).totals.gain, 0)
+  const unknown = planUpdate(data, lastDate, { cash: { balance: '1400', contribution: { mode: 'unknown', amount: '' } } })
+  assert.equal(unknown.rows.find(row => row.asset.id === 'cash')?.gain, null)
+})
+
+test('Bijwerken bewaart alleen een gewijzigde notitie', () => {
+  const data = withPeriod(90_000)
+  assert.throws(() => planUpdate(data, lastDate, {}, '').apply(), /minstens één/)
+  const saved = planUpdate(data, lastDate, {}, ' Vakantie betaald ').apply()
+  assert.equal(noteOn(saved, lastDate), 'Vakantie betaald')
+  assert.equal(noteOn(planUpdate(saved, lastDate, {}, '').apply(), lastDate), '')
 })

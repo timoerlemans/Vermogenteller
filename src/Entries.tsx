@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, CalendarDays, Check, ChevronDown, Pencil, Plus } from 'lucide-react'
 import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts'
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, euros, history, isDebt, kinds, moveMeasurement, parseCents, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, euros, history, isDebt, kinds, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
 import { AssetIcon, Dialog, Empty, errorText } from './ui.tsx'
 
 type Save = (next: Ledger, message: string) => Promise<void>
@@ -62,18 +62,22 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
   </Dialog>
 }
 
-function ContributionField({ field, onChange }: {
-  field: ContributionFieldPlan; onChange: (draft: ContributionDraft) => void
+function ContributionField({ field, debt = false, onChange }: {
+  field: ContributionFieldPlan; debt?: boolean; onChange: (draft: ContributionDraft) => void
 }) {
+  const label = debt ? 'Netto-aflossing' : 'Netto-inleg'
   if (field.kind === 'hidden') return null
   if (field.kind === 'aggregate') return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>
   const { draft, split } = field
   return <div className="flow-fields">
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
-    <label className="field">Netto-inleg<select aria-label="Netto-inleg" value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
+    <label className="field">{label}<select aria-label={label} value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
       <option value="unknown">Weet ik niet</option><option value="zero">€ 0</option><option value="amount">Bedrag invoeren</option>
     </select></label>
-    {draft.mode === 'amount' && <Amount label="Bedrag netto-inleg" value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required />}
+    {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required />}
+    <p className="field-note">{debt ? 'Afgelost min opnieuw geleend. Een negatief bedrag betekent dat je meer hebt geleend.'
+      : 'Ingelegd min opgenomen. Een negatief bedrag betekent dat je meer hebt opgenomen.'}
+      {field.suggested && ' Voorgesteld op basis van de vorige periode.'}</p>
     {split?.remaining !== undefined && <p className="field-note">Resterende inleg t/m {dateLabel(split.to)} is {euros(split.remaining)}.</p>}
     {split?.error && <p className="error" role="alert">{split.error}</p>}
     {split && draft.mode === 'unknown' && <p className="field-note">Het rendement over de oorspronkelijke periode blijft beschikbaar.</p>}
@@ -97,9 +101,10 @@ export function Update({ data, date, setDate, save, add, complete }: {
 
 function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string; save: Save; complete: () => void }) {
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({})
+  const [note, setNote] = useState(() => noteOn(data, date))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const plan = planUpdate(data, date, drafts)
+  const plan = planUpdate(data, date, drafts, note)
 
   function changeDraft(assetId: string, patch: EntryDraft) {
     setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }))
@@ -119,7 +124,7 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
   if (!plan.rows.length) return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>
   return <form onSubmit={submit}>
     <div className="entry-grid">
-      {plan.rows.map(({ asset, previous, balance, contribution }) => (
+      {plan.rows.map(({ asset, previous, balance, contribution, gain }) => (
         <article key={asset.id} className="panel entry-card">
           <div className="entry-heading"><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2><p>{kinds[asset.kind]}</p></div></div>
           <p className="entry-last">{previous
@@ -127,10 +132,22 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
             : 'Geen eerdere stand op deze peildatum.'}</p>
           <Amount label={isDebt(asset.kind) ? 'Openstaande schuld' : 'Saldo op de peildatum'} value={balance}
             onChange={value => changeDraft(asset.id, { balance: value })} />
-          <ContributionField field={contribution}
+          <ContributionField field={contribution} debt={isDebt(asset.kind)}
             onChange={value => changeDraft(asset.id, { contribution: value })} />
+          {gain !== null && <p className={'entry-gain ' + (gain < 0 ? 'negative' : 'positive')}>
+            {isDebt(asset.kind) && gain <= 0 ? 'Rente ' + euros(-gain) : 'Rendement ' + signed(gain)}</p>}
         </article>
       ))}
+    </div>
+    <div className="panel entry-totals">
+      <dl>
+        <div><dt>Inleg</dt><dd>{signed(plan.totals.contribution)}</dd></div>
+        <div><dt>Rendement</dt><dd>{signed(plan.totals.gain)}</dd></div>
+        <div><dt>Vóór schulden</dt><dd>{plan.totals.assets === null ? '–' : euros(plan.totals.assets)}</dd></div>
+        <div><dt>Na schulden</dt><dd>{plan.totals.total === null ? '–' : euros(plan.totals.total)}</dd></div>
+      </dl>
+      <label className="field">Notitie bij deze peildatum<textarea value={note} maxLength={1000} rows={2}
+        onChange={event => setNote(event.target.value)} placeholder="Bijvoorbeeld: vakantie betaald, even minder ingelegd." /></label>
     </div>
     <div className="save-row">
       {plan.nextDate && <p>Volgende bijwerkdatum volgens je meetritme {dateLabel(plan.nextDate)}</p>}
@@ -281,7 +298,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       <label className="field">Sluitingsdatum<input type="date" value={date} min={latest.date} max={today()}
         onChange={event => { setDate(event.target.value); setDestination(''); setConfirmed(false); setSourceFlow(undefined) }} required /></label>
       <label className="checkbox"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /> Ik bevestig een eindstand van € 0 op deze datum.</label>
-      {plan.contribution && <ContributionField field={plan.contribution} onChange={setSourceFlow} />}
+      {plan.contribution && <ContributionField field={plan.contribution} debt={isDebt(asset.kind)} onChange={setSourceFlow} />}
       <label className="field">Tegenrekening<select value={destination} onChange={event => {
         setDestination(event.target.value)
         setBalance('')
@@ -290,7 +307,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         <option value="">Geen tegenrekening</option>{plan.recipients.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></label>
       {recipient && <><Amount label={'Nieuw saldo van ' + recipient.asset.name} value={balance} onChange={setBalance} required />
-        <ContributionField field={recipient.contribution} onChange={setDestinationFlow} /></>}
+        <ContributionField field={recipient.contribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
         <button className="button primary" disabled={busy || plan.hasSplitError}>Post sluiten</button></div>

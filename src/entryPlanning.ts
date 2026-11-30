@@ -1,4 +1,4 @@
-import { activeOn, applyRound, closeAsset, contributionEntry, history, inputCents, isDate, nextMeasurement, parseCents, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts'
+import { activeOn, applyRound, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts'
 
 export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string }
 export type EntryDraft = { balance?: string; contribution?: ContributionDraft }
@@ -7,6 +7,7 @@ type ClosureDraft = { confirmed: boolean; contribution?: ContributionDraft; reci
 export type ContributionField = { kind: 'hidden' } | { kind: 'aggregate'; from: string } | {
   kind: 'input'
   draft: ContributionDraft
+  suggested?: boolean
   split?: { from: string; to: string; cents: number; remaining?: number; error?: string }
 }
 
@@ -16,21 +17,28 @@ function initialContribution(saved?: number): ContributionDraft {
   return { mode: 'amount', amount: inputCents(saved) }
 }
 
-function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft): {
+function lastContribution(data: Ledger, assetId: string, date: string) {
+  return data.contributions.filter(row => row.assetId === assetId && row.to < date)
+    .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents
+}
+
+function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft, suggest = false): {
   field: ContributionField
   read: () => number | null | undefined
 } {
   const entry = contributionEntry(data, asset, date)
   if (entry.kind !== 'input') return { field: entry, read: () => undefined }
+  // Zonder opgeslagen inleg stellen we het bedrag van de vorige periode voor, zoals een vaste maandelijkse inleg.
+  const suggestion = suggest && !entry.split && entry.saved === undefined ? lastContribution(data, asset.id, date) : undefined
 
   function read() {
-    if (!input) return undefined
+    if (!input) return suggestion
     if (input.mode === 'unknown') return null
     return input.mode === 'zero' ? 0 : parseCents(input.amount)
   }
 
-  const draft = input ?? initialContribution(entry.saved)
-  if (!entry.split) return { field: { kind: 'input', draft }, read }
+  const draft = input ?? initialContribution(entry.saved ?? suggestion)
+  if (!entry.split) return { field: { kind: 'input', draft, ...(!input && suggestion !== undefined ? { suggested: true } : {}) }, read }
 
   const { from, to, cents, preview } = entry.split
   let result: ReturnType<typeof preview> | undefined
@@ -46,16 +54,26 @@ function splitError(field?: ContributionField) {
   return field?.kind === 'input' ? field.split?.error : undefined
 }
 
-export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>) {
+function attempt<T>(run: () => T) {
+  try { return run() } catch { return undefined }
+}
+
+export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
   const entries = data.assets.filter(asset => activeOn(asset, date)).map(asset => {
     const points = history(data, asset.id)
     const existing = points.find(row => row.date === date)
     const previous = points.findLast(row => row.date < date)
     const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined
     const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : '')
-    const contribution = planContribution(data, asset, date, draft?.contribution)
+    const contribution = planContribution(data, asset, date, draft?.contribution, true)
+    const field = contribution.field
+    const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined
+    const flow = attempt(contribution.read)
+    // Live rendement kan alleen als de inlegperiode precies bij de vorige stand begint.
+    const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
+      ? netChange(asset, previous.cents, cents) - flow : null
     return {
-      row: { asset, previous, balance, contribution: contribution.field },
+      row: { asset, previous, balance, contribution: field, gain, flow: typeof flow === 'number' ? flow : null },
       edit(): Edit | undefined {
         if (draft?.balance === undefined && draft?.contribution === undefined) return
         if (!balance.trim()) {
@@ -68,15 +86,29 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
   })
   const latest = data.measurements.reduce((last, row) => row.date > last ? row.date : last, '')
   const error = entries.map(entry => splitError(entry.row.contribution)).find(message => message !== undefined)
+  const rows = entries.map(entry => entry.row)
+  const changedNote = note !== undefined && note.trim() !== noteOn(data, date)
+  const preview = attempt(() => {
+    const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined)
+    return snapshot(edits.length ? applyRound(data, date, edits) : data, date)
+  })
+  const counted = rows.filter(row => data.preferences.includeDebtReturn || !isDebt(row.asset.kind))
   return {
-    rows: entries.map(entry => entry.row),
+    rows,
     nextDate: latest ? nextMeasurement(latest, data.preferences.rhythm) : undefined,
     hasSplitError: error !== undefined,
+    totals: {
+      contribution: counted.reduce((sum, row) => sum + (row.flow ?? 0), 0),
+      gain: counted.reduce((sum, row) => sum + (row.gain ?? 0), 0),
+      assets: preview?.assets ?? null,
+      total: preview?.total ?? null,
+    },
     apply() {
       if (error !== undefined) throw new Error(error)
       const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined)
-      if (!edits.length) throw new Error('Vul minstens één nieuw of aangepast saldo in.')
-      return applyRound(data, date, edits)
+      if (!edits.length && !changedNote) throw new Error('Vul minstens één nieuw of aangepast saldo in.')
+      const next = edits.length ? applyRound(data, date, edits) : data
+      return changedNote ? setNote(next, date, note!) : next
     },
   }
 }

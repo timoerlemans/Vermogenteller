@@ -106,6 +106,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             </ComposedChart>
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
+        {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
         {chart.length > 0 && <details className="chart-data"><summary>Peildata en bedragen</summary>
           <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point.total)}</strong></li>)}</ul>
         </details>}
@@ -160,7 +161,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
       </article>
 
-      {view.hasInvestments && <article className="panel chart-panel">
+      {view.hasContributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
         {monthly.length > 0 && <><div className="secondary-chart">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={monthly} margin={{ right: 12 }}>

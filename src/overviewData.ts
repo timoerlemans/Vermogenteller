@@ -94,7 +94,8 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
 
   return {
     current, hasStand: dates.length > 0, delta, grouped, splitTotal, goals, chart, debtChange, selectedAsset, assetChart,
-    hasInvestments: data.assets.some(row => row.kind === 'investment'),
+    hasContributions: data.assets.some(row => row.kind === 'investment') || data.contributions.length > 0,
+    note: data.notes.findLast(row => row.date <= date && row.date > boundary) ?? null,
     hasDebt: data.assets.some(row => isDebt(row.kind)),
     monthly: monthlySeries(data, from, date),
     periodRows: returns(data, date).reverse(),

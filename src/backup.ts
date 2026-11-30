@@ -69,6 +69,7 @@ export function changes(before: Ledger, after: Ledger) {
     row => `${names.get(row.assetId)} op ${dateLabel(row.date)} (${euros(row.cents)})`)
   compare(before.contributions, after.contributions, row => identity(row.assetId, row.from, row.to),
     row => `Inleg ${names.get(row.assetId)} van ${dateLabel(row.from)} tot ${dateLabel(row.to)} (${euros(row.cents)})`)
+  compare(before.notes, after.notes, row => row.date, row => 'Notitie bij ' + dateLabel(row.date))
   if (JSON.stringify(before.preferences) !== JSON.stringify(after.preferences)) result.push('Spaardoelen of voorkeuren wijzigen')
   return result
 }

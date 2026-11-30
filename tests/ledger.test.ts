@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement } from '../src/ledger.ts'
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn } from '../src/ledger.ts'
 import { encrypt, decrypt, changes, csv } from '../src/backup.ts'
 
 function fixture() {
@@ -162,14 +162,14 @@ test('een post met een negatieve historische stand kan geen hypotheek of schuld 
   assert.throws(() => changeCategory(data, 'cash', 'debt'), /negatieve/)
 })
 
-test('vastgelegde inleg blijft bewaard na een categoriewijziging en herstel', async () => {
+test('vastgelegde inleg en het rendement blijven bewaard na een categoriewijziging en herstel', async () => {
   const original = applyRound(fixture(), '2026-02-28', [{ assetId: 'fund', cents: 560_000, contribution: 50_000 }])
   const changed = changeCategory(original, 'fund', 'savings')
   const password = 'een eigen back-upwachtwoord'
   const restored = await decrypt(await encrypt(changed, password), password)
 
   assert.deepEqual(restored.contributions, original.contributions)
-  assert.deepEqual(returns(restored), [])
+  assert.equal(returns(restored)[0].gain, 10_000)
   assert.equal(returns(changeCategory(restored, 'fund', 'investment'))[0].gain, 10_000)
 })
 
@@ -253,4 +253,56 @@ test('verkoop verschuift alleen de direct beschikbare middelen', () => {
   assert.deepEqual(amounts(date), [20_000_000, 5_000_000, 2_000_000])
   data = validate(changeCategory(data, 'savings', 'savings', 'locked'))
   assert.deepEqual(amounts(date), [20_000_000, 3_000_000, 0])
+})
+
+test('inleg bij spaargeld levert rendement op zonder de maandreeks van oudere posten te breken', () => {
+  const data = applyRound(fixture(), '2026-02-28', [
+    { assetId: 'cash', cents: 1_030_000, contribution: 25_000 },
+    { assetId: 'fund', cents: 520_000, contribution: 10_000 },
+  ])
+  assert.deepEqual(returns(data).map(row => [row.assetId, row.contribution, row.gain]), [
+    ['cash', 25_000, 5_000], ['fund', 10_000, 10_000],
+  ])
+  assert.deepEqual(monthlyReturns(data, '2026-02-28'), [{ month: '2026-02', contribution: 35_000, gain: 15_000 }])
+  const later = applyRound(data, '2026-03-31', [{ assetId: 'fund', cents: 530_000, contribution: 0 }])
+  assert.deepEqual(monthlyReturns(later, '2026-03-31').map(row => row.month), ['2026-02'])
+})
+
+test('spaargeld zonder vastgelegde inleg telt niet mee in het rendement', () => {
+  const data = applyRound(fixture(), '2026-02-28', [
+    { assetId: 'cash', cents: 950_000 }, { assetId: 'fund', cents: 520_000, contribution: 10_000 },
+  ])
+  assert.deepEqual(returns(data).map(row => row.assetId), ['fund'])
+  assert.equal(monthlyReturns(data, '2026-02-28')[0].gain, 10_000)
+})
+
+test('aflossing op een schuld telt als inleg en achterblijvende daling als rente', () => {
+  const data = applyRound(fixture(), '2026-02-28', [
+    { assetId: 'fund', cents: 500_000, contribution: 0 }, { assetId: 'debt', cents: 291_000, contribution: 10_000 },
+  ])
+  const row = returns(data).find(row => row.assetId === 'debt')!
+  assert.deepEqual([row.debt, row.delta, row.contribution, row.gain], [true, 9_000, 10_000, -1_000])
+  assert.deepEqual(monthlyReturns(data, '2026-02-28'), [{ month: '2026-02', contribution: 10_000, gain: -1_000 }])
+  const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } }
+  assert.deepEqual(monthlyReturns(without, '2026-02-28'), [{ month: '2026-02', contribution: 0, gain: 0 }])
+  assert.equal(returns(without).find(row => row.assetId === 'debt')?.gain, -1_000)
+})
+
+test('een oud bestand zonder notities of schuldrentevoorkeur wordt nog ingelezen', () => {
+  const { notes: _notes, ...rest } = fixture()
+  const { includeDebtReturn: _include, ...preferences } = rest.preferences
+  const restored = validate({ ...rest, preferences })
+  assert.deepEqual(restored.notes, [])
+  assert.equal(restored.preferences.includeDebtReturn, true)
+  assert.throws(() => validate({ ...rest, preferences, notes: [{ date: '2026-01-31', text: '' }] }), /ongeldig/)
+})
+
+test('een notitie per peildatum blijft bewaard in een versleutelde back-up', async () => {
+  const data = setNote(setNote(fixture(), '2026-01-31', 'Vakantiegeld ontvangen'), '2026-02-28', 'Weg')
+  const cleared = setNote(data, '2026-02-28', '  ')
+  assert.equal(noteOn(cleared, '2026-02-28'), '')
+  const password = 'een eigen back-upwachtwoord'
+  const restored = await decrypt(await encrypt(cleared, password), password)
+  assert.equal(noteOn(restored, '2026-01-31'), 'Vakantiegeld ontvangen')
+  assert.deepEqual(changes(fixture(), restored), ['Notitie bij 31 januari 2026 wordt toegevoegd'])
 })

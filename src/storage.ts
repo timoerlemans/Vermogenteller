@@ -30,7 +30,12 @@ export async function load(): Promise<Stored> {
     request.onsuccess = () => resolve(request.result ?? empty)
     request.onerror = () => reject(request.error)
   })
-  return Object.hasOwn(stored.data.preferences, 'goals') ? stored : { ...stored, data: validate(stored.data) }
+  return current(stored.data) ? stored : { ...stored, data: validate(stored.data) }
+}
+
+// Oudere administraties missen velden die later zijn toegevoegd; validate vult die aan.
+function current(data: Ledger) {
+  return Object.hasOwn(data, 'notes') && ['goals', 'includeDebtReturn'].every(key => Object.hasOwn(data.preferences, key))
 }
 
 export async function store(expected: number, data: Ledger): Promise<Stored> {

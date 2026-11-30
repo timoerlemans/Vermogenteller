@@ -20,6 +20,7 @@ export function Settings({ data, save, restore, offline }: {
 }) {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm)
   const [chart, setChart] = useState(data.preferences.chart)
+  const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn)
   const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
     ...goal, amount: inputCents(cents),
   })))
@@ -46,7 +47,7 @@ export function Settings({ data, save, restore, offline }: {
         }
         return { id, name: name.trim(), cents, assetIds }
       })
-      await save({ rhythm, chart, goals: savedGoals })
+      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn })
     } catch (error) { setError(errorText(error)) }
     finally { setBusy(false) }
   }
@@ -62,6 +63,9 @@ export function Settings({ data, save, restore, offline }: {
         <label className="field">Vermogensgrafiek<select value={chart} onChange={event => setChart(event.target.value === 'bar' ? 'bar' : 'line')}>
           <option value="line">Lijn</option><option value="bar">Staafjes</option>
         </select></label>
+        <label className="checkbox"><input type="checkbox" checked={includeDebtReturn}
+          onChange={event => setIncludeDebtReturn(event.target.checked)} />Rente op schulden meetellen als verlies</label>
+        <p className="field-note">Bij een schuld is de inleg je aflossing. Daalt de schuld minder dan je aflost, dan is het verschil rente.</p>
         <hr />
         <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
         {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>

@@ -24,11 +24,13 @@ export type Asset = { id: string; name: string; kind: Kind; availability?: Avail
 export type Measurement = { assetId: string; date: string; cents: number }
 export type Contribution = { assetId: string; from: string; to: string; cents: number }
 export type Goal = { id: string; name: string; cents: number; assetIds: string[] }
-export type Preferences = { rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[] }
+export type Note = { date: string; text: string }
+export type Preferences = { rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[]; includeDebtReturn: boolean }
 export type Ledger = {
   assets: Asset[]
   measurements: Measurement[]
   contributions: Contribution[]
+  notes: Note[]
   preferences: Preferences
 }
 export type Edit = { assetId: string; cents: number; contribution?: number | null }
@@ -42,7 +44,23 @@ export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly stri
 }
 
 export function blank(): Ledger {
-  return { assets: [], measurements: [], contributions: [], preferences: { rhythm: 'month', chart: 'line', goals: [] } }
+  return {
+    assets: [], measurements: [], contributions: [], notes: [],
+    preferences: { rhythm: 'month', chart: 'line', goals: [], includeDebtReturn: true },
+  }
+}
+
+export function noteOn(data: Ledger, date: string) {
+  return data.notes.find(row => row.date === date)?.text ?? ''
+}
+
+export function setNote(data: Ledger, date: string, text: string): Ledger {
+  if (!isDate(date)) throw new Error('Kies een geldige peildatum.')
+  const clean = text.trim()
+  if (clean.length > 1000) throw new Error('Een notitie mag hoogstens 1000 tekens lang zijn.')
+  const notes = data.notes.filter(row => row.date !== date)
+  if (clean) notes.push({ date, text: clean })
+  return { ...data, notes: notes.sort((a, b) => a.date.localeCompare(b.date)) }
 }
 
 export function today(now = new Date()) {
@@ -159,7 +177,7 @@ function splitRemainder(total: number, entered: number) {
 }
 
 export function contributionEntry(data: Ledger, asset: Asset, date: string) {
-  if (asset.kind !== 'investment' || !isDate(date)) return { kind: 'hidden' } as const
+  if (!isDate(date)) return { kind: 'hidden' } as const
   const { previous, ending, covering, aggregate } = contributionContext(data, asset.id, date)
   if (!previous) return { kind: 'hidden' } as const
   if (aggregate) return { kind: 'aggregate', from: aggregate.from } as const
@@ -209,7 +227,7 @@ export function applyRound(data: Ledger, date: string, edits: Edit[]): Ledger {
     return {
       ...current,
       measurements: [...measurements, { assetId: edit.assetId, date, cents: edit.cents }],
-      contributions: asset.kind === 'investment' ? editContribution(current, edit, date) : current.contributions,
+      contributions: editContribution(current, edit, date),
     }
   }, data)
 }
@@ -255,8 +273,18 @@ export function moveMeasurement(data: Ledger, assetId: string, from: string, to:
   }
 }
 
+// Beleggingen tonen altijd hun rendement; andere posten pas na hun eerste vastgelegde inleg.
+function tracked(data: Ledger, asset: Asset) {
+  return asset.kind === 'investment' || data.contributions.some(row => row.assetId === asset.id)
+}
+
+/** Waardeverandering vanuit het vermogen gezien: een dalende schuld is een stijging. */
+export function netChange(asset: Asset, from: number, to: number) {
+  return isDebt(asset.kind) ? from - to : to - from
+}
+
 export function returns(data: Ledger, through = '9999-12-31') {
-  return data.assets.filter(row => row.kind === 'investment').flatMap(asset => {
+  return data.assets.filter(row => tracked(data, row)).flatMap(asset => {
     const points = history(data, asset.id)
     const periods = data.contributions.filter(row => row.assetId === asset.id && row.to <= through)
     return points.flatMap((end, index) => {
@@ -265,9 +293,9 @@ export function returns(data: Ledger, through = '9999-12-31') {
       const known = periods.find(row => row.to === end.date)
       if (!known && periods.some(row => row.from < end.date && end.date < row.to)) return []
       const start = known ? points.find(row => row.date === known.from)! : previous
-      const delta = end.cents - start.cents
+      const delta = netChange(asset, start.cents, end.cents)
       return [{
-        assetId: asset.id, name: asset.name, from: start.date, to: end.date, delta,
+        assetId: asset.id, name: asset.name, debt: isDebt(asset.kind), from: start.date, to: end.date, delta,
         contribution: known?.cents ?? null, gain: known ? delta - known.cents : null,
       }]
     })
@@ -277,8 +305,13 @@ export function returns(data: Ledger, through = '9999-12-31') {
 export function monthlyReturns(data: Ledger, through: string) {
   const rows = returns(data, through)
   const months = [...new Set(rows.map(row => row.to.slice(0, 7)))]
-  const investments = data.assets.filter(asset => asset.kind === 'investment')
-    .map(asset => ({ ...asset, openedOn: history(data, asset.id)[0].date }))
+  const investments = data.assets
+    .filter(asset => tracked(data, asset) && (data.preferences.includeDebtReturn || !isDebt(asset.kind)))
+    .map(asset => ({
+      ...asset,
+      openedOn: asset.kind === 'investment' ? history(data, asset.id)[0].date
+        : data.contributions.filter(row => row.assetId === asset.id).reduce((first, row) => row.from < first ? row.from : first, '9999-12-31'),
+    }))
   return months.flatMap(month => {
     // Inleg op de beginpeildatum hoort bij het voorgaande interval.
     const boundary = previousMonth(month + '-01')
@@ -360,8 +393,18 @@ export function validate(value: unknown): Ledger {
     if (previous && previous > row.from) throw error
     endByAsset.set(row.assetId, row.to)
   }
+  const notes: Note[] = []
+  const storedNotes = value.notes ?? []
+  if (!Array.isArray(storedNotes)) throw error
+  for (const row of storedNotes) {
+    if (!record(row) || !isDate(row.date) || typeof row.text !== 'string' || !row.text.trim() ||
+        row.text.length > 1000 || notes.some(note => note.date === row.date)) throw error
+    notes.push({ date: row.date, text: row.text })
+  }
   const { rhythm, chart, goal } = value.preferences
-  if ((rhythm !== 'week' && rhythm !== 'month') || (chart !== 'line' && chart !== 'bar')) throw error
+  const includeDebtReturn = value.preferences.includeDebtReturn ?? true
+  if ((rhythm !== 'week' && rhythm !== 'month') || (chart !== 'line' && chart !== 'bar') ||
+      typeof includeDebtReturn !== 'boolean') throw error
   const storedGoals = Object.hasOwn(value.preferences, 'goals') ? value.preferences.goals
     : goal === null ? [] : record(goal) ? [{ ...goal, id: 'legacy-goal' }] : undefined
   if (!Array.isArray(storedGoals)) throw error
@@ -376,5 +419,5 @@ export function validate(value: unknown): Ledger {
     goalIds.add(row.id)
     return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds }
   })
-  return { assets: cleanAssets, measurements, contributions, preferences: { rhythm, chart, goals } }
+  return { assets: cleanAssets, measurements, contributions, notes, preferences: { rhythm, chart, goals, includeDebtReturn } }
 }
