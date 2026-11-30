@@ -1,4 +1,5 @@
-import { availabilityLabels, defaultAvailability, isDebt, dateLabel, euros, inputCents, kinds, validate, type Ledger } from './ledger.ts'
+import { allowsZeroGoal, availabilityLabels, defaultAvailability, isDebt, isDate, dateLabel, euros, inputCents, kinds, parseCents, validate,
+  type Asset, type Availability, type Contribution, type Kind, type Ledger, type Measurement } from './ledger.ts'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -77,15 +78,104 @@ export function changes(before: Ledger, after: Ledger) {
   return result
 }
 
+const csvHeader = ['Post', 'Type', 'Peildatum', 'Saldo', 'Inleg vanaf', 'Netto-inleg', 'Id', 'Beschikbaarheid', 'Gesloten op', 'Kleur']
+
 export function csv(data: Ledger) {
   const cell = (value: string) => '"' + value.replace(/"/g, '""') + '"'
-  const rows = [['Post', 'Type', 'Peildatum', 'Saldo', 'Inleg vanaf', 'Netto-inleg']]
-  for (const measurement of [...data.measurements].sort((a, b) => a.date.localeCompare(b.date))) {
+  const rows = [csvHeader]
+  const order = new Map(data.assets.map((asset, index) => [asset.id, index]))
+  const measurements = [...data.measurements].sort((a, b) =>
+    order.get(a.assetId)! - order.get(b.assetId)! || a.date.localeCompare(b.date))
+  for (const measurement of measurements) {
     const asset = data.assets.find(row => row.id === measurement.assetId)!
     const period = data.contributions.find(row => row.assetId === asset.id && row.to === measurement.date)
     // Prevent spreadsheet formula interpretation of user-supplied names.
     const name = /^[\s]*[=+@-]/.test(asset.name) ? "'" + asset.name : asset.name
-    rows.push([name, kinds[asset.kind], measurement.date, inputCents(measurement.cents), period?.from ?? '', period ? inputCents(period.cents) : ''])
+    rows.push([name, kinds[asset.kind], measurement.date, inputCents(measurement.cents), period?.from ?? '', period ? inputCents(period.cents) : '',
+      asset.id, asset.availability ? availabilityLabels[asset.availability] : '', asset.closedOn ?? '', asset.color ?? ''])
   }
-  return '\uFEFF' + rows.map(row => row.map(cell).join(';')).join('\r\n')
+  return '﻿' + rows.map(row => row.map(cell).join(';')).join('\r\n')
+}
+
+function csvRows(text: string) {
+  const rows: { line: number; cells: string[] }[] = []
+  let cells: string[] = []
+  let cell = ''
+  let line = 1
+  let start = 1
+  let quoted = false
+  let closed = false
+  const source = text.replace(/^﻿/, '')
+  const broken = () => new Error(`Regel ${line}: een aanhalingsteken in de CSV staat op een onverwachte plek of is niet afgesloten.`)
+  const endRow = () => {
+    cells.push(cell)
+    if (cells.length > 1 || cells[0].trim()) rows.push({ line: start, cells })
+    cells = []
+    cell = ''
+    closed = false
+    start = line
+  }
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index]
+    if (quoted) {
+      if (char === '"' && source[index + 1] === '"') { cell += '"'; index++ }
+      else if (char === '"') { quoted = false; closed = true }
+      else { if (char === '\n') line++; cell += char }
+    } else if (char === ';') { cells.push(cell); cell = ''; closed = false }
+    else if (char === '\r' && source[index + 1] === '\n') continue
+    else if (char === '\n' || char === '\r') { line++; endRow() }
+    else if (char === '"') { if (cell || closed) throw broken(); quoted = true }
+    else { if (closed) throw broken(); cell += char }
+  }
+  if (quoted) throw broken()
+  endRow()
+  return rows
+}
+
+/** Leest een CSV-export van vermogenteller terug; voorkeuren en notities komen uit de huidige administratie. */
+export function parseCsv(text: string, current: Ledger): Ledger {
+  const rows = csvRows(text)
+  const header = rows.shift()
+  const width = header?.cells.length
+  if (!header || (width !== 6 && width !== csvHeader.length) ||
+      header.cells.some((cell, index) => cell.trim() !== csvHeader[index])) {
+    throw new Error('Dit bestand is geen vermogenteller-export. Kies een CSV die je via Instellingen hebt gedownload.')
+  }
+  const kindByLabel = new Map(Object.entries(kinds).map(([kind, label]) => [label as string, kind as Kind]))
+  const availabilityByLabel = new Map(Object.entries(availabilityLabels).map(([key, label]) => [label as string, key as Availability]))
+  const assets = new Map<string, Asset>()
+  const idByName = new Map<string, string>()
+  const measurements: Measurement[] = []
+  const contributions: Contribution[] = []
+  for (const { line, cells } of rows) {
+    const fail = (message: string): never => { throw new Error(`Regel ${line}: ${message}`) }
+    if (cells.length !== width) fail(`verwacht ${width} kolommen, maar vond er ${cells.length}.`)
+    const [rawName, kindLabel, date, balance, from, contribution, rawId = '', availabilityLabel = '', closedOn = '', color = ''] = cells.map(cell => cell.trim())
+    const name = /^'\s*[=+@-]/.test(rawName) ? rawName.slice(1) : rawName
+    if (!name) fail('de naam van de post ontbreekt.')
+    const kind = kindByLabel.get(kindLabel) ?? fail(`onbekende soort „${kindLabel}”.`)
+    if (!isDate(date)) fail(`ongeldige datum „${date}”, gebruik JJJJ-MM-DD.`)
+    const amount = (raw: string) => { try { return parseCents(raw) } catch { return fail(`ongeldig bedrag „${raw}”.`) } }
+    const id = rawId || (idByName.get(name) ?? 'csv-' + (idByName.size + 1))
+    idByName.set(name, id)
+    if (!assets.has(id)) {
+      const availability = availabilityLabel ? availabilityByLabel.get(availabilityLabel) ?? fail(`onbekende beschikbaarheid „${availabilityLabel}”.`) : undefined
+      if (closedOn && !isDate(closedOn)) fail(`ongeldige sluitdatum „${closedOn}”.`)
+      assets.set(id, { id, name, kind, ...(availability ? { availability } : {}), ...(closedOn ? { closedOn } : {}), ...(color ? { color } : {}) })
+    }
+    measurements.push({ assetId: id, date, cents: amount(balance) })
+    if (from || contribution) {
+      if (!isDate(from)) fail(`ongeldige datum „${from}” bij Inleg vanaf.`)
+      contributions.push({ assetId: id, from, to: date, cents: amount(contribution) })
+    }
+  }
+  const assetList = [...assets.values()]
+  const goals = current.preferences.goals
+    .map(goal => ({ ...goal, assetIds: goal.assetIds.filter(id => assets.has(id)) }))
+    .filter(goal => goal.assetIds.length && (goal.cents > 0 || allowsZeroGoal(assetList, goal.assetIds)))
+  try {
+    return validate({ assets: assetList, measurements, contributions, notes: current.notes, preferences: { ...current.preferences, goals } })
+  } catch {
+    throw new Error('De gegevens in deze CSV spreken elkaar tegen, bijvoorbeeld een dubbele peildatum of een inlegperiode zonder stand.')
+  }
 }

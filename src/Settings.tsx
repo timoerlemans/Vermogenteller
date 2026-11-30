@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react'
-import { changes, csv, decrypt, encrypt } from './backup.ts'
+import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts'
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
 import { Dialog, errorText } from './ui.tsx'
 
@@ -25,7 +25,7 @@ export function Settings({ data, save, restore, offline }: {
   const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
     ...goal, amount: inputCents(cents),
   })))
-  const [mode, setMode] = useState<'export' | 'restore' | null>(null)
+  const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -108,12 +108,13 @@ export function Settings({ data, save, restore, offline }: {
         <button className="button secondary left" onClick={() => setMode('export')}><Download size={18} /> Versleutelde back-up maken</button>
         <button className="button secondary left" onClick={() => setMode('restore')}><Upload size={18} /> Back-up herstellen</button>
         <button className="button secondary left" onClick={() => download(csv(data), 'vermogenteller-' + today() + '.csv', 'text/csv;charset=utf-8')}><Download size={18} /> Download als CSV</button>
+        <button className="button secondary left" onClick={() => setMode('csv')}><Upload size={18} /> CSV importeren</button>
         <hr />
         <h2>Offline gebruik</h2><p>{offline ? 'De app is offline beschikbaar op dit apparaat.' : 'Open de productieversie online om de app voor offline gebruik op te slaan.'}</p>
       </section>
     </div>
     {mode === 'export' && <Dialog title="Versleutelde back-up maken" onClose={() => setMode(null)}><BackupForm data={data} onDone={() => setMode(null)} /></Dialog>}
-    {mode === 'restore' && <RestoreDialog data={data} restore={restore} close={() => setMode(null)} />}
+    {(mode === 'restore' || mode === 'csv') && <RestoreDialog data={data} restore={restore} csvImport={mode === 'csv'} close={() => setMode(null)} />}
   </>
 }
 
@@ -151,7 +152,9 @@ function BackupForm({ data, onDone }: { data: Ledger; onDone?: () => void }) {
   </form>
 }
 
-function RestoreDialog({ data, restore, close }: { data: Ledger; restore: (next: Ledger) => Promise<void>; close: () => void }) {
+function RestoreDialog({ data, restore, csvImport, close }: {
+  data: Ledger; restore: (next: Ledger) => Promise<void>; csvImport: boolean; close: () => void
+}) {
   const [file, setFile] = useState<File>()
   const [password, setPassword] = useState('')
   const [preview, setPreview] = useState<Ledger>()
@@ -164,7 +167,8 @@ function RestoreDialog({ data, restore, close }: { data: Ledger; restore: (next:
     setBusy(true)
     setError('')
     try {
-      setPreview(await decrypt(await file.text(), password))
+      const text = await file.text()
+      setPreview(csvImport ? parseCsv(text, data) : await decrypt(text, password))
       setPassword('')
     } catch (error) { setError(errorText(error)) }
     finally { setBusy(false) }
@@ -180,17 +184,23 @@ function RestoreDialog({ data, restore, close }: { data: Ledger; restore: (next:
   }
 
   const diff = preview ? changes(data, preview) : []
-  return <Dialog title="Back-up herstellen" onClose={close}>
+  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close}>
     {preview ? <div className="form-stack">
-      <p>De back-up bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
+      <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
       {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
-        : <p>De back-up bevat dezelfde gegevens als je huidige administratie.</p>}
+        : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
+      {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
       <details className="restore-backup"><summary>Maak eerst een back-up van de huidige administratie</summary><BackupForm data={data} /></details>
       <div className="form-actions"><button className="button secondary" onClick={close}>Annuleren</button>
-        <button className="button primary" onClick={confirm} disabled={busy}>Herstel bevestigen</button></div>
+        <button className="button primary" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
     </div> : <form className="form-stack" onSubmit={check}>
-      <label className="field">Back-upbestand<input type="file" accept=".json,application/json" onChange={event => setFile(event.target.files?.[0])} required /></label>
-      <label className="field">Back-upwachtwoord<input type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+      {csvImport ? <>
+        <p className="field-note">Kies een CSV die je eerder met „Download als CSV” hebt gemaakt. Je ziet eerst wat er verandert.</p>
+        <label className="field">CSV-bestand<input type="file" accept=".csv,text/csv" onChange={event => setFile(event.target.files?.[0])} required /></label>
+      </> : <>
+        <label className="field">Back-upbestand<input type="file" accept=".json,application/json" onChange={event => setFile(event.target.files?.[0])} required /></label>
+        <label className="field">Back-upwachtwoord<input type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+      </>}
       <button className="button primary left" disabled={busy}>{busy ? 'Controleren…' : 'Bestand controleren'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
