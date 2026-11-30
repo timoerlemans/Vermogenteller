@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addAsset, applyRound, blank, closeAsset } from '../src/ledger.ts'
-import { deriveOverview, monthStatement } from '../src/overviewData.ts'
+import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, validate, type Ledger } from '../src/ledger.ts'
+import { deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts'
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000)
@@ -135,4 +135,58 @@ test('zonder vorige stand of inleg blijven verschil en totalen leeg', () => {
   const statement = monthStatement(statementLedger(), '2026-01-31')
   assert.deepEqual(statement.rows.map(row => row.change), [null, null, null, null])
   assert.deepEqual([statement.totals.change, statement.totals.contribution, statement.totals.gain, statement.totals.repaid], [null, null, null, null])
+})
+
+function cashSeries(values: [string, number][], step = 1_000_000): Ledger {
+  let data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, values[0][0], values[0][1])
+  for (const [date, cents] of values.slice(1)) data = applyRound(data, date, [{ assetId: 'cash', cents }])
+  return { ...data, preferences: { ...data.preferences, milestoneStep: step } }
+}
+
+test('mijlpalen bij een stijgende reeks', () => {
+  const data = cashSeries([['2026-01-31', 800_000], ['2026-02-28', 1_200_000], ['2026-03-31', 2_100_000], ['2026-04-30', 2_400_000]])
+  assert.deepEqual(milestones(data, '2026-04-30'), {
+    step: 1_000_000, start: 800_000,
+    reached: [{ cents: 1_000_000, date: '2026-02-28' }, { cents: 2_000_000, date: '2026-03-31' }],
+    next: { cents: 3_000_000, remaining: 600_000, pct: 40 },
+  })
+  assert.equal(milestones(data, '2026-01-31')?.reached.length, 0)
+})
+
+test('een mijlpaal blijft behaald na een daling en de volgende is weer de gemiste', () => {
+  const data = cashSeries([['2026-01-31', 900_000], ['2026-02-28', 1_100_000], ['2026-03-31', 950_000]], 500_000)
+  assert.deepEqual(milestones(data, '2026-03-31'), {
+    step: 500_000, start: 900_000,
+    reached: [{ cents: 1_000_000, date: '2026-02-28' }],
+    next: { cents: 1_000_000, remaining: 50_000, pct: 90 },
+  })
+})
+
+test('een mijlpaalstap van 0 zet mijlpalen uit', () => {
+  assert.equal(milestones(cashSeries([['2026-01-31', 900_000]], 0), '2026-01-31'), null)
+})
+
+test('een oude administratie krijgt de standaardmijlpaalstap', () => {
+  const { milestoneStep: _step, ...preferences } = blank().preferences
+  assert.equal(validate({ ...blank(), preferences }).preferences.milestoneStep, 1_000_000)
+  assert.throws(() => validate({ ...blank(), preferences: { ...preferences, milestoneStep: 123 } }), /ongeldig/)
+})
+
+test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur', () => {
+  let data = blank()
+  data = addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 100_000)
+  data = addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000)
+  data = applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 115_000, contribution: 10_000 }, { assetId: 'loan', cents: 45_500, contribution: 5_000 }])
+  data = applyRound(data, '2026-03-31', [{ assetId: 'fund', cents: 120_000, contribution: 0 }, { assetId: 'loan', cents: 40_800, contribution: 5_000 }])
+  data = applyRound(data, '2026-04-30', [{ assetId: 'fund', cents: 126_000, contribution: 2_000 }, { assetId: 'loan', cents: 36_000, contribution: 5_000 }])
+  assert.deepEqual(lifetimeReturn(data, '2026-04-30'), { contribution: 27_000, gain: 13_000, pct: 11.6 })
+  assert.deepEqual(lifetimeReturn(data, '2026-04-30', 'fund'), { contribution: 12_000, gain: 14_000, pct: 12.5 })
+  assert.deepEqual(lifetimeReturn(data, '2026-04-30', 'loan'), { contribution: 15_000, gain: -1_000, pct: null })
+  const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } }
+  assert.deepEqual(lifetimeReturn(without, '2026-04-30'), { contribution: 12_000, gain: 14_000, pct: 12.5 })
+  assert.equal(lifetimeReturn(blank(), '2026-04-30'), null)
+
+  assert.deepEqual(thisMonth(data, '2026-04-30'), {
+    month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
+  })
 })

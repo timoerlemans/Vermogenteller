@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts'
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx'
 
 type Save = (next: Ledger, message: string) => Promise<void>
@@ -135,7 +135,7 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
           <ContributionField field={contribution} debt={isDebt(asset.kind)}
             onChange={value => changeDraft(asset.id, { contribution: value })} />
           {gain !== null && <p className={'entry-gain ' + (gain < 0 ? 'negative' : 'positive')}>
-            {isDebt(asset.kind) && gain <= 0 ? 'Rente ' + euros(-gain) : 'Rendement ' + signed(gain)}</p>}
+            {isDebt(asset.kind) && gain <= 0 ? 'Rente ' + euros(Math.abs(gain)) : 'Rendement ' + signed(gain)}</p>}
         </article>
       ))}
     </div>
@@ -178,9 +178,14 @@ export function Assets({ data, add, edit, save, preview }: {
       const points = history(data, asset.id).reverse()
       const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind))
       const position = group.indexOf(asset)
+      const lifetime = lifetimeReturn(data, points[0].date, asset.id)
       return <details className="panel asset-details" key={asset.id}>
         <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
-          <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p></div>
+          <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
+          {lifetime && <p className="asset-return">{isDebt(asset.kind)
+            ? <>Afgelost {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
+            : <>Ingelegd {signed(lifetime.contribution)} · Rendement <span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}
+              {lifetime.pct !== null && ' (' + lifetime.pct.toLocaleString('nl-NL') + '%)'}</span></>}</p>}</div>
           <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
         </summary>
         <div className="asset-content">

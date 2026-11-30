@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react'
 import { changes, csv, decrypt, encrypt } from './backup.ts'
-import { allowsZeroGoal, inputCents, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
+import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
 import { Dialog, errorText } from './ui.tsx'
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string }
@@ -21,6 +21,7 @@ export function Settings({ data, save, restore, offline }: {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm)
   const [chart, setChart] = useState(data.preferences.chart)
   const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn)
+  const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep)
   const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
     ...goal, amount: inputCents(cents),
   })))
@@ -47,7 +48,7 @@ export function Settings({ data, save, restore, offline }: {
         }
         return { id, name: name.trim(), cents, assetIds }
       })
-      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn })
+      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep })
     } catch (error) { setError(errorText(error)) }
     finally { setBusy(false) }
   }
@@ -62,6 +63,9 @@ export function Settings({ data, save, restore, offline }: {
         </select></label>
         <label className="field">Vermogensgrafiek<select value={chart} onChange={event => setChart(event.target.value === 'bar' ? 'bar' : 'line')}>
           <option value="line">Lijn</option><option value="bar">Staafjes</option>
+        </select></label>
+        <label className="field">Mijlpalen<select value={milestoneStep} onChange={event => setMilestoneStep(Number(event.target.value))}>
+          {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + euros(step).replace(',00', '') : 'Geen mijlpalen'}</option>)}
         </select></label>
         <label className="checkbox"><input type="checkbox" checked={includeDebtReturn}
           onChange={event => setIncludeDebtReturn(event.target.checked)} />Rente op schulden meetellen als verlies</label>

@@ -25,7 +25,11 @@ export type Measurement = { assetId: string; date: string; cents: number }
 export type Contribution = { assetId: string; from: string; to: string; cents: number }
 export type Goal = { id: string; name: string; cents: number; assetIds: string[] }
 export type Note = { date: string; text: string }
-export type Preferences = { rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[]; includeDebtReturn: boolean }
+export type Preferences = {
+  rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[]; includeDebtReturn: boolean; milestoneStep: number
+}
+/** Mogelijke mijlpaalstappen in centen; 0 zet mijlpalen uit. */
+export const milestoneSteps = [0, 500_000, 1_000_000, 2_500_000] as const
 export type Ledger = {
   assets: Asset[]
   measurements: Measurement[]
@@ -46,7 +50,7 @@ export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly stri
 export function blank(): Ledger {
   return {
     assets: [], measurements: [], contributions: [], notes: [],
-    preferences: { rhythm: 'month', chart: 'line', goals: [], includeDebtReturn: true },
+    preferences: { rhythm: 'month', chart: 'line', goals: [], includeDebtReturn: true, milestoneStep: 1_000_000 },
   }
 }
 
@@ -360,6 +364,29 @@ export function returns(data: Ledger, through = '9999-12-31') {
   }).sort((a, b) => a.to.localeCompare(b.to) || a.from.localeCompare(b.from))
 }
 
+/** Opgetelde inleg en rendement over alle bekende perioden, met het rendement als percentage van beginsaldo plus inleg. */
+export function lifetimeReturn(data: Ledger, date: string, assetId?: string) {
+  const rows = returns(data, date).filter(row => row.gain !== null &&
+    (assetId ? row.assetId === assetId : data.preferences.includeDebtReturn || !row.debt))
+  if (!rows.length) return null
+  let base = 0
+  const started = new Set<string>()
+  for (const row of rows) {
+    if (row.debt) continue
+    if (!started.has(row.assetId)) {
+      started.add(row.assetId)
+      base += history(data, row.assetId).find(point => point.date === row.from)!.cents
+    }
+    base += row.contribution!
+  }
+  const gain = rows.reduce((total, row) => total + row.gain!, 0)
+  return {
+    contribution: rows.reduce((total, row) => total + row.contribution!, 0),
+    gain,
+    pct: base > 0 ? Math.round(gain / base * 1000) / 10 : null,
+  }
+}
+
 export function monthlyReturns(data: Ledger, through: string) {
   const rows = returns(data, through)
   const months = [...new Set(rows.map(row => row.to.slice(0, 7)))]
@@ -462,8 +489,9 @@ export function validate(value: unknown): Ledger {
   }
   const { rhythm, chart, goal } = value.preferences
   const includeDebtReturn = value.preferences.includeDebtReturn ?? true
+  const milestoneStep = value.preferences.milestoneStep ?? 1_000_000
   if ((rhythm !== 'week' && rhythm !== 'month') || (chart !== 'line' && chart !== 'bar') ||
-      typeof includeDebtReturn !== 'boolean') throw error
+      typeof includeDebtReturn !== 'boolean' || !milestoneSteps.some(step => step === milestoneStep)) throw error
   const storedGoals = Object.hasOwn(value.preferences, 'goals') ? value.preferences.goals
     : goal === null ? [] : record(goal) ? [{ ...goal, id: 'legacy-goal' }] : undefined
   if (!Array.isArray(storedGoals)) throw error
@@ -478,5 +506,5 @@ export function validate(value: unknown): Ledger {
     goalIds.add(row.id)
     return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds }
   })
-  return { assets: cleanAssets, measurements, contributions, notes, preferences: { rhythm, chart, goals, includeDebtReturn } }
+  return { assets: cleanAssets, measurements, contributions, notes, preferences: { rhythm, chart, goals, includeDebtReturn, milestoneStep: milestoneStep as number } }
 }

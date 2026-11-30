@@ -35,7 +35,7 @@ export async function load(): Promise<Stored> {
 
 // Oudere administraties missen velden die later zijn toegevoegd; validate vult die aan.
 function current(data: Ledger) {
-  return Object.hasOwn(data, 'notes') && ['goals', 'includeDebtReturn'].every(key => Object.hasOwn(data.preferences, key))
+  return Object.hasOwn(data, 'notes') && ['goals', 'includeDebtReturn', 'milestoneStep'].every(key => Object.hasOwn(data.preferences, key))
 }
 
 export async function store(expected: number, data: Ledger): Promise<Stored> {

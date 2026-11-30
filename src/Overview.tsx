@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { dateLabel, euros, isDebt, kinds, signed, type Ledger } from './ledger.ts'
-import { deriveOverview, monthStatement, type MonthStatement, type OverviewRange } from './overviewData.ts'
+import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts'
+import { deriveOverview, milestones, monthStatement, thisMonth, type MonthStatement, type OverviewRange } from './overviewData.ts'
 import { downloadStatement, statementTitle } from './share.ts'
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx'
 
@@ -30,6 +30,43 @@ function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current'
       <li key={row.id}><span>{row.name}</span><b>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</b></li>
     )}</ul>}
   </details>
+}
+
+function Insights({ data, date }: { data: Ledger; date: string }) {
+  const month = thisMonth(data, date)
+  const lifetime = lifetimeReturn(data, date)
+  const marks = milestones(data, date)
+  const label = (value: string) => monthYear.format(new Date(value + '-01'))
+  const compare = (now: number | null, before: number | null | undefined) =>
+    now === null || before === undefined || before === null ? null : now - before
+  if (month.contribution === null && !lifetime && !marks) return null
+  return <section className="insight-grid" aria-label="Voortgang">
+    <article className="panel insight-card"><h2>Deze maand</h2><p className="insight-sub">{label(month.month)}</p>
+      {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor deze maand.</p> : <dl>
+        <div><dt>Inleg</dt><dd>{signed(month.contribution)}</dd>
+          {compare(month.contribution, month.previous?.contribution) !== null &&
+            <small>{signed(compare(month.contribution, month.previous?.contribution)!)} t.o.v. {label(month.previous!.month)}</small>}</div>
+        <div><dt>Rendement</dt><dd className={month.gain! < 0 ? 'negative' : 'positive'}>{signed(month.gain!)}</dd>
+          {compare(month.gain, month.previous?.gain) !== null &&
+            <small>{signed(compare(month.gain, month.previous?.gain)!)} t.o.v. {label(month.previous!.month)}</small>}</div>
+      </dl>}
+    </article>
+    <article className="panel insight-card"><h2>Totaal rendement</h2><p className="insight-sub">Over alle bekende perioden</p>
+      {lifetime ? <dl>
+        <div><dt>Ingelegd</dt><dd>{signed(lifetime.contribution)}</dd></div>
+        <div><dt>Rendement</dt><dd className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}</dd>
+          {lifetime.pct !== null && <small>{lifetime.pct.toLocaleString('nl-NL')}% van beginsaldo plus inleg</small>}</div>
+      </dl> : <p className="chart-empty">Leg inleg vast om je rendement te zien.</p>}
+    </article>
+    {marks && <article className="panel insight-card"><h2>Mijlpalen</h2>
+      <p className="insight-sub">Elke {euros(marks.step).replace(',00', '')} nettovermogen</p>
+      <p className="milestone-next"><strong>{euros(marks.next.remaining)}</strong> tot {euros(marks.next.cents).replace(',00', '')}</p>
+      <progress max={100} value={Math.max(0, marks.next.pct)} aria-label={'Voortgang naar ' + euros(marks.next.cents)}>{marks.next.pct}%</progress>
+      {marks.reached.length > 0 ? <ul className="milestones">{marks.reached.slice(-4).reverse().map(mark =>
+        <li key={mark.cents}><Flag size={14} /><b>{euros(mark.cents).replace(',00', '')}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
+        : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
+    </article>}
+  </section>
 }
 
 function Statement({ statement }: { statement: MonthStatement }) {
@@ -117,6 +154,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <Breakdown rows={current.directRows} />
       </article>
     </section>
+
+    {hasStand && <Insights data={data} date={date} />}
 
     <section className="dashboard-grid">
       <article className="panel chart-panel">

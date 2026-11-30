@@ -140,3 +140,38 @@ export function monthStatement(data: Ledger, date: string) {
 }
 
 export type MonthStatement = ReturnType<typeof monthStatement>
+
+/** Mijlpalen op het nettovermogen: elke veelvoud van de stap boven de eerste stand, met de eerste peildatum waarop hij gehaald is. */
+export function milestones(data: Ledger, date: string) {
+  const step = data.preferences.milestoneStep
+  const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort()
+  if (!step || !dates.length) return null
+  const series = dates.map(point => ({ date: point, total: snapshot(data, point).total }))
+  const start = series[0].total
+  const reached: { cents: number; date: string }[] = []
+  let level = (Math.floor(start / step) + 1) * step
+  for (const point of series) {
+    while (point.total >= level) {
+      reached.push({ cents: level, date: point.date })
+      level += step
+    }
+  }
+  const current = series.at(-1)!.total
+  const next = (Math.floor(current / step) + 1) * step
+  return {
+    step, start, reached,
+    next: { cents: next, remaining: next - current, pct: Math.round((current - (next - step)) / step * 100) },
+  }
+}
+
+/** Inleg en rendement van de maand van de peildatum, naast die van de vorige maand. */
+export function thisMonth(data: Ledger, date: string) {
+  const rows = monthlyReturns(data, date)
+  const month = date.slice(0, 7)
+  const current = rows.find(row => row.month === month)
+  const before = rows.find(row => row.month === previousMonth(date).slice(0, 7))
+  return {
+    month, contribution: current?.contribution ?? null, gain: current?.gain ?? null,
+    previous: before ? { month: before.month, contribution: before.contribution, gain: before.gain } : null,
+  }
+}
