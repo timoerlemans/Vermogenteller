@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { csv, parseCsv } from '../src/backup.ts'
+import { csv, encrypt, parseCsv } from '../src/backup.ts'
 import { addAsset, applyRound, blank, closeAsset, editAsset, setNote, type Ledger } from '../src/ledger.ts'
 
 function sample(): Ledger {
@@ -30,6 +30,19 @@ test('een CSV-export wordt zonder verlies teruggelezen', () => {
   const restored = parseCsv(csv(data), data)
 
   assert.deepEqual(sorted(restored), sorted(data))
+})
+
+test('een gedownload CSV-bestand wordt zonder verlies teruggelezen', async () => {
+  const data = sample()
+  const file = new File([csv(data)], 'vermogenteller.csv', { type: 'text/csv;charset=utf-8' })
+
+  assert.deepEqual(sorted(parseCsv(await file.text(), data)), sorted(data))
+})
+
+test('CSV-import verwijst bij een versleutelde back-up naar Back-up herstellen', async () => {
+  const backup = await encrypt(sample(), 'testwachtwoord')
+
+  assert.throws(() => parseCsv(backup, blank()), /versleutelde back-up.*Back-up herstellen/)
 })
 
 test('de CSV-import neemt voorkeuren en notities over uit de huidige administratie', () => {

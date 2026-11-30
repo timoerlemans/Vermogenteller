@@ -134,6 +134,14 @@ function csvRows(text: string) {
 
 /** Leest een CSV-export van vermogenteller terug; voorkeuren en notities komen uit de huidige administratie. */
 export function parseCsv(text: string, current: Ledger): Ledger {
+  if (text.trimStart().startsWith('{')) {
+    let format: unknown
+    try { format = JSON.parse(text.trimStart())?.format }
+    catch { /* Laat de CSV-parser ongeldige invoer afhandelen. */ }
+    if (format === 'vermogenteller') {
+      throw new Error('Dit bestand is een versleutelde back-up. Kies in Instellingen voor „Back-up herstellen” en vul je back-upwachtwoord in.')
+    }
+  }
   const rows = csvRows(text)
   const header = rows.shift()
   const width = header?.cells.length
