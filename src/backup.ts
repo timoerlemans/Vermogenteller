@@ -63,7 +63,10 @@ export function changes(before: Ledger, after: Ledger) {
     for (const [key, row] of newer) if (!older.has(key)) result.push(label(row) + ' wordt toegevoegd')
   }
   compare(before.assets, after.assets, row => row.id, row => row.name + ' (' + kinds[row.kind] +
-    (isDebt(row.kind) ? '' : ', ' + availabilityLabels[row.availability ?? defaultAvailability(row.kind)]) + (row.closedOn ? ', gesloten op ' + dateLabel(row.closedOn) : '') + ')')
+    (isDebt(row.kind) ? '' : ', ' + availabilityLabels[row.availability ?? defaultAvailability(row.kind)]) + (row.closedOn ? ', gesloten op ' + dateLabel(row.closedOn) : '') +
+    (row.color ? ', kleur ' + row.color : '') + ')')
+  const order = (data: Ledger, other: Ledger) => data.assets.map(row => row.id).filter(id => other.assets.some(row => row.id === id))
+  if (JSON.stringify(order(before, after)) !== JSON.stringify(order(after, before))) result.push('De volgorde van de posten wijzigt')
   const identity = (id: string, ...dates: string[]) => JSON.stringify([id, ...dates])
   compare(before.measurements, after.measurements, row => identity(row.assetId, row.date),
     row => `${names.get(row.assetId)} op ${dateLabel(row.date)} (${euros(row.cents)})`)

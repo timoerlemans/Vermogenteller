@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesComb
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { dateLabel, euros, isDebt, kinds, signed, type Ledger } from './ledger.ts'
 import { deriveOverview, type OverviewRange } from './overviewData.ts'
-import { AssetIcon, colors, Empty } from './ui.tsx'
+import { AssetIcon, assetColor, colors, Empty } from './ui.tsx'
 
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 })
 const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' })
@@ -189,7 +189,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <AreaChart data={assetChart} margin={{ right: 12, top: 8 }}>
               {grid}{xAxis()}{yAxis}
               <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
-              <Area name={selectedAsset.name} dataKey="balance" stroke={colors[selectedAsset.kind]} fill="#f1ebf8"
+              <Area name={selectedAsset.name} dataKey="balance" stroke={assetColor(selectedAsset)} fill="#f1ebf8"
                 strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>

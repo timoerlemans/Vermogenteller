@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { addAsset, applyRound, blank, deleteAsset, deleteImpact, editAsset, moveAsset, validate } from '../src/ledger.ts'
+import { changes } from '../src/backup.ts'
+
+function fixture() {
+  let data = blank()
+  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 1_000_000)
+  data = addAsset(data, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, '2026-01-31', 300_000)
+  data = addAsset(data, { id: 'fund', name: 'Beleggen', kind: 'investment' }, '2026-01-31', 500_000)
+  data = addAsset(data, { id: 'home', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-31', 2_000_000)
+  data = applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 520_000, contribution: 10_000 }])
+  return { ...data, preferences: { ...data.preferences, goals: [
+    { id: 'buffer', name: 'Buffer', cents: 1_500_000, assetIds: ['cash', 'fund'] },
+    { id: 'solo', name: 'Alleen beleggen', cents: 600_000, assetIds: ['fund'] },
+    { id: 'free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'home'] },
+  ] } }
+}
+
+test('hernoemen en een kleur kiezen werkt, een lege naam of ongeldige kleur niet', () => {
+  const data = editAsset(fixture(), 'cash', { name: '  Noodbuffer ', color: '#12ab9f' })
+  assert.deepEqual(data.assets[0], { id: 'cash', name: 'Noodbuffer', kind: 'savings', color: '#12ab9f' })
+  assert.deepEqual(validate(data).assets[0].color, '#12ab9f')
+  assert.equal(editAsset(data, 'cash', { name: 'Noodbuffer' }).assets[0].color, undefined)
+  assert.throws(() => editAsset(data, 'cash', { name: '   ' }), /naam/)
+  assert.throws(() => editAsset(data, 'cash', { name: 'X', color: 'rood' }), /kleur/)
+  assert.throws(() => editAsset(data, 'weg', { name: 'X' }), /bestaat niet/)
+  assert.deepEqual(changes(fixture(), data), ['Sparen (Spaargeld, Direct beschikbaar) wijzigt naar Noodbuffer (Spaargeld, Direct beschikbaar, kleur #12ab9f)'])
+})
+
+test('een ongeldige kleur maakt het bestand ongeldig', () => {
+  const data = fixture()
+  const broken = { ...data, assets: data.assets.map(row => row.id === 'cash' ? { ...row, color: 'red' } : row) }
+  assert.throws(() => validate(broken), /ongeldig/)
+})
+
+test('verplaatsen blijft binnen bezittingen of schulden', () => {
+  const ids = (data: ReturnType<typeof fixture>) => data.assets.map(row => row.id)
+  assert.deepEqual(ids(moveAsset(fixture(), 'fund', -1)), ['fund', 'loan', 'cash', 'home'])
+  assert.deepEqual(ids(moveAsset(fixture(), 'loan', 1)), ['cash', 'home', 'fund', 'loan'])
+  assert.deepEqual(ids(moveAsset(fixture(), 'cash', -1)), ids(fixture()))
+  assert.deepEqual(ids(moveAsset(fixture(), 'home', 1)), ids(fixture()))
+  assert.deepEqual(changes(fixture(), moveAsset(fixture(), 'fund', -1)), ['De volgorde van de posten wijzigt'])
+})
+
+test('verwijderen ruimt standen, inleg en doelen op', () => {
+  const data = fixture()
+  assert.deepEqual(deleteImpact(data, 'fund'), { measurements: 2, contributions: 1, goals: ['Buffer'], dropped: ['Alleen beleggen'] })
+  const next = validate(deleteAsset(data, 'fund'))
+  assert.deepEqual(next.assets.map(row => row.id), ['cash', 'loan', 'home'])
+  assert.equal(next.measurements.some(row => row.assetId === 'fund'), false)
+  assert.equal(next.contributions.length, 0)
+  assert.deepEqual(next.preferences.goals.map(goal => [goal.id, goal.assetIds]), [
+    ['buffer', ['cash']], ['free', ['loan', 'home']],
+  ])
+  const debtFree = validate(deleteAsset(data, 'loan')).preferences.goals.find(goal => goal.id === 'free')
+  assert.deepEqual(debtFree?.assetIds, ['home'])
+  assert.throws(() => deleteAsset(data, 'weg'), /bestaat niet/)
+})

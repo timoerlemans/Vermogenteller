@@ -282,3 +282,11 @@ dialog::backdrop { background: #26183978; }
 .chart-data { margin-top: 10px; }
 .overview-note { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #f4f0fa; font-size: .86rem; overflow-wrap: anywhere; }
 .overview-note b { display: block; font-size: .78rem; color: var(--muted); }
+.asset-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: .08em; }
+.color-field { display: flex; align-items: end; gap: 12px; }
+.field input[type=color] { width: 72px; padding: 4px; cursor: pointer; }
+.dialog-split { justify-content: space-between; }
+.dialog-split > span { display: flex; gap: 10px; flex-wrap: wrap; }
+.danger-text { color: #b04a2f; }
+.button.danger { background: #b04a2f; color: #fff; border-color: #b04a2f; }
+.asset-actions .icon-button:disabled { opacity: .35; cursor: default; }

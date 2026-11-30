@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react'
-import { type Kind } from './ledger.ts'
+import { type Asset, type Kind } from './ledger.ts'
 
 export const colors: Record<Kind, string> = {
   savings: '#8c77d2',
@@ -9,6 +9,10 @@ export const colors: Record<Kind, string> = {
   mortgage: '#9d674e',
   other: '#86a9ac',
   debt: '#756d83',
+}
+
+export function assetColor(asset: Pick<Asset, 'kind' | 'color'>) {
+  return asset.color ?? colors[asset.kind]
 }
 
 const icons = { savings: PiggyBank, investment: TrendingUp, property: Building2, mortgage: House, other: Wallet, debt: Landmark }

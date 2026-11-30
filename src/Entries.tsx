@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, CalendarDays, Check, ChevronDown, Pencil, Plus } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts'
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, euros, history, isDebt, kinds, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
-import { AssetIcon, Dialog, Empty, errorText } from './ui.tsx'
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
+import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx'
 
 type Save = (next: Ledger, message: string) => Promise<void>
 
@@ -161,16 +161,25 @@ export function Assets({ data, add, edit, save, preview }: {
   data: Ledger; add: () => void; edit: (date: string) => void; save: Save; preview: boolean
 }) {
   const [closing, setClosing] = useState<Asset | null>(null)
-  const [editingCategory, setEditingCategory] = useState<Asset | null>(null)
+  const [editing, setEditing] = useState<Asset | null>(null)
+  const [error, setError] = useState('')
+  async function move(asset: Asset, step: -1 | 1) {
+    setError('')
+    try { await save(moveAsset(data, asset.id, step), 'Volgorde aangepast.') }
+    catch (error) { setError(errorText(error)) }
+  }
   const [moving, setMoving] = useState<{ asset: Asset; point: Measurement } | null>(null)
   return <>
     <div className="section-heading"><div><h1>Bezittingen</h1><p>Beheer je rekeningen, beleggingen, vastgoed, hypotheken en andere schulden.</p></div>
       {data.assets.length > 0 && !preview && <button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}
     </div>
+    {error && <p className="error" role="alert">{error}</p>}
     {data.assets.length ? <div className="asset-list">{data.assets.map(asset => {
       const points = history(data, asset.id).reverse()
+      const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind))
+      const position = group.indexOf(asset)
       return <details className="panel asset-details" key={asset.id}>
-        <summary><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2>
+        <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
           <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p></div>
           <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
         </summary>
@@ -185,7 +194,11 @@ export function Assets({ data, add, edit, save, preview }: {
             </>}
           </li>)}</ul>
           {!preview && <div className="asset-actions">
-            <button type="button" className="text-button" onClick={() => setEditingCategory(asset)}><Pencil size={16} /> Indeling wijzigen</button>
+            <button type="button" className="text-button" onClick={() => setEditing(asset)}><Pencil size={16} /> Bewerken</button>
+            <button type="button" className="icon-button" aria-label={asset.name + ' omhoog'} disabled={position === 0}
+              onClick={() => move(asset, -1)}><ArrowUp size={16} /></button>
+            <button type="button" className="icon-button" aria-label={asset.name + ' omlaag'} disabled={position === group.length - 1}
+              onClick={() => move(asset, 1)}><ArrowDown size={16} /></button>
             {!asset.closedOn && <button type="button" className="text-button" onClick={() => setClosing(asset)}>Post sluiten <ArrowRight size={16} /></button>}
           </div>}
         </div>
@@ -194,7 +207,7 @@ export function Assets({ data, add, edit, save, preview }: {
       action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
       Begin met een rekening, belegging, woning, hypotheek of andere schuld.
     </Empty>}
-    {editingCategory && <CategoryDialog asset={editingCategory} data={data} save={save} onClose={() => setEditingCategory(null)} />}
+    {editing && <AssetDialog asset={editing} data={data} save={save} onClose={() => setEditing(null)} />}
     {closing && <CloseDialog asset={closing} data={data} save={save} onClose={() => setClosing(null)} />}
     {moving && <MeasurementDateDialog {...moving} data={data} save={save} onClose={() => setMoving(null)} />}
   </>
@@ -231,34 +244,66 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   </Dialog>
 }
 
-function CategoryDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
+function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
+  const [name, setName] = useState(asset.name)
+  const [color, setColor] = useState(asset.color)
   const [kind, setKind] = useState(asset.kind)
   const [availability, setAvailability] = useState(asset.availability)
-  const unchanged = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind))
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind))
+  const unchanged = sameCategory && name.trim() === asset.name && color === asset.color
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (unchanged || busy) return
+  async function run(next: () => Ledger, message: string) {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
-      await save(changeCategory(data, asset.id, kind, availability), 'Post bijgewerkt.')
+      await save(next(), message)
       onClose()
     } catch (error) { setError(errorText(error)) }
     finally { setBusy(false) }
   }
 
-  return <Dialog title="Indeling wijzigen" onClose={onClose}>
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (unchanged) return
+    run(() => changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability), 'Post bijgewerkt.')
+  }
+
+  if (deleting) {
+    const impact = deleteImpact(data, asset.id)
+    return <Dialog title={asset.name + ' verwijderen'} onClose={onClose}>
+      <div className="form-stack">
+        <p>Je verwijdert <strong>{asset.name}</strong> met {impact.measurements === 1 ? '1 stand' : impact.measurements + ' standen'}
+          {impact.contributions > 0 && <> en {impact.contributions === 1 ? '1 inlegperiode' : impact.contributions + ' inlegperiodes'}</>}.
+          Dit kun je niet ongedaan maken, behalve met een back-up.</p>
+        {impact.goals.length > 0 && <p>De post verdwijnt uit {impact.goals.length === 1 ? 'het spaardoel' : 'de spaardoelen'} {impact.goals.join(', ')}.</p>}
+        {impact.dropped.length > 0 && <p>{impact.dropped.length === 1 ? 'Het spaardoel' : 'De spaardoelen'} {impact.dropped.join(', ')} {impact.dropped.length === 1 ? 'vervalt' : 'vervallen'}, omdat er geen posten meer in zitten.</p>}
+        <p className="field-note">Wil je de historie bewaren? Sluit de post dan in plaats van hem te verwijderen.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="form-actions"><button type="button" className="button secondary" onClick={() => setDeleting(false)}>Terug</button>
+          <button type="button" className="button danger" disabled={busy} onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
+            <Trash2 size={17} /> Definitief verwijderen</button></div>
+      </div>
+    </Dialog>
+  }
+
+  return <Dialog title="Post bewerken" onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
-      <p><strong>{asset.name}</strong></p>
+      <label className="field">Naam<input value={name} maxLength={80} required onChange={event => { setName(event.target.value); setError('') }} /></label>
+      <div className="color-field"><label className="field">Kleur<input type="color" value={color ?? colors[kind]}
+        onChange={event => setColor(event.target.value)} /></label>
+        {color && <button type="button" className="text-button" onClick={() => setColor(undefined)}>Standaardkleur</button>}</div>
       <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(value === asset.kind ? asset.availability : undefined); setError('') }} />
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
-      <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>
+      {!sameCategory && <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
-        <button className="button primary" disabled={busy || unchanged}><Check size={17} /> Opslaan</button></div>
+      <div className="form-actions dialog-split">
+        <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError('') }}><Trash2 size={16} /> Verwijderen</button>
+        <span><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+          <button className="button primary" disabled={busy || unchanged}><Check size={17} /> Opslaan</button></span></div>
     </form>
   </Dialog>
 }

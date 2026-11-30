@@ -20,7 +20,7 @@ export function defaultAvailability(kind: Kind): Availability {
   return 'locked'
 }
 
-export type Asset = { id: string; name: string; kind: Kind; availability?: Availability; closedOn?: string }
+export type Asset = { id: string; name: string; kind: Kind; availability?: Availability; closedOn?: string; color?: string }
 export type Measurement = { assetId: string; date: string; cents: number }
 export type Contribution = { assetId: string; from: string; to: string; cents: number }
 export type Goal = { id: string; name: string; cents: number; assetIds: string[] }
@@ -158,6 +158,64 @@ export function changeCategory(data: Ledger, assetId: string, kind: Kind, availa
   if (availability && !isDebt(kind)) updated.availability = availability
   else delete updated.availability
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) }
+}
+
+export function isColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+}
+
+function find(data: Ledger, assetId: string) {
+  const asset = data.assets.find(row => row.id === assetId)
+  if (!asset) throw new Error('Deze post bestaat niet meer.')
+  return asset
+}
+
+export function editAsset(data: Ledger, assetId: string, { name, color }: { name: string; color?: string }): Ledger {
+  const asset = find(data, assetId)
+  if (!name.trim()) throw new Error('Geef de post een naam.')
+  if (color !== undefined && !isColor(color)) throw new Error('Kies een geldige kleur.')
+  const { color: _old, ...rest } = asset
+  const updated: Asset = { ...rest, name: name.trim(), ...(color ? { color: color.toLowerCase() } : {}) }
+  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) }
+}
+
+// Verplaatst een post langs de buren in zijn eigen groep: bezittingen of schulden.
+export function moveAsset(data: Ledger, assetId: string, step: -1 | 1): Ledger {
+  const asset = find(data, assetId)
+  const index = data.assets.indexOf(asset)
+  const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind))
+  const neighbour = group[group.indexOf(asset) + step]
+  if (!neighbour) return data
+  const assets = [...data.assets]
+  const other = assets.indexOf(neighbour)
+  assets[index] = neighbour
+  assets[other] = asset
+  return { ...data, assets }
+}
+
+export function deleteImpact(data: Ledger, assetId: string) {
+  find(data, assetId)
+  const goals = data.preferences.goals.filter(goal => goal.assetIds.includes(assetId))
+  return {
+    measurements: data.measurements.filter(row => row.assetId === assetId).length,
+    contributions: data.contributions.filter(row => row.assetId === assetId).length,
+    goals: goals.filter(goal => goal.assetIds.length > 1).map(goal => goal.name),
+    dropped: goals.filter(goal => goal.assetIds.length === 1).map(goal => goal.name),
+  }
+}
+
+export function deleteAsset(data: Ledger, assetId: string): Ledger {
+  find(data, assetId)
+  const goals = data.preferences.goals
+    .map(goal => ({ ...goal, assetIds: goal.assetIds.filter(id => id !== assetId) }))
+    .filter(goal => goal.assetIds.length > 0)
+  return {
+    ...data,
+    assets: data.assets.filter(row => row.id !== assetId),
+    measurements: data.measurements.filter(row => row.assetId !== assetId),
+    contributions: data.contributions.filter(row => row.assetId !== assetId),
+    preferences: { ...data.preferences, goals },
+  }
 }
 
 function contributionContext(data: Ledger, assetId: string, date: string) {
@@ -356,8 +414,9 @@ export function validate(value: unknown): Ledger {
     if (!record(row) || !nonempty(row.id) || assets.has(row.id) || !nonempty(row.name) ||
         typeof row.kind !== 'string' || !Object.hasOwn(kinds, row.kind) ||
         (row.availability !== undefined && (typeof row.availability !== 'string' || !Object.hasOwn(availabilityLabels, row.availability) || isDebt(row.kind as Kind))) ||
-        (row.closedOn !== undefined && !isDate(row.closedOn))) throw error
-    assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.availability ? { availability: row.availability as Availability } : {}), ...(row.closedOn ? { closedOn: row.closedOn } : {}) })
+        (row.closedOn !== undefined && !isDate(row.closedOn)) || (row.color !== undefined && !isColor(row.color))) throw error
+    assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.availability ? { availability: row.availability as Availability } : {}),
+      ...(row.closedOn ? { closedOn: row.closedOn } : {}), ...(row.color ? { color: row.color } : {}) })
   }
   const measurements: Measurement[] = []
   const dates = new Map<string, Map<string, number>>()
