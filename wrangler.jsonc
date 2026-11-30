@@ -19,9 +19,9 @@
   ],
   "vars": {
     // Het team-domein uit Zero Trust, bijvoorbeeld mijnteam.cloudflareaccess.com.
-    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_TEAM_DOMAIN": "houlgate-2026.cloudflareaccess.com",
     // De Application Audience (AUD) Tag van de Access-applicatie.
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "d408e2e8e75e62ae5fbec74622fee84431ebc62ced1a18da40d2e70671df5570"
   },
   "observability": { "enabled": true }
 }
