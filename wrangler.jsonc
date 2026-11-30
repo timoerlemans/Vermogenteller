@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vermogenteller",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vermogenteller",
+      // Vul na `wrangler d1 create vermogenteller` het id in dat Cloudflare teruggeeft.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Het team-domein uit Zero Trust, bijvoorbeeld mijnteam.cloudflareaccess.com.
+    "ACCESS_TEAM_DOMAIN": "",
+    // De Application Audience (AUD) Tag van de Access-applicatie.
+    "ACCESS_AUD": ""
+  },
+  "observability": { "enabled": true }
+}

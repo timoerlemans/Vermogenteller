@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { blank } from '../src/ledger.ts'
+import { api, type ApiEnv } from '../worker/api.ts'
+import { authenticate } from '../worker/auth.ts'
+import { memoryDatabase } from './d1.ts'
+import { sample, sorted } from './fixtures.ts'
+
+const team = 'mijnteam.cloudflareaccess.com'
+const aud = 'vermogenteller-aud'
+const { publicKey, privateKey } = await generateKeyPair('RS256')
+const keys = createLocalJWKSet({ keys: [{ ...await exportJWK(publicKey), kid: 'sleutel', alg: 'RS256' }] })
+
+function token(claims: Record<string, unknown> = {}, expires: string | number = '1h', audience = aud) {
+  return new SignJWT({ email: 'ann@example.nl', ...claims }).setProtectedHeader({ alg: 'RS256', kid: 'sleutel' })
+    .setIssuer('https://' + team).setAudience(audience).setIssuedAt().setExpirationTime(expires).sign(privateKey)
+}
+function request(method: string, jwt?: string, body?: unknown, host = 'https://geld.example.nl') {
+  return new Request(host + '/api/ledger', {
+    method, headers: jwt ? { 'Cf-Access-Jwt-Assertion': jwt } : {}, body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({ DB: memoryDatabase(), ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ...extra })
+
+test('alleen een geldige Access-token levert een gebruiker op', async () => {
+  const settings = env()
+  assert.equal(await authenticate(request('GET', await token()), settings, keys), 'ann@example.nl')
+  assert.equal(await authenticate(request('GET'), settings, keys), null)
+  assert.equal(await authenticate(request('GET', await token({}, '1h', 'ander')), settings, keys), null)
+  assert.equal(await authenticate(request('GET', await token({}, Math.floor(Date.now() / 1000) - 60)), settings, keys), null)
+  assert.equal(await authenticate(request('GET', await token({ email: undefined })), settings, keys), null)
+  assert.equal(await authenticate(request('GET', await token()), env({ ACCESS_AUD: '' }), keys), null)
+})
+
+test('de ontwikkelgebruiker geldt alleen op localhost', async () => {
+  const settings = env({ DEV_USER_EMAIL: 'dev@example.nl' })
+  assert.equal(await authenticate(request('GET', undefined, undefined, 'http://localhost:8787'), settings, keys), 'dev@example.nl')
+  assert.equal(await authenticate(request('GET'), settings, keys), null)
+})
+
+test('de API laadt en bewaart de administratie van de ingelogde gebruiker', async () => {
+  const settings = env()
+  const jwt = await token()
+  const empty = await api(request('GET', jwt), settings, keys)
+  assert.equal(empty.status, 200)
+  assert.deepEqual(await empty.json(), { revision: 0, data: blank(), email: 'ann@example.nl' })
+
+  const saved = await api(request('PUT', jwt, { expected: 0, data: sample() }), settings, keys)
+  assert.deepEqual([saved.status, await saved.json()], [200, { revision: 1 }])
+  const loaded = await (await api(request('GET', jwt), settings, keys)).json()
+  assert.equal(loaded.revision, 1)
+  assert.deepEqual(sorted(loaded.data), sorted(sample()))
+
+  const other = await (await api(request('GET', await token({ email: 'bob@example.nl' })), settings, keys)).json()
+  assert.deepEqual(other.data, blank())
+})
+
+test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', async () => {
+  const settings = env()
+  const jwt = await token()
+  await api(request('PUT', jwt, { expected: 0, data: sample() }), settings, keys)
+
+  const conflict = await api(request('PUT', jwt, { expected: 0, data: blank() }), settings, keys)
+  assert.equal(conflict.status, 409)
+  assert.match((await conflict.json()).error, /gewijzigd/)
+  const invalid = await api(request('PUT', jwt, { expected: 1, data: { ...blank(), assets: 'kapot' } }), settings, keys)
+  assert.deepEqual([invalid.status, (await invalid.json()).error], [400, 'De administratie is ongeldig en is niet opgeslagen.'])
+  assert.equal((await api(request('PUT', jwt, { data: blank() }), settings, keys)).status, 400)
+  assert.equal((await api(new Request('https://geld.example.nl/api/ledger', { method: 'PUT', body: '{', headers: { 'Cf-Access-Jwt-Assertion': jwt } }), settings, keys)).status, 400)
+  assert.equal((await api(request('PUT', jwt, { expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413)
+  assert.equal((await api(request('GET'), settings, keys)).status, 401)
+  assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405)
+  assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404)
+})

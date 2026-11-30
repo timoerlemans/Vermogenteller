@@ -1,0 +1,46 @@
+import type { JWTVerifyGetKey } from 'jose'
+import { validate } from '../src/ledger.ts'
+import { authenticate, type AuthEnv } from './auth.ts'
+import { ConflictError, loadLedger, saveLedger, userId, type Database } from './repository.ts'
+
+export type ApiEnv = AuthEnv & { DB: Database }
+
+const maxBody = 1_000_000
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+const failure = (status: number, error: string) => json({ error }, status)
+
+/** Behandelt /api/*; andere paden horen bij de statische app. */
+export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey): Promise<Response> {
+  const { pathname } = new URL(request.url)
+  if (pathname !== '/api/ledger') return failure(404, 'Deze pagina bestaat niet.')
+  if (request.method !== 'GET' && request.method !== 'PUT') {
+    return new Response(null, { status: 405, headers: { Allow: 'GET, PUT' } })
+  }
+  const email = await authenticate(request, env, keys)
+  if (!email) return failure(401, 'Je bent niet ingelogd. Vernieuw de pagina om opnieuw in te loggen.')
+  const user = await userId(env.DB, email)
+
+  if (request.method === 'GET') return json({ ...await loadLedger(env.DB, user), email })
+
+  if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) return failure(413, 'De administratie is te groot om op te slaan.')
+  const text = await request.text()
+  if (text.length > maxBody) return failure(413, 'De administratie is te groot om op te slaan.')
+  let body: unknown
+  try { body = JSON.parse(text) } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.') }
+  const { expected, data } = (body ?? {}) as { expected?: unknown; data?: unknown }
+  if (!Number.isSafeInteger(expected) || (expected as number) < 0) return failure(400, 'De revisie van de administratie ontbreekt.')
+  let ledger
+  try { ledger = validate(data) } catch { return failure(400, 'De administratie is ongeldig en is niet opgeslagen.') }
+  try {
+    const saved = await saveLedger(env.DB, user, expected as number, ledger)
+    return json({ revision: saved.revision })
+  } catch (error) {
+    if (error instanceof ConflictError) return failure(409, error.message)
+    throw error
+  }
+}
