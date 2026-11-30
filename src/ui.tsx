@@ -1,0 +1,42 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react'
+import { type Kind } from './ledger.ts'
+
+export const colors: Record<Kind, string> = {
+  savings: '#8c77d2',
+  investment: '#5c4695',
+  property: '#e6a385',
+  mortgage: '#9d674e',
+  other: '#86a9ac',
+  debt: '#756d83',
+}
+
+const icons = { savings: PiggyBank, investment: TrendingUp, property: Building2, mortgage: House, other: Wallet, debt: Landmark }
+
+export function AssetIcon({ kind }: { kind: Kind }) {
+  const Icon = icons[kind]
+  return <span className={'asset-icon ' + kind}><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span>
+}
+
+export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return <div className="empty panel">
+    <span className="empty-icon"><CircleDollarSign size={30} strokeWidth={1.5} /></span>
+    <h2>{title}</h2><p>{children}</p>{action}
+  </div>
+}
+
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useEffect(() => { dialog.current?.showModal() }, [])
+  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }}>
+    <div className="dialog-header"><h2 id={titleId}>{title}</h2>
+      <button className="icon-button" type="button" aria-label="Sluiten" onClick={onClose}><X size={22} /></button>
+    </div>
+    {children}
+  </dialog>
+}
+
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : 'Er is iets misgegaan.'
+}
