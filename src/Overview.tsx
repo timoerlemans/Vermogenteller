@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Flag, Landmark, Plus, Wallet } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { dateLabel, euros, isDebt, kinds, signed, type Ledger } from './ledger.ts'
-import { deriveOverview, type OverviewRange } from './overviewData.ts'
+import { deriveOverview, monthStatement, type MonthStatement, type OverviewRange } from './overviewData.ts'
+import { downloadStatement, statementTitle } from './share.ts'
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx'
 
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 })
@@ -29,6 +30,39 @@ function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current'
       <li key={row.id}><span>{row.name}</span><b>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</b></li>
     )}</ul>}
   </details>
+}
+
+function Statement({ statement }: { statement: MonthStatement }) {
+  const [error, setError] = useState('')
+  const { rows, totals } = statement
+  const tone = (cents: number | null) => cents === null || cents === 0 ? '' : cents < 0 ? 'negative' : 'positive'
+  const amount = (cents: number | null, sign = false) => cents === null ? '–' : sign ? signed(cents) : euros(cents)
+  async function download() {
+    setError('')
+    try { await downloadStatement(statement) } catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+  }
+  return <article className="panel statement-panel">
+    <div className="card-heading"><div><h2>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
+      <button type="button" className="button secondary" onClick={download}><Download size={17} /> Download</button></div>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="table-scroll"><table className="statement">
+      <thead><tr><th scope="col">Post</th><th scope="col">Saldo</th><th scope="col">Verschil</th><th scope="col">Inleg</th><th scope="col">Rendement</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id}>
+        <th scope="row"><i className="asset-swatch" style={{ background: assetColor(row) }} aria-hidden="true" />{row.name}{row.closed && <small> (gesloten)</small>}</th>
+        <td>{amount(row.debt ? -row.balance : row.balance)}</td>
+        <td className={tone(row.change)}>{amount(row.change, true)}</td>
+        <td>{amount(row.contribution, true)}</td>
+        <td className={tone(row.gain)}>{amount(row.gain, true)}</td>
+      </tr>)}</tbody>
+      <tfoot><tr><th scope="row">Vermogen</th><td>{euros(totals.total)}</td><td className={tone(totals.change)}>{amount(totals.change, true)}</td>
+        <td>{amount(totals.contribution, true)}</td><td className={tone(totals.gain)}>{amount(totals.gain, true)}</td></tr></tfoot>
+    </table></div>
+    <dl className="statement-totals">
+      <div><dt>Bezittingen</dt><dd>{euros(totals.assets)}</dd></div>
+      <div><dt>Schulden</dt><dd>{euros(totals.debts)}</dd></div>
+      {totals.repaid !== null && <div><dt>{totals.repaid < 0 ? 'Bijgeleend' : 'Afgelost'}</dt><dd>{euros(Math.abs(totals.repaid))}</dd></div>}
+    </dl>
+  </article>
 }
 
 export function Overview({ data, date, setDate, max, start, update, settings, assets }: {
@@ -195,6 +229,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
+
+      {hasStand && <Statement statement={monthStatement(data, date)} />}
 
       {view.hasDebt && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div></div>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addAsset, applyRound, blank, closeAsset } from '../src/ledger.ts'
-import { deriveOverview } from '../src/overviewData.ts'
+import { deriveOverview, monthStatement } from '../src/overviewData.ts'
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000)
@@ -94,4 +94,45 @@ test('de voortgang van een schuldenvrij doel bereikt pas 100 procent bij een nul
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }]
   assert.equal(deriveOverview(data, '2026-01-01', 3, '').goals[0].pct, 100)
   assert.equal(deriveOverview(data, '2026-03-01', 3, '').goals[0].pct, 99)
+})
+
+function statementLedger() {
+  let data = blank()
+  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000)
+  data = addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 200_000)
+  data = addAsset(data, { id: 'old', name: 'Oude rekening', kind: 'savings' }, '2026-01-31', 30_000)
+  data = addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000)
+  data = applyRound(data, '2026-02-28', [
+    { assetId: 'cash', cents: 110_000 },
+    { assetId: 'fund', cents: 215_000, contribution: 10_000 },
+    { assetId: 'loan', cents: 45_500, contribution: 5_000 },
+  ])
+  return closeAsset(data, 'old', '2026-02-14', { assetId: 'cash', cents: 130_000 })
+}
+
+test('het maandoverzicht toont saldo, verschil, inleg en rendement per post', () => {
+  const statement = monthStatement(statementLedger(), '2026-02-28')
+  assert.equal(statement.month, '2026-02')
+  assert.deepEqual(statement.rows.map(row => [row.name, row.balance, row.change, row.contribution, row.gain, row.closed]), [
+    ['Sparen', 110_000, 10_000, null, null, false],
+    ['Fonds', 215_000, 15_000, 10_000, 5_000, false],
+    ['Oude rekening', 0, -30_000, null, null, true],
+    ['Lening', 45_500, 4_500, 5_000, -500, false],
+  ])
+  assert.deepEqual(statement.totals, {
+    assets: 325_000, debts: 45_500, total: 279_500, change: -500, repaid: 4_500, contribution: 15_000, gain: 4_500,
+  })
+})
+
+test('het maandoverzicht laat schuldrente buiten de totalen als de voorkeur uit staat', () => {
+  const data = statementLedger()
+  const statement = monthStatement({ ...data, preferences: { ...data.preferences, includeDebtReturn: false } }, '2026-02-28')
+  assert.equal(statement.totals.contribution, 10_000)
+  assert.equal(statement.totals.gain, 5_000)
+})
+
+test('zonder vorige stand of inleg blijven verschil en totalen leeg', () => {
+  const statement = monthStatement(statementLedger(), '2026-01-31')
+  assert.deepEqual(statement.rows.map(row => row.change), [null, null, null, null])
+  assert.deepEqual([statement.totals.change, statement.totals.contribution, statement.totals.gain, statement.totals.repaid], [null, null, null, null])
 })

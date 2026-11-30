@@ -1,4 +1,4 @@
-import { activeOn, history, isDebt, kinds, monthlyReturns, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts'
+import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts'
 
 export type OverviewRange = 3 | 6 | 12 | 'all'
 type Month = { month: string; contribution: number | null; gain: number | null }
@@ -101,3 +101,42 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     periodRows: returns(data, date).reverse(),
   }
 }
+
+const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null
+
+/** Maandafsluiting: per post het saldo op de peildatum, het verschil met de vorige maand en de inleg en het rendement van deze maand. */
+export function monthStatement(data: Ledger, date: string) {
+  const month = date.slice(0, 7)
+  const now = snapshot(data, date)
+  const before = snapshot(data, previousMonth(date))
+  const periods = returns(data, date).filter(row => row.to.slice(0, 7) === month)
+  const rows = data.assets.flatMap(asset => {
+    const closed = !!asset.closedOn && asset.closedOn.slice(0, 7) === month && asset.closedOn <= date
+    const current = now.rows.find(row => row.id === asset.id)
+    if (!current && !closed) return []
+    const balance = current?.cents ?? 0
+    const previous = before.rows.find(row => row.id === asset.id)?.cents ?? null
+    const own = periods.filter(row => row.assetId === asset.id)
+    const complete = own.length > 0 && own.every(row => row.contribution !== null)
+    return [{
+      id: asset.id, name: asset.name, kind: asset.kind, color: asset.color, debt: isDebt(asset.kind), closed, balance, previous,
+      change: previous === null ? null : netChange(asset, previous, balance),
+      contribution: complete ? sum(own.map(row => row.contribution!)) : null,
+      gain: complete ? sum(own.map(row => row.gain!)) : null,
+    }]
+  })
+  const counted = rows.filter(row => !row.debt || data.preferences.includeDebtReturn)
+  const debtChanges = rows.filter(row => row.debt && row.change !== null).map(row => row.change!)
+  return {
+    month, date, rows,
+    totals: {
+      assets: now.assets, debts: now.debts, total: now.total,
+      change: before.rows.length ? now.total - before.total : null,
+      repaid: sum(debtChanges),
+      contribution: sum(counted.flatMap(row => row.contribution ?? [])),
+      gain: sum(counted.flatMap(row => row.gain ?? [])),
+    },
+  }
+}
+
+export type MonthStatement = ReturnType<typeof monthStatement>

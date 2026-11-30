@@ -290,3 +290,16 @@ dialog::backdrop { background: #26183978; }
 .danger-text { color: #b04a2f; }
 .button.danger { background: #b04a2f; color: #fff; border-color: #b04a2f; }
 .asset-actions .icon-button:disabled { opacity: .35; cursor: default; }
+.statement-panel { grid-column: 1 / -1; }
+.table-scroll { overflow-x: auto; margin-top: 14px; }
+.statement { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.statement th, .statement td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.statement thead th { color: var(--muted); font-size: .78rem; font-weight: 700; }
+.statement th:first-child { text-align: left; font-weight: 650; }
+.statement tfoot th, .statement tfoot td { font-weight: 800; border-bottom: 0; }
+.statement small { color: var(--muted); font-weight: 450; }
+.statement .positive { color: #2f7d55; }
+.statement .negative { color: #b04a2f; }
+.statement-totals { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 14px 0 0; }
+.statement-totals dt { color: var(--muted); font-size: .8rem; }
+.statement-totals dd { margin: 2px 0 0; font-weight: 750; }
