@@ -27,9 +27,18 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const navigation = event.request.mode === 'navigate' && event.request.url.startsWith(self.registration.scope);
-  if (!navigation && !files.includes(event.request.url)) return;
+  if (navigation) {
+    event.respondWith((async () => {
+      const fresh = await fetch(event.request, { cache: 'no-cache' }).catch(() => undefined);
+      if (fresh?.ok) return fresh;
+      const cache = await caches.open(cacheName);
+      return await cache.match(index) || fresh || Response.error();
+    })());
+    return;
+  }
+  if (!files.includes(event.request.url)) return;
   event.respondWith(caches.open(cacheName).then(async cache => {
-    return await cache.match(navigation ? index : event.request) || fetch(event.request);
+    return await cache.match(event.request) || fetch(event.request);
   }));
 });
 `);

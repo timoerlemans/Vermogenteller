@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Download, Flag, ShieldCheck, Upload } from 'lucide-react'
+import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react'
 import { changes, csv, decrypt, encrypt } from './backup.ts'
-import { inputCents, parseCents, today, type Ledger, type Preferences } from './ledger.ts'
+import { inputCents, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
 import { Dialog, errorText } from './ui.tsx'
+
+type GoalDraft = Omit<Goal, 'cents'> & { amount: string }
 
 function download(contents: string, filename: string, mimeType: string) {
   const url = URL.createObjectURL(new Blob([contents], { type: mimeType }))
@@ -18,23 +20,31 @@ export function Settings({ data, save, restore, offline }: {
 }) {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm)
   const [chart, setChart] = useState(data.preferences.chart)
-  const [name, setName] = useState(data.preferences.goal?.name ?? '')
-  const [amount, setAmount] = useState(data.preferences.goal ? inputCents(data.preferences.goal.cents) : '')
-  const [selected, setSelected] = useState(data.preferences.goal?.assetIds ?? [])
+  const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
+    ...goal, amount: inputCents(cents),
+  })))
   const [mode, setMode] = useState<'export' | 'restore' | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  function changeGoal(id: string, patch: Partial<GoalDraft>) {
+    setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal))
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (busy) return
     setError('')
     setBusy(true)
     try {
-      const cents = amount.trim() ? parseCents(amount) : 0
-      if ((name.trim() || amount.trim() || selected.length) && (!name.trim() || cents <= 0 || !selected.length)) {
-        throw new Error('Vul een naam en positief streefbedrag in en kies minstens één post.')
-      }
-      await save({ rhythm, chart, goal: name.trim() ? { name: name.trim(), cents, assetIds: selected } : null })
+      const savedGoals = goals.map(({ id, name, amount, assetIds }) => {
+        const cents = amount.trim() ? parseCents(amount) : 0
+        if (!name.trim() || cents <= 0 || !assetIds.length) {
+          throw new Error('Vul voor elk spaardoel een naam en positief streefbedrag in en kies minstens één post.')
+        }
+        return { id, name: name.trim(), cents, assetIds }
+      })
+      await save({ rhythm, chart, goals: savedGoals })
     } catch (error) { setError(errorText(error)) }
     finally { setBusy(false) }
   }
@@ -51,18 +61,34 @@ export function Settings({ data, save, restore, offline }: {
           <option value="line">Lijn</option><option value="bar">Staafjes</option>
         </select></label>
         <hr />
-        <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Vermogensdoel</h2></div>
-        <label className="field">Naam van het doel<input value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Bijvoorbeeld Financiële vrijheid" /></label>
-        <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0,00" /></label>
-        <fieldset><legend>Meetellende posten</legend>
-          {data.assets.length ? data.assets.map(asset => <label className="checkbox" key={asset.id}>
-            <input type="checkbox" checked={selected.includes(asset.id)} onChange={event => setSelected(list => event.target.checked ? [...list, asset.id] : list.filter(id => id !== asset.id))} />
-            {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
-          </label>) : <p className="field-note">Voeg eerst een bezitting toe om een doel in te stellen.</p>}
-        </fieldset>
+        <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
+        {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>
+          <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
+          <div className="form-stack">
+            <label className="field">Naam van het doel<input value={name} maxLength={80}
+              onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
+            <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
+              onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" required /></label>
+            <fieldset><legend>Meetellende posten</legend>
+              {data.assets.map(asset => <label className="checkbox" key={asset.id}>
+                <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
+                  assetIds: event.target.checked ? [...assetIds, asset.id] : assetIds.filter(assetId => assetId !== asset.id),
+                })} />
+                {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
+              </label>)}
+            </fieldset>
+            <button type="button" className="text-button" disabled={busy}
+              onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError('') }}>Doel verwijderen</button>
+          </div>
+        </fieldset>)}
+        {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
+        <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
+          onClick={() => {
+            const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] }
+            setGoals(list => [...list, goal])
+          }}><Plus size={17} /> Spaardoel toevoegen</button>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="form-actions">{(name || amount || selected.length > 0) && <button type="button" className="button secondary"
-          onClick={() => { setName(''); setAmount(''); setSelected([]) }}>Doel wissen</button>}
+        <div className="form-actions">
           <button className="button primary" disabled={busy}><Check size={17} /> Opslaan</button></div>
       </form>
       <section className="panel settings-card form-stack">

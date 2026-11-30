@@ -16,6 +16,14 @@ const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false}
 const xAxis = (key = 'label') => <XAxis dataKey={key} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />
 
+function Breakdown({ rows }: { rows: ReturnType<typeof snapshot>['rows'] }) {
+  return <details className="balance-details"><summary>Meetellende posten ({rows.length})</summary>
+    {rows.length > 0 && <ul className="holdings">{rows.map(row =>
+      <li key={row.id}><span>{row.name}</span><b>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</b></li>
+    )}</ul>}
+  </details>
+}
+
 export function Overview({ data, date, setDate, max, start, update, settings, assets }: {
   data: Ledger; date: string; setDate: (date: string) => void; max: string
   start: () => void; update: () => void; settings: () => void; assets: () => void
@@ -29,10 +37,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   const hasStand = dates.some(point => point <= date)
   const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary && point <= date)
   const delta = hasComparison ? current.total - prior.total : null
-  const goal = data.preferences.goal
-  const goalValue = goal ? snapshot(data, date, goal.assetIds).total : 0
-  const pct = goal ? Math.round(goalValue / goal.cents * 100) : 0
-  const debtCount = current.rows.filter(row => isDebt(row.kind)).length
+  const { goals } = data.preferences
   const distribution = current.rows.filter(row => !isDebt(row.kind) && row.cents > 0)
   const grouped = [...new Set(distribution.map(row => row.kind))].map(kind => ({
     kind, name: kinds[kind], value: distribution.filter(row => row.kind === kind).reduce((sum, row) => sum + row.cents, 0),
@@ -84,7 +89,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
     <section className="summary-grid" aria-label="Vermogen in cijfers">
       <article className="summary-card featured">
-        <div className="summary-top"><span className="summary-icon"><ChartNoAxesCombined size={21} /></span><span>Nettovermogen</span></div>
+        <div className="summary-top"><span className="summary-icon"><ChartNoAxesCombined size={21} /></span><span>Totaal vermogen</span></div>
         <strong>{hasStand ? euros(current.total) : '—'}</strong>
         <div className="summary-note">
           {delta === null ? <span>Geen vergelijkingsstand</span> : <>
@@ -92,18 +97,23 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <span>t.o.v. vorige maand</span>
           </>}
         </div>
+        <Breakdown rows={current.rows} />
       </article>
-      <article className="summary-card"><div className="summary-top"><span className="summary-icon purple"><Wallet size={20} /></span><span>Bezittingen</span></div>
-        <strong>{euros(current.assets)}</strong><div className="summary-note">{current.rows.length - debtCount} actieve bezittingen</div>
+      <article className="summary-card"><div className="summary-top"><span className="summary-icon purple"><Landmark size={20} /></span><span>Liquide middelen</span></div>
+        <strong>{hasStand ? euros(current.liquid) : '—'}</strong>
+        <p className="summary-note">Direct beschikbaar of op korte termijn om te zetten.</p>
+        <Breakdown rows={current.liquidRows} />
       </article>
-      <article className="summary-card"><div className="summary-top"><span className="summary-icon peach"><Landmark size={19} /></span><span>Schulden</span></div>
-        <strong>{euros(current.debts)}</strong><div className="summary-note">{debtCount} openstaande {debtCount === 1 ? 'schuld' : 'schulden'}</div>
+      <article className="summary-card"><div className="summary-top"><span className="summary-icon peach"><Wallet size={19} /></span><span>Direct beschikbare middelen</span></div>
+        <strong>{hasStand ? euros(current.direct) : '—'}</strong>
+        <p className="summary-note">Het deel van je liquide middelen dat je meteen kunt gebruiken.</p>
+        <Breakdown rows={current.directRows} />
       </article>
     </section>
 
     <section className="dashboard-grid">
       <article className="panel chart-panel">
-        <div className="card-heading"><div><h2>Vermogen door de tijd</h2><p>Nettovermogen per peildatum</p></div>
+        <div className="card-heading"><div><h2>Vermogen door de tijd</h2><p>Totaal vermogen per peildatum</p></div>
           <div className="segmented" aria-label="Grafiekperiode">
             {['3 maanden', '6 maanden', '1 jaar', 'Alles'].map((item, index) =>
               <button key={item} type="button" aria-pressed={range === item} aria-label={item} onClick={() => setRange(item)}>{['3M', '6M', '1J', 'Alles'][index]}</button>)}
@@ -118,8 +128,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
               {grid}{xAxis()}{yAxis}
               <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
               {data.preferences.chart === 'line'
-                ? <Area name="Nettovermogen" dataKey="total" type="monotone" stroke="#6950a9" strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
-                : <Bar name="Nettovermogen" dataKey="total" fill="#8c77d2" radius={[5, 5, 0, 0]} isAnimationActive={false} />}
+                ? <Area name="Totaal vermogen" dataKey="total" type="monotone" stroke="#6950a9" strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                : <Bar name="Totaal vermogen" dataKey="total" fill="#8c77d2" radius={[5, 5, 0, 0]} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
@@ -156,14 +166,20 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       </article>
 
       <article className="panel goal-panel"><div className="card-heading">
-        <div><h2>Vermogensdoel</h2><p>Voortgang op de gekozen peildatum</p></div><span className="summary-icon peach"><Flag size={19} /></span>
+        <div><h2>Spaardoelen</h2><p>Voortgang op de gekozen peildatum</p></div><span className="summary-icon peach"><Flag size={19} /></span>
       </div>
-        {goal ? <><h3>{goal.name}</h3><p className="goal-balance"><strong>{euros(goalValue)}</strong> van {euros(goal.cents)}</p>
-          <progress max={100} value={Math.min(100, Math.max(pct, 0))} aria-label="Voortgang vermogensdoel">{pct}%</progress>
-          <div className="goal-meta"><b>{pct}% bereikt</b><span>{goalValue < goal.cents ? euros(goal.cents - goalValue) + ' te gaan' : 'Doel bereikt'}</span></div>
-          <p>{data.assets.filter(row => goal.assetIds.includes(row.id)).map(row => row.name).join(', ')}</p></>
-          : <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
-        <button className="text-button" onClick={settings}>{goal ? 'Doel aanpassen' : 'Doel instellen'} <ArrowRight size={16} /></button>
+        {goals.map(goal => {
+          const value = snapshot(data, date, goal.assetIds).total
+          const pct = Math.round(value / goal.cents * 100)
+          return <section className="goal-progress" key={goal.id}>
+            <h3>{goal.name}</h3><p className="goal-balance"><strong>{euros(value)}</strong> van {euros(goal.cents)}</p>
+            <progress max={100} value={Math.min(100, Math.max(pct, 0))} aria-label={'Voortgang van ' + goal.name}>{pct}%</progress>
+            <div className="goal-meta"><b>{pct}% bereikt</b><span>{value < goal.cents ? euros(goal.cents - value) + ' te gaan' : 'Doel bereikt'}</span></div>
+            <p>{data.assets.filter(row => goal.assetIds.includes(row.id)).map(row => row.name).join(', ')}</p>
+          </section>
+        })}
+        {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
+        <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
       </article>
 
       {data.assets.some(row => row.kind === 'investment') && <article className="panel chart-panel">

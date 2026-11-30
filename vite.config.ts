@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
+  // Hash routes stay in the browser. Missing assets should return a 404.
+  appType: 'mpa',
   build: {
     rollupOptions: {
       output: {

@@ -17,8 +17,14 @@ export const example = dates.slice(1).reduce((data, date, index) =>
 accounts.reduce((data, { id, name, kind, balances }) =>
   addAsset(data, { id, name, kind }, dates[0], balances[0] * 100), blank()))
 
-example.preferences.goal = {
+example.preferences.goals = [{
+  id: 'financial-freedom',
   name: 'Financiële vrijheid',
   cents: 25_000_000,
   assetIds: accounts.map(row => row.id),
-}
+}, {
+  id: 'buffer',
+  name: 'Financiële buffer',
+  cents: 4_000_000,
+  assetIds: ['savings'],
+}]

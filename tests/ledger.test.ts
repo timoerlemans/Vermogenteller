@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate } from '../src/ledger.ts'
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement } from '../src/ledger.ts'
 import { encrypt, decrypt, changes, csv } from '../src/backup.ts'
 
 function fixture() {
@@ -9,6 +9,65 @@ function fixture() {
   data = addAsset(data, { id: 'fund', name: 'Beleggen', kind: 'investment' }, '2026-01-31', 500_000)
   return addAsset(data, { id: 'debt', name: 'Hypotheek', kind: 'debt' }, '2026-01-31', 300_000)
 }
+
+test('een gewijzigde peildatum verplaatst alleen de gekozen stand en de gekoppelde inleg', () => {
+  const data = applyRound(applyRound(fixture(), '2026-02-28', [
+    { assetId: 'cash', cents: 950_000 }, { assetId: 'fund', cents: 560_000, contribution: 50_000 },
+  ]), '2026-03-31', [{ assetId: 'fund', cents: 580_000, contribution: 10_000 }])
+  const moved = validate(moveMeasurement(data, 'fund', '2026-02-28', '2026-03-01'))
+  assert.deepEqual(history(moved, 'fund').map(row => [row.date, row.cents]), [
+    ['2026-01-31', 500_000], ['2026-03-01', 560_000], ['2026-03-31', 580_000],
+  ])
+  assert.equal(snapshot(moved, '2026-02-28').rows.find(row => row.id === 'cash')?.cents, 950_000)
+  assert.deepEqual(returns(moved).map(row => [row.from, row.to, row.contribution, row.gain]), [
+    ['2026-01-31', '2026-03-01', 50_000, 10_000],
+    ['2026-03-01', '2026-03-31', 10_000, 10_000],
+  ])
+})
+
+test('een stand kan een andere stand of sluitingsstand op de gekozen datum niet overschrijven', () => {
+  const data = closeAsset(applyRound(fixture(), '2026-02-28', [{ assetId: 'cash', cents: 950_000 }]), 'cash', '2026-03-31')
+  assert.throws(() => moveMeasurement(data, 'cash', '2026-01-31', '2026-02-28'), /al een stand/)
+  assert.throws(() => moveMeasurement(data, 'cash', '2026-02-28', '2026-03-31'), /gesloten/)
+  assert.throws(() => moveMeasurement(data, 'cash', '2026-03-31', '2026-03-30'), /sluitingsstand/i)
+})
+
+test('een gewijzigde peildatum mag inlegperiodes niet laten overlappen', () => {
+  const data = applyRound(applyRound(applyRound(fixture(), '2026-02-28', [
+    { assetId: 'fund', cents: 560_000, contribution: 50_000 },
+  ]), '2026-03-31', [{ assetId: 'fund', cents: 580_000 }]), '2026-04-30', [
+    { assetId: 'fund', cents: 600_000, contribution: 10_000 },
+  ])
+  assert.throws(() => moveMeasurement(data, 'fund', '2026-02-28', '2026-04-01'), /netto-inleg/)
+})
+
+test('een bestaand enkel spaardoel wordt bij het inlezen behouden', () => {
+  const data = fixture()
+  const goal = { name: 'Buffer', cents: 800_000, assetIds: ['cash'] }
+  const legacy = { ...data, preferences: { rhythm: 'month', chart: 'line', goal } }
+  const restored = validate(legacy)
+  assert.deepEqual(restored.preferences.goals, [{ id: 'legacy-goal', ...goal }])
+  assert.deepEqual(validate({ ...legacy, preferences: { ...legacy.preferences, goal: null } }).preferences.goals, [])
+})
+
+test('een versleutelde back-up behoudt alle spaardoelen en hun eigen posten', async () => {
+  const data = fixture()
+  const goals = [
+    { id: 'buffer', name: 'Buffer', cents: 800_000, assetIds: ['cash'] },
+    { id: 'later', name: 'Eerder stoppen', cents: 2_500_000, assetIds: ['cash', 'fund'] },
+  ]
+  const withGoals = { ...data, preferences: { ...data.preferences, goals } }
+  const password = 'een eigen back-upwachtwoord'
+  assert.deepEqual((await decrypt(await encrypt(withGoals, password), password)).preferences, withGoals.preferences)
+})
+
+test('spaardoelen met dubbele sleutels of ongeldige posten worden geweigerd', () => {
+  const data = fixture()
+  const goal = { id: 'buffer', name: 'Buffer', cents: 800_000, assetIds: ['cash'] }
+  for (const goals of [[goal, { ...goal }], [{ ...goal, assetIds: ['onbekend'] }]]) {
+    assert.throws(() => validate({ ...data, preferences: { rhythm: 'month', chart: 'line', goals } }), /ongeldig/)
+  }
+})
 
 test('overboeken, rendement, aflossen, eigen doel en overgenomen peildata', () => {
   const start = fixture()
@@ -64,7 +123,7 @@ test('een categoriewijziging behoudt metingen en past de berekening op eerdere p
   const lastDate = '2026-02-28'
   const entry = addAsset(blank(), { id: 'loan', name: 'Woninglening', kind: 'property' }, firstDate, 25_000_000)
   const data = applyRound(entry, lastDate, [{ assetId: 'loan', cents: 24_900_000 }])
-  data.preferences.goal = { name: 'Doel', cents: 40_000_000, assetIds: ['loan'] }
+  data.preferences.goals = [{ id: 'goal', name: 'Doel', cents: 40_000_000, assetIds: ['loan'] }]
 
   const next = changeCategory(data, 'loan', 'mortgage')
 
@@ -154,4 +213,25 @@ test('versleuteld herstel, ongeldig bestand en wijzigingen bij oudere back-up', 
   assert.throws(() => validate({ ...original, measurements: [{ assetId: 'missing', date: '2026-01-31', cents: 100 }] }))
   assert.match(changes(newer, original).join(', '), /Sparen.*28 februari 2026.*verdwijnt/)
   assert.match(csv(original), /10000,00/)
+})
+
+test('verkoop verschuift alleen de direct beschikbare middelen', () => {
+  const date = '2026-01-31'
+  let data = blank()
+  for (const [kind, cents] of [['property', 40_000_000], ['mortgage', 25_000_000], ['investment', 3_000_000], ['savings', 2_000_000]] as const) {
+    data = addAsset(data, { id: kind, name: kind, kind }, date, cents)
+  }
+  function amounts(day: string) {
+    const { total, liquid, direct } = snapshot(data, day)
+    return [total, liquid, direct]
+  }
+  data = validate(data)
+  assert.deepEqual(amounts(date), [20_000_000, 5_000_000, 2_000_000])
+  data = applyRound(data, '2026-02-28', [{ assetId: 'investment', cents: 2_000_000 }, { assetId: 'savings', cents: 3_000_000 }])
+  assert.deepEqual(amounts('2026-02-28'), [20_000_000, 5_000_000, 3_000_000])
+  data = applyRound(data, '2026-03-31', [{ assetId: 'mortgage', cents: 24_500_000 }, { assetId: 'savings', cents: 2_500_000 }])
+  assert.deepEqual(amounts('2026-03-31'), [20_000_000, 4_500_000, 2_500_000])
+  assert.deepEqual(amounts(date), [20_000_000, 5_000_000, 2_000_000])
+  data = validate(changeCategory(data, 'savings', 'savings', 'locked'))
+  assert.deepEqual(amounts(date), [20_000_000, 3_000_000, 0])
 })

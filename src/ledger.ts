@@ -8,11 +8,23 @@ export const kinds = {
 } as const
 
 export type Kind = keyof typeof kinds
-export type Asset = { id: string; name: string; kind: Kind; closedOn?: string }
+export const availabilityLabels = {
+  direct: 'Direct beschikbaar',
+  convertible: 'Op korte termijn om te zetten',
+  locked: 'Vastgezet',
+} as const
+export type Availability = keyof typeof availabilityLabels
+export function defaultAvailability(kind: Kind): Availability {
+  if (kind === 'savings') return 'direct'
+  if (kind === 'investment') return 'convertible'
+  return 'locked'
+}
+
+export type Asset = { id: string; name: string; kind: Kind; availability?: Availability; closedOn?: string }
 export type Measurement = { assetId: string; date: string; cents: number }
 export type Contribution = { assetId: string; from: string; to: string; cents: number }
-export type Goal = { name: string; cents: number; assetIds: string[] }
-export type Preferences = { rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goal: Goal | null }
+export type Goal = { id: string; name: string; cents: number; assetIds: string[] }
+export type Preferences = { rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[] }
 export type Ledger = {
   assets: Asset[]
   measurements: Measurement[]
@@ -26,7 +38,7 @@ export function isDebt(kind: Kind) {
 }
 
 export function blank(): Ledger {
-  return { assets: [], measurements: [], contributions: [], preferences: { rhythm: 'month', chart: 'line', goal: null } }
+  return { assets: [], measurements: [], contributions: [], preferences: { rhythm: 'month', chart: 'line', goals: [] } }
 }
 
 export function today(now = new Date()) {
@@ -82,15 +94,25 @@ export function history(data: Ledger, assetId: string) {
   return data.measurements.filter(row => row.assetId === assetId).sort((a, b) => a.date.localeCompare(b.date))
 }
 
+export function activeOn(asset: Asset, date: string) {
+  return !asset.closedOn || asset.closedOn > date
+}
+
 export function snapshot(data: Ledger, date: string, selected?: string[]) {
   const rows = data.assets.flatMap(asset => {
-    if ((asset.closedOn && asset.closedOn <= date) || (selected && !selected.includes(asset.id))) return []
+    if (!activeOn(asset, date) || (selected && !selected.includes(asset.id))) return []
     const point = history(data, asset.id).findLast(row => row.date <= date)
     return point ? [{ ...asset, ...point }] : []
   })
   const assets = rows.filter(row => !isDebt(row.kind)).reduce((sum, row) => sum + row.cents, 0)
   const debts = rows.filter(row => isDebt(row.kind)).reduce((sum, row) => sum + row.cents, 0)
-  return { rows, assets, debts, total: assets - debts }
+  const liquidRows = rows.filter(row => !isDebt(row.kind) && (row.availability ?? defaultAvailability(row.kind)) !== 'locked')
+  const directRows = liquidRows.filter(row => (row.availability ?? defaultAvailability(row.kind)) === 'direct')
+  return {
+    rows, assets, debts, total: assets - debts, liquidRows, directRows,
+    liquid: liquidRows.reduce((sum, row) => sum + row.cents, 0),
+    direct: directRows.reduce((sum, row) => sum + row.cents, 0),
+  }
 }
 
 export function addAsset(data: Ledger, asset: Asset, date: string, cents: number): Ledger {
@@ -99,17 +121,20 @@ export function addAsset(data: Ledger, asset: Asset, date: string, cents: number
   return applyRound(next, date, [{ assetId: asset.id, cents }])
 }
 
-export function changeCategory(data: Ledger, assetId: string, kind: Kind): Ledger {
+export function changeCategory(data: Ledger, assetId: string, kind: Kind, availability?: Availability): Ledger {
   const asset = data.assets.find(row => row.id === assetId)
   if (!asset) throw new Error('Deze post bestaat niet meer.')
-  if (asset.kind === kind) return data
+  if (asset.kind === kind && asset.availability === availability) return data
   if (isDebt(kind) && data.measurements.some(row => row.assetId === assetId && row.cents < 0)) {
     throw new Error('Corrigeer eerst de negatieve standen voordat je deze post als hypotheek of schuld kunt indelen.')
   }
-  return { ...data, assets: data.assets.map(row => row.id === assetId ? { ...row, kind } : row) }
+  const updated = { ...asset, kind }
+  if (availability && !isDebt(kind)) updated.availability = availability
+  else delete updated.availability
+  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) }
 }
 
-export function contributionContext(data: Ledger, assetId: string, date: string) {
+function contributionContext(data: Ledger, assetId: string, date: string) {
   const previous = history(data, assetId).findLast(row => row.date < date)
   const periods = data.contributions.filter(row => row.assetId === assetId)
   const covering = periods.find(row => row.from < date && row.to > date)
@@ -118,18 +143,43 @@ export function contributionContext(data: Ledger, assetId: string, date: string)
   return { previous, ending, covering, aggregate }
 }
 
+function splitRemainder(total: number, entered: number) {
+  const remaining = total - entered
+  return validCents(remaining)
+    ? { remaining }
+    : { error: 'De resterende inleg valt buiten het ondersteunde bereik.' }
+}
+
+export function contributionEntry(data: Ledger, asset: Asset, date: string) {
+  if (asset.kind !== 'investment' || !isDate(date)) return { kind: 'hidden' } as const
+  const { previous, ending, covering, aggregate } = contributionContext(data, asset.id, date)
+  if (!previous) return { kind: 'hidden' } as const
+  if (aggregate) return { kind: 'aggregate', from: aggregate.from } as const
+  return {
+    kind: 'input',
+    saved: ending?.cents,
+    split: covering && {
+      from: covering.from,
+      to: covering.to,
+      cents: covering.cents,
+      preview: (entered: number) => splitRemainder(covering.cents, entered),
+    },
+  } as const
+}
+
 function editContribution(data: Ledger, edit: Edit, date: string): Contribution[] {
+  if (edit.contribution === undefined) return data.contributions
   const { previous, ending, covering, aggregate } = contributionContext(data, edit.assetId, date)
   const periods = data.contributions
-  if (edit.contribution === undefined || aggregate) return periods
+  if (aggregate) return periods
   if (covering) {
     if (edit.contribution === null) return periods
-    const remainder = covering.cents - edit.contribution
-    if (!validCents(remainder)) throw new Error('De resterende inleg valt buiten het ondersteunde bereik.')
+    const split = splitRemainder(covering.cents, edit.contribution)
+    if (split.error !== undefined) throw new Error(split.error)
     return [
       ...periods.filter(row => row !== covering),
       { ...covering, to: date, cents: edit.contribution },
-      { ...covering, from: date, cents: remainder },
+      { ...covering, from: date, cents: split.remaining },
     ]
   }
   const remaining = periods.filter(row => row !== ending)
@@ -142,7 +192,7 @@ export function applyRound(data: Ledger, date: string, edits: Edit[]): Ledger {
   if (new Set(edits.map(row => row.assetId)).size !== edits.length) throw new Error('Elke post mag één keer voorkomen.')
   return edits.reduce((current, edit) => {
     const asset = current.assets.find(row => row.id === edit.assetId)
-    if (!asset || (asset.closedOn && asset.closedOn <= date)) throw new Error('Deze post is op de gekozen datum gesloten.')
+    if (!asset || !activeOn(asset, date)) throw new Error('Deze post is op de gekozen datum gesloten.')
     if (!validCents(edit.cents) || (isDebt(asset.kind) && edit.cents < 0)) {
       throw new Error('Vul voor een schuld het openstaande bedrag als positief getal in.')
     }
@@ -167,6 +217,34 @@ export function closeAsset(data: Ledger, assetId: string, date: string, recipien
   }
   const next = applyRound(data, date, [{ assetId, cents: 0, contribution }, ...(recipient ? [recipient] : [])])
   return { ...next, assets: next.assets.map(row => row.id === assetId ? { ...row, closedOn: date } : row) }
+}
+
+export function moveMeasurement(data: Ledger, assetId: string, from: string, to: string): Ledger {
+  if (!isDate(to) || to > today()) throw new Error('Kies een geldige peildatum tot en met vandaag.')
+  const asset = data.assets.find(row => row.id === assetId)
+  const points = history(data, assetId)
+  const point = points.find(row => row.date === from)
+  if (!asset || !point) throw new Error('Deze stand bestaat niet meer.')
+  if (asset.closedOn === from) throw new Error('De datum van een sluitingsstand kan niet worden gewijzigd.')
+  if (from === to) return data
+  if (!activeOn(asset, to)) throw new Error('Deze post is op de gekozen datum gesloten.')
+  if (points.some(row => row.date === to)) throw new Error('Deze post heeft al een stand op de gekozen datum.')
+
+  const contributions = data.contributions.map(row => {
+    if (row.assetId !== assetId) return row
+    if (row.from === from) return { ...row, from: to }
+    if (row.to === from) return { ...row, to }
+    return row
+  })
+  const periods = contributions.filter(row => row.assetId === assetId).sort((a, b) => a.from.localeCompare(b.from))
+  if (periods.some((row, index) => row.from >= row.to || (index > 0 && periods[index - 1].to > row.from))) {
+    throw new Error('De gekozen peildatum past niet bij de periodes met vastgelegde netto-inleg.')
+  }
+  return {
+    ...data,
+    measurements: data.measurements.map(row => row === point ? { ...row, date: to } : row),
+    contributions,
+  }
 }
 
 export function returns(data: Ledger, through = '9999-12-31') {
@@ -236,8 +314,9 @@ export function validate(value: unknown): Ledger {
   for (const row of value.assets) {
     if (!record(row) || !nonempty(row.id) || assets.has(row.id) || !nonempty(row.name) ||
         typeof row.kind !== 'string' || !Object.hasOwn(kinds, row.kind) ||
+        (row.availability !== undefined && (typeof row.availability !== 'string' || !Object.hasOwn(availabilityLabels, row.availability) || isDebt(row.kind as Kind))) ||
         (row.closedOn !== undefined && !isDate(row.closedOn))) throw error
-    assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.closedOn ? { closedOn: row.closedOn } : {}) })
+    assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.availability ? { availability: row.availability as Availability } : {}), ...(row.closedOn ? { closedOn: row.closedOn } : {}) })
   }
   const measurements: Measurement[] = []
   const dates = new Map<string, Map<string, number>>()
@@ -275,12 +354,17 @@ export function validate(value: unknown): Ledger {
   }
   const { rhythm, chart, goal } = value.preferences
   if ((rhythm !== 'week' && rhythm !== 'month') || (chart !== 'line' && chart !== 'bar')) throw error
-  let cleanGoal: Goal | null = null
-  if (goal !== null) {
-    if (!record(goal) || !nonempty(goal.name) || !validCents(goal.cents) || goal.cents <= 0 ||
-        !Array.isArray(goal.assetIds) || !goal.assetIds.length || new Set(goal.assetIds).size !== goal.assetIds.length ||
-        !goal.assetIds.every(id => typeof id === 'string' && assets.has(id))) throw error
-    cleanGoal = { name: goal.name, cents: goal.cents, assetIds: goal.assetIds }
-  }
-  return { assets: [...assets.values()], measurements, contributions, preferences: { rhythm, chart, goal: cleanGoal } }
+  const storedGoals = Object.hasOwn(value.preferences, 'goals') ? value.preferences.goals
+    : goal === null ? [] : record(goal) ? [{ ...goal, id: 'legacy-goal' }] : undefined
+  if (!Array.isArray(storedGoals)) throw error
+  const goalIds = new Set<string>()
+  const goals = storedGoals.map((row): Goal => {
+    if (!record(row) || !nonempty(row.id) || goalIds.has(row.id) ||
+        !nonempty(row.name) || !validCents(row.cents) || row.cents <= 0 ||
+        !Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
+        !row.assetIds.every(id => typeof id === 'string' && assets.has(id))) throw error
+    goalIds.add(row.id)
+    return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds }
+  })
+  return { assets: [...assets.values()], measurements, contributions, preferences: { rhythm, chart, goals } }
 }

@@ -95,6 +95,7 @@ main:focus { outline: 0; }
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; margin-bottom: 19px; }
 .summary-card, .panel { border: 1px solid #ebe6ef; border-radius: var(--radius); background: var(--surface); box-shadow: 0 2px 4px #38204e05; min-width: 0; }
 .summary-card { padding: 18px; }
+.balance-details { margin-top: 12px; font-size: .85rem; }
 .summary-top { display: flex; align-items: center; gap: 9px; color: #5e556d; font-weight: 700; font-size: .88rem; }
 .summary-icon, .asset-icon { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 11px; flex: 0 0 auto; }
 .summary-icon.purple, .asset-icon.savings { background: #eee8f9; color: #6650a7; }
@@ -132,9 +133,12 @@ main:focus { outline: 0; }
 .holdings li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); font-size: .84rem; }
 .holdings li:first-child { border-top: 0; }
 .holdings li div { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.holdings li span, .goal-panel > p { color: var(--muted); font-size: .79rem; }
+.holdings li span, .goal-panel > p, .goal-progress > p:last-child { color: var(--muted); font-size: .79rem; }
+.balance-details .holdings li span { color: inherit; overflow-wrap: anywhere; }
+.balance-details .holdings li b { margin-left: auto; text-align: right; }
 .holdings li strong { margin-left: auto; text-align: right; }
-.goal-panel h3 { margin-top: 22px; }
+.goal-progress { margin-top: 18px; overflow-wrap: anywhere; }
+.goal-progress + .goal-progress { border-top: 1px solid var(--line); padding-top: 16px; }
 .goal-balance { margin: 6px 0 10px; }
 .goal-balance strong { color: var(--ink); font-size: 1.16rem; letter-spacing: -.035em; }
 .goal-meta { display: flex; justify-content: space-between; gap: 5px; font-size: .78rem; margin-bottom: 10px; color: var(--muted); }
@@ -183,6 +187,8 @@ details summary { cursor: pointer; }
 .form-stack hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
 .form-stack fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 0; min-width: 0; }
 .form-stack legend { font-size: .85rem; font-weight: 650; padding: 0 4px; }
+.goal-editor > legend { max-width: 100%; overflow-wrap: anywhere; }
+.goal-editor .text-button { justify-self: start; }
 .checkbox { display: flex; align-items: flex-start; gap: 7px; font-size: .85rem; margin: 5px 0; }
 .checkbox input { accent-color: var(--purple); width: 16px; height: 16px; flex: 0 0 16px; }
 .form-actions { justify-content: flex-end; }

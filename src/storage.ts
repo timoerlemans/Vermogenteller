@@ -1,4 +1,4 @@
-import { blank, type Ledger } from './ledger.ts'
+import { blank, validate, type Ledger } from './ledger.ts'
 
 type Stored = { revision: number; data: Ledger }
 const empty: Stored = { revision: 0, data: blank() }
@@ -25,11 +25,12 @@ function database() {
 
 export async function load(): Promise<Stored> {
   const db = await database()
-  return new Promise((resolve, reject) => {
+  const stored = await new Promise<Stored>((resolve, reject) => {
     const request = db.transaction('ledger').objectStore('ledger').get('current')
     request.onsuccess = () => resolve(request.result ?? empty)
     request.onerror = () => reject(request.error)
   })
+  return Object.hasOwn(stored.data.preferences, 'goals') ? stored : { ...stored, data: validate(stored.data) }
 }
 
 export async function store(expected: number, data: Ledger): Promise<Stored> {
