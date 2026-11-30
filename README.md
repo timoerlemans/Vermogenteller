@@ -40,3 +40,14 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 2. `npm run deploy` bouwt de app, past de migraties toe en publiceert de Worker.
 3. Zet in het dashboard Cloudflare Access aan voor de Worker en beperk de policy tot de gewenste e-mailadressen.
 4. Vul `ACCESS_TEAM_DOMAIN` en `ACCESS_AUD` in `wrangler.jsonc` in en draai `npm run deploy` opnieuw. Zonder deze waarden weigert de API elk verzoek.
+
+## MCP-server
+
+`mcp/server.ts` is een alleen-lezen MCP-server voor Claude en andere MCP-clients, met de tools `gebruikers`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
+
+- Zonder extra instellingen leest hij de lokale D1 van `wrangler dev`.
+- Met `CLOUDFLARE_API_TOKEN` (alleen het recht *D1 Read*), `CLOUDFLARE_ACCOUNT_ID` en `D1_DATABASE_ID` leest hij de uitgerolde database.
+
+```sh
+claude mcp add vermogenteller -- node /pad/naar/vermogenteller/mcp/server.ts
+```

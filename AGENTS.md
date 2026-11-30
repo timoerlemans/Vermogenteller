@@ -15,6 +15,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
+- `npm run mcp` starts the read-only MCP server in `mcp/` (local D1, or the remote one via the Cloudflare D1 REST API).
 - `npm run deploy` builds, applies the D1 migrations remotely, and deploys. Only deploy when asked.
 
 ## Coding Style and Naming
