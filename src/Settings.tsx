@@ -15,8 +15,8 @@ function download(contents: string, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
-export function Settings({ data, save, restore, offline }: {
-  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; offline: boolean
+export function Settings({ data, save, restore, email }: {
+  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string
 }) {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm)
   const [chart, setChart] = useState(data.preferences.chart)
@@ -104,13 +104,11 @@ export function Settings({ data, save, restore, offline }: {
       </form>
       <section className="panel settings-card form-stack">
         <div className="entry-heading"><span className="summary-icon purple"><ShieldCheck size={19} /></span><h2>Back-up en herstel</h2></div>
-        <p>Je administratie staat in dit browserprofiel. Met een versleutelde back-up kun je haar hier of op een ander apparaat herstellen.</p>
+        <p>Je administratie staat online in je eigen account{email ? ' (' + email + ')' : ''} en is op elk apparaat te openen waar je inlogt. Een versleutelde back-up of CSV is een eigen kopie voor als je die ergens anders wilt bewaren.</p>
         <button className="button secondary left" onClick={() => setMode('export')}><Download size={18} /> Versleutelde back-up maken</button>
         <button className="button secondary left" onClick={() => setMode('restore')}><Upload size={18} /> Back-up herstellen</button>
         <button className="button secondary left" onClick={() => download(csv(data), 'vermogenteller-' + today() + '.csv', 'text/csv;charset=utf-8')}><Download size={18} /> Download als CSV</button>
         <button className="button secondary left" onClick={() => setMode('csv')}><Upload size={18} /> CSV importeren</button>
-        <hr />
-        <h2>Offline gebruik</h2><p>{offline ? 'De app is offline beschikbaar op dit apparaat.' : 'Open de productieversie online om de app voor offline gebruik op te slaan.'}</p>
       </section>
     </div>
     {mode === 'export' && <Dialog title="Versleutelde back-up maken" onClose={() => setMode(null)}><BackupForm data={data} onDone={() => setMode(null)} /></Dialog>}

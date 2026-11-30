@@ -4,17 +4,18 @@
 
 Vermogenteller is a Dutch-language React and TypeScript app built with Vite. `src/main.tsx` mounts the app and handles hash navigation. `src/Overview.tsx`, `src/Entries.tsx`, and `src/Settings.tsx` contain the main screens. Reuse shared UI from `src/ui.tsx` and styles from `src/styles.css`.
 
-Keep ledger calculations and validation in `src/ledger.ts`, IndexedDB persistence in `src/storage.ts`, and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. Tests live in `tests/`. The web app manifest and icons live in `public/`.
+Keep ledger calculations and validation in `src/ledger.ts`, the API client in `src/storage.ts`, the read-only IndexedDB import in `src/legacy.ts`, and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. The Cloudflare Worker lives in `worker/` (API, Access authentication, D1 repository) and the D1 schema in `migrations/`. Tests live in `tests/`; `tests/d1.ts` runs the migrations on `node:sqlite`. The web app manifest and icons live in `public/`.
 
 ## Build, Test, and Development
 
 Use Node.js 22.18 or newer. Run these commands from the repository root.
 
 - `npm ci` installs dependencies from the lockfile.
-- `npm run dev` starts the Vite development server.
+- `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` in `.dev.vars` and run `npm run db:migrate:local` first.
+- `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
-- `npm run build` checks types, bundles the app into `dist/`, and generates the service worker using `scripts/offline.mjs`.
-- `npm run preview` serves the production build. To verify offline behavior, open it online, wait for **Offline beschikbaar**, then go offline and reload.
+- `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
+- `npm run deploy` builds, applies the D1 migrations remotely, and deploys. Only deploy when asked.
 
 ## Coding Style and Naming
 
@@ -22,7 +23,7 @@ Use two-space indentation, single quotes, and no trailing semicolons. Use Pascal
 
 ## Testing
 
-Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, or backup restore. Run `npm test` and `npm run build` before submitting code changes.
+Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test` and `npm run build` before submitting code changes.
 
 ## Commits and Pull Requests
 

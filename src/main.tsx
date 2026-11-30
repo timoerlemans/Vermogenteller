@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowRight, ChartNoAxesCombined, Database, FlaskConical, LayoutDashboard, PencilLine, Settings2, Wallet } from 'lucide-react'
+import { ArrowRight, ChartNoAxesCombined, Cloud, FlaskConical, LayoutDashboard, PencilLine, Settings2, Wallet } from 'lucide-react'
 import { Overview } from './Overview.tsx'
 import { AddDialog, Assets, Update } from './Entries.tsx'
 import { Settings } from './Settings.tsx'
 import { example, exampleDate } from './example.ts'
 import { blank, today, type Ledger } from './ledger.ts'
-import { load, store } from './storage.ts'
+import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts'
+import { MigrationDialog } from './Migration.tsx'
+import { load, removeOfflineCache, store } from './storage.ts'
 import { errorText } from './ui.tsx'
 import './styles.css'
 
@@ -32,26 +34,29 @@ function App() {
   const [updateDate, setUpdateDate] = useState(today)
   const [add, setAdd] = useState(false)
   const [message, setMessage] = useState('')
-  const [offline, setOffline] = useState(false)
+  const [email, setEmail] = useState('')
+  const [legacy, setLegacy] = useState<Ledger | null>(null)
   const [settingsVersion, setSettingsVersion] = useState(0)
 
   useEffect(() => {
-    load().then(setState).catch(error => setStorageError(errorText(error))).finally(() => setLoading(false))
+    load().then(({ email, ...stored }) => {
+      setState(stored)
+      setEmail(email)
+      // Op een nieuw apparaat staat de voorbeeldmodus nog aan terwijl er al een eigen administratie is.
+      if (stored.revision > 0) {
+        localStorage.setItem('vermogenteller-mode', 'own')
+        setOwn(true)
+      }
+      loadLegacy().then(local => {
+        if (local && shouldOfferMigration(stored.revision, local, localStorage.getItem(migrationMarker))) setLegacy(local.data)
+      }).catch(() => {})
+    }).catch(error => setStorageError(errorText(error))).finally(() => setLoading(false))
     function onHash() { setRoute(routeFromHash()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  useEffect(() => {
-    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
-    let active = true
-    const serviceWorker = navigator.serviceWorker
-    serviceWorker.register(import.meta.env.BASE_URL + 'sw.js')
-      .then(() => serviceWorker.ready)
-      .then(() => { if (active) setOffline(true) })
-      .catch(() => { if (active) setOffline(false) })
-    return () => { active = false }
-  }, [])
+  useEffect(() => { removeOfflineCache().catch(() => {}) }, [])
 
   useEffect(() => {
     if (!message) return
@@ -104,8 +109,8 @@ function App() {
               personal(item)
             }
           }}><Icon size={20} strokeWidth={1.8} /><span>{title}</span></a>)}</nav>
-      <div className="side-status"><span className="side-lock"><Database size={16} strokeWidth={1.8} /></span>
-        <div><b>Lokale opslag</b><span>{offline ? 'Offline beschikbaar' : 'Op dit apparaat'}</span></div>
+      <div className="side-status"><span className="side-lock"><Cloud size={16} strokeWidth={1.8} /></span>
+        <div><b>Online opgeslagen</b><span>{email || 'Niet verbonden'}</span></div>
       </div>
     </aside>
 
@@ -113,7 +118,7 @@ function App() {
       <header className="topbar">
         <div className="breadcrumb"><span>Mijn vermogen</span><span className="crumb-divider">/</span><b>{links.find(link => link.route === route)?.title}</b></div>
         <a className="brand mobile-brand" href="#overzicht" aria-label="Vermogenteller, overzicht"><span className="brand-mark"><ChartNoAxesCombined size={20} strokeWidth={2.3} /></span><b>vermogenteller<span>.</span></b></a>
-        <span className="status-pill"><i />{offline ? 'Offline beschikbaar' : 'Lokale opslag'}</span>
+        <span className={storageError ? 'status-pill offline' : 'status-pill'}><i />{storageError ? 'Niet verbonden' : 'Online opgeslagen'}</span>
       </header>
       <main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
@@ -135,10 +140,20 @@ function App() {
           : <Settings key={settingsVersion} data={state.data}
             save={preferences => save({ ...state.data, preferences }, 'Voorkeuren opgeslagen.')}
             restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1) }}
-            offline={offline} />}
+            email={email} />}
       </main>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
+    {legacy && <MigrationDialog local={legacy} close={() => setLegacy(null)}
+      skip={() => { localStorage.setItem(migrationMarker, today()); setLegacy(null) }}
+      migrate={async () => {
+        setState(await store(state.revision, legacy))
+        localStorage.setItem(migrationMarker, today())
+        localStorage.setItem('vermogenteller-mode', 'own')
+        setOwn(true)
+        setLegacy(null)
+        setMessage('Lokale administratie overgezet.')
+      }} />}
     {message && <div className="toast" role="status">{message}</div>}
   </div>
 }

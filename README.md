@@ -4,23 +4,39 @@ Een Nederlandstalige webapp om je bezittingen, schulden en vermogensdoel te volg
 
 ## Lokaal gebruiken
 
-Met Node.js 22.18 of hoger
+Met Node.js 22.18 of hoger. De app draait als Cloudflare Worker met een D1-database. Lokaal simuleert Wrangler die database.
 
 ```sh
 npm ci
-npm run dev
+echo 'DEV_USER_EMAIL=jij@example.nl' > .dev.vars
+npm run db:migrate:local
+npm run build
+npm run dev:api   # Worker met app en API op http://localhost:8787
+npm run dev       # optioneel: Vite met hot reload, stuurt /api door naar poort 8787
 ```
 
-Gebruik de productieversie om offline gebruik te testen.
+`DEV_USER_EMAIL` geldt alleen op localhost en vervangt daar het inloggen.
 
 ```sh
 npm test
 npm run build
-npm run preview
 ```
-
-Open de productieversie één keer online en wacht tot **Offline beschikbaar** verschijnt. Publiceer de inhoud van `dist/` op een statische HTTPS-host om de app via een adres te openen. Gebruik voor je administratie steeds dezelfde browser en hetzelfde adres.
 
 ## Gegevens bewaren
 
-De app bewaart je administratie in IndexedDB. Via **Instellingen** maak je een versleutelde back-up met een eigen wachtwoord. Bewaar het bestand en het wachtwoord om de gegevens na het wissen van browsergegevens of op een ander apparaat te kunnen herstellen. De CSV-export bevat de peildata, standen en vastgelegde inlegperioden voor gebruik in een spreadsheet.
+De administratie staat per gebruiker in Cloudflare D1, in gewone tabellen met bedragen in centen en datums als `YYYY-MM-DD` (zie `migrations/`). Je opent haar op elk apparaat waar je inlogt. Een administratie die nog in IndexedDB van deze browser staat, biedt de app één keer aan om over te zetten.
+
+Via **Instellingen** maak je daarnaast een versleutelde back-up met een eigen wachtwoord of een CSV-export voor gebruik in een spreadsheet.
+
+Lokaal bevraag je de database met SQL:
+
+```sh
+npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
+```
+
+## Uitrollen
+
+1. `npx wrangler login` en `npx wrangler d1 create vermogenteller`; zet het `database_id` in `wrangler.jsonc`.
+2. `npm run deploy` bouwt de app, past de migraties toe en publiceert de Worker.
+3. Zet in het dashboard Cloudflare Access aan voor de Worker en beperk de policy tot de gewenste e-mailadressen.
+4. Vul `ACCESS_TEAM_DOMAIN` en `ACCESS_AUD` in `wrangler.jsonc` in en draai `npm run deploy` opnieuw. Zonder deze waarden weigert de API elk verzoek.

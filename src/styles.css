@@ -47,7 +47,7 @@ svg { flex-shrink: 0; }
 .nav-link.active { background: #ede7f8; color: #4d347e; font-weight: 750; }
 .side-status { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; }
 .side-status div { display: grid; font-size: .77rem; }
-.side-status div span { color: var(--muted); }
+.side-status div span { color: var(--muted); overflow-wrap: anywhere; }
 .side-lock { width: 32px; height: 32px; border-radius: 8px; background: #eee9f5; display: grid; place-items: center; color: var(--purple); }
 .workspace { min-width: 0; }
 .topbar {
@@ -320,3 +320,5 @@ dialog::backdrop { background: #26183978; }
 .asset-details > summary p.asset-return { color: var(--ink); margin-top: 2px; }
 .asset-return .positive { color: #2f7d55; }
 .asset-return .negative { color: #b04a2f; }
+.status-pill.offline { background: #fbeee8; color: #9a4a2c; }
+.status-pill.offline i { background: #d0785a; }

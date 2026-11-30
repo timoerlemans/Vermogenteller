@@ -1,0 +1,34 @@
+import { validate, type Ledger } from './ledger.ts'
+
+/** Leest de administratie die vóór de overstap naar de server in IndexedDB stond; schrijft nooit. */
+export async function loadLegacy(): Promise<{ revision: number; data: Ledger } | null> {
+  if (typeof indexedDB === 'undefined') return null
+  if ('databases' in indexedDB) {
+    const names = await indexedDB.databases().catch(() => [])
+    if (!names.some(database => database.name === 'vermogenteller')) return null
+  }
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('vermogenteller', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('ledger')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  try {
+    const stored = await new Promise<{ revision: number; data: unknown } | undefined>((resolve, reject) => {
+      const request = db.transaction('ledger').objectStore('ledger').get('current')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    return stored && stored.revision > 0 ? { revision: stored.revision, data: validate(stored.data) } : null
+  } finally {
+    db.close()
+  }
+}
+
+export const migrationMarker = 'vermogenteller-overgezet'
+
+/** Biedt overzetten alleen aan als de server nog leeg is en deze browser een eigen administratie heeft. */
+export function shouldOfferMigration(serverRevision: number, local: { revision: number; data: Ledger } | null, marker: string | null) {
+  return serverRevision === 0 && !marker && !!local && local.revision > 0
+    && (local.data.assets.length > 0 || local.data.notes.length > 0)
+}
