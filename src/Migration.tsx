@@ -1,19 +1,19 @@
-import { useState } from 'react'
-import { changes } from './backup.ts'
-import { blank, type Ledger } from './ledger.ts'
-import { Dialog, errorText } from './ui.tsx'
+import { useState } from 'react';
+import { changes } from './backup.ts';
+import { blank, type Ledger } from './ledger.ts';
+import { Dialog, errorText } from './ui.tsx';
 
 export function MigrationDialog({ local, migrate, skip, close }: {
-  local: Ledger; migrate: () => Promise<void>; skip: () => void; close: () => void
+  local: Ledger; migrate: () => Promise<void>; skip: () => void; close: () => void;
 }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   async function confirm() {
-    setBusy(true)
-    setError('')
-    try { await migrate() }
-    catch (failure) { setError(errorText(failure)) }
-    finally { setBusy(false) }
+    setBusy(true);
+    setError('');
+    try { await migrate(); }
+    catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
   }
   return <Dialog title="Lokale administratie overzetten" onClose={close}>
     <div className="form-stack">
@@ -24,5 +24,5 @@ export function MigrationDialog({ local, migrate, skip, close }: {
       <div className="form-actions"><button className="button secondary" onClick={skip} disabled={busy}>Niet overzetten</button>
         <button className="button primary" onClick={confirm} disabled={busy}>Overzetten</button></div>
     </div>
-  </Dialog>
+  </Dialog>;
 }

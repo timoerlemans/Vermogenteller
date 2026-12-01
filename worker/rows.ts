@@ -1,26 +1,26 @@
-import { validate, type Ledger } from '../src/ledger.ts'
+import { validate, type Ledger } from '../src/ledger.ts';
 
-export type LedgerRow = { revision: number; rhythm: string; chart: string; include_debt_return: number; milestone_step: number }
-export type AssetRow = { id: string; position: number; name: string; kind: string; availability: string | null; closed_on: string | null; color: string | null }
-export type MeasurementRow = { asset_id: string; date: string; cents: number }
-export type ContributionRow = { asset_id: string; from_date: string; to_date: string; cents: number }
-export type NoteRow = { date: string; text: string }
-export type GoalRow = { id: string; position: number; name: string; cents: number }
-export type GoalAssetRow = { goal_id: string; asset_id: string; position: number }
+export type LedgerRow = { revision: number; rhythm: string; chart: string; include_debt_return: number; milestone_step: number };
+export type AssetRow = { id: string; position: number; name: string; kind: string; availability: string | null; closed_on: string | null; color: string | null };
+export type MeasurementRow = { asset_id: string; date: string; cents: number };
+export type ContributionRow = { asset_id: string; from_date: string; to_date: string; cents: number };
+export type NoteRow = { date: string; text: string };
+export type GoalRow = { id: string; position: number; name: string; cents: number };
+export type GoalAssetRow = { goal_id: string; asset_id: string; position: number };
 
 export type Rows = {
-  ledger: Omit<LedgerRow, 'revision'>
-  assets: AssetRow[]
-  measurements: MeasurementRow[]
-  contributions: ContributionRow[]
-  notes: NoteRow[]
-  goals: GoalRow[]
-  goalAssets: GoalAssetRow[]
-}
+  ledger: Omit<LedgerRow, 'revision'>;
+  assets: AssetRow[];
+  measurements: MeasurementRow[];
+  contributions: ContributionRow[];
+  notes: NoteRow[];
+  goals: GoalRow[];
+  goalAssets: GoalAssetRow[];
+};
 
-/** Zet een administratie om naar rijen per tabel; de volgorde van posten en doelen gaat in position. */
+/** Converts a ledger into rows per table; the order of assets and goals goes into position. */
 export function toRows(data: Ledger): Rows {
-  const { rhythm, chart, includeDebtReturn, milestoneStep, goals } = data.preferences
+  const { rhythm, chart, includeDebtReturn, milestoneStep, goals } = data.preferences;
   return {
     ledger: { rhythm, chart, include_debt_return: includeDebtReturn ? 1 : 0, milestone_step: milestoneStep },
     assets: data.assets.map((asset, position) => ({
@@ -32,12 +32,12 @@ export function toRows(data: Ledger): Rows {
     notes: data.notes.map(({ date, text }) => ({ date, text })),
     goals: goals.map((goal, position) => ({ id: goal.id, position, name: goal.name, cents: goal.cents })),
     goalAssets: goals.flatMap(goal => goal.assetIds.map((assetId, position) => ({ goal_id: goal.id, asset_id: assetId, position }))),
-  }
+  };
 }
 
-/** Bouwt de administratie terug uit de rijen en controleert haar met dezelfde regels als de app. */
+/** Rebuilds the ledger from the rows and validates it with the same rules as the app. */
 export function fromRows(rows: Rows): Ledger {
-  const byPosition = <T extends { position: number }>(list: T[]) => [...list].sort((a, b) => a.position - b.position)
+  const byPosition = <T extends { position: number }>(list: T[]) => [...list].sort((a, b) => a.position - b.position);
   return validate({
     assets: byPosition(rows.assets).map(row => ({
       id: row.id, name: row.name, kind: row.kind,
@@ -56,5 +56,5 @@ export function fromRows(rows: Rows): Ledger {
         assetIds: byPosition(rows.goalAssets.filter(row => row.goal_id === goal.id)).map(row => row.asset_id),
       })),
     },
-  })
+  });
 }

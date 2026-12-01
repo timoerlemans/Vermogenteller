@@ -1,98 +1,98 @@
-import { activeOn, applyRound, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts'
+import { activeOn, applyRound, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
 
-export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string }
-export type EntryDraft = { balance?: string; contribution?: ContributionDraft }
-type ClosureDraft = { confirmed: boolean; contribution?: ContributionDraft; recipientId?: string; recipient?: EntryDraft }
+export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string };
+export type EntryDraft = { balance?: string; contribution?: ContributionDraft };
+type ClosureDraft = { confirmed: boolean; contribution?: ContributionDraft; recipientId?: string; recipient?: EntryDraft };
 
 export type ContributionField = { kind: 'hidden' } | { kind: 'aggregate'; from: string } | {
-  kind: 'input'
-  draft: ContributionDraft
-  suggested?: boolean
-  split?: { from: string; to: string; cents: number; remaining?: number; error?: string }
-}
+  kind: 'input';
+  draft: ContributionDraft;
+  suggested?: boolean;
+  split?: { from: string; to: string; cents: number; remaining?: number; error?: string };
+};
 
 function initialContribution(saved?: number): ContributionDraft {
-  if (saved === undefined) return { mode: 'unknown', amount: '' }
-  if (saved === 0) return { mode: 'zero', amount: '' }
-  return { mode: 'amount', amount: inputCents(saved) }
+  if (saved === undefined) { return { mode: 'unknown', amount: '' }; }
+  if (saved === 0) { return { mode: 'zero', amount: '' }; }
+  return { mode: 'amount', amount: inputCents(saved) };
 }
 
 function lastContribution(data: Ledger, assetId: string, date: string) {
   return data.contributions.filter(row => row.assetId === assetId && row.to < date)
-    .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents
+    .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents;
 }
 
 function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft, suggest = false): {
-  field: ContributionField
-  read: () => number | null | undefined
+  field: ContributionField;
+  read: () => number | null | undefined;
 } {
-  const entry = contributionEntry(data, asset, date)
-  if (entry.kind !== 'input') return { field: entry, read: () => undefined }
-  // Zonder opgeslagen inleg stellen we het bedrag van de vorige periode voor, zoals een vaste maandelijkse inleg.
-  const suggestion = suggest && !entry.split && entry.saved === undefined ? lastContribution(data, asset.id, date) : undefined
+  const entry = contributionEntry(data, asset, date);
+  if (entry.kind !== 'input') { return { field: entry, read: () => undefined }; }
+  // Without a stored contribution we suggest the amount of the previous period, like a fixed monthly contribution.
+  const suggestion = suggest && !entry.split && entry.saved === undefined ? lastContribution(data, asset.id, date) : undefined;
 
   function read() {
-    if (!input) return suggestion
-    if (input.mode === 'unknown') return null
-    return input.mode === 'zero' ? 0 : parseCents(input.amount)
+    if (!input) { return suggestion; }
+    if (input.mode === 'unknown') { return null; }
+    return input.mode === 'zero' ? 0 : parseCents(input.amount);
   }
 
-  const draft = input ?? initialContribution(entry.saved ?? suggestion)
-  if (!entry.split) return { field: { kind: 'input', draft, ...(!input && suggestion !== undefined ? { suggested: true } : {}) }, read }
+  const draft = input ?? initialContribution(entry.saved ?? suggestion);
+  if (!entry.split) { return { field: { kind: 'input', draft, ...(!input && suggestion !== undefined ? { suggested: true } : {}) }, read }; }
 
-  const { from, to, cents, preview } = entry.split
-  let result: ReturnType<typeof preview> | undefined
+  const { from, to, cents, preview } = entry.split;
+  let result: ReturnType<typeof preview> | undefined;
   try {
-    const entered = read()
-    if (entered != null) result = preview(entered)
+    const entered = read();
+    if (entered != null) { result = preview(entered); }
   } catch { /* The amount can be incomplete while typing. */ }
 
-  return { field: { kind: 'input', draft, split: { from, to, cents, ...result } }, read }
+  return { field: { kind: 'input', draft, split: { from, to, cents, ...result } }, read };
 }
 
 function splitError(field?: ContributionField) {
-  return field?.kind === 'input' ? field.split?.error : undefined
+  return field?.kind === 'input' ? field.split?.error : undefined;
 }
 
 function attempt<T>(run: () => T) {
-  try { return run() } catch { return undefined }
+  try { return run(); } catch { return undefined; }
 }
 
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
   const entries = data.assets.filter(asset => activeOn(asset, date)).map(asset => {
-    const points = history(data, asset.id)
-    const existing = points.find(row => row.date === date)
-    const previous = points.findLast(row => row.date < date)
-    const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined
-    const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : '')
-    const contribution = planContribution(data, asset, date, draft?.contribution, true)
-    const field = contribution.field
-    const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined
-    const flow = attempt(contribution.read)
-    // Live rendement kan alleen als de inlegperiode precies bij de vorige stand begint.
+    const points = history(data, asset.id);
+    const existing = points.find(row => row.date === date);
+    const previous = points.findLast(row => row.date < date);
+    const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined;
+    const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : '');
+    const contribution = planContribution(data, asset, date, draft?.contribution, true);
+    const field = contribution.field;
+    const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
+    const flow = attempt(contribution.read);
+    // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
-      ? netChange(asset, previous.cents, cents) - flow : null
+      ? netChange(asset, previous.cents, cents) - flow : null;
     return {
       row: { asset, previous, balance, contribution: field, gain, flow: typeof flow === 'number' ? flow : null },
       edit(): Edit | undefined {
-        if (draft?.balance === undefined && draft?.contribution === undefined) return
+        if (draft?.balance === undefined && draft?.contribution === undefined) { return; }
         if (!balance.trim()) {
-          if (draft?.contribution !== undefined) throw new Error('Vul ook het saldo in voor ' + asset.name + '.')
-          return
+          if (draft?.contribution !== undefined) { throw new Error('Vul ook het saldo in voor ' + asset.name + '.'); }
+          return;
         }
-        return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() }
+        return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
       },
-    }
-  })
-  const latest = data.measurements.reduce((last, row) => row.date > last ? row.date : last, '')
-  const error = entries.map(entry => splitError(entry.row.contribution)).find(message => message !== undefined)
-  const rows = entries.map(entry => entry.row)
-  const changedNote = note !== undefined && note.trim() !== noteOn(data, date)
+    };
+  });
+  const latest = data.measurements.reduce((last, row) => row.date > last ? row.date : last, '');
+  const error = entries.map(entry => splitError(entry.row.contribution)).find(message => message !== undefined);
+  const rows = entries.map(entry => entry.row);
+  const changedNote = note !== undefined && note.trim() !== noteOn(data, date);
   const preview = attempt(() => {
-    const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined)
-    return snapshot(edits.length ? applyRound(data, date, edits) : data, date)
-  })
-  const counted = rows.filter(row => data.preferences.includeDebtReturn || !isDebt(row.asset.kind))
+    const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined);
+    return snapshot(edits.length ? applyRound(data, date, edits) : data, date);
+  });
+  const counted = rows.filter(row => data.preferences.includeDebtReturn || !isDebt(row.asset.kind));
   return {
     rows,
     nextDate: latest ? nextMeasurement(latest, data.preferences.rhythm) : undefined,
@@ -104,23 +104,23 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
       total: preview?.total ?? null,
     },
     apply() {
-      if (error !== undefined) throw new Error(error)
-      const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined)
-      if (!edits.length && !changedNote) throw new Error('Vul minstens één nieuw of aangepast saldo in.')
-      const next = edits.length ? applyRound(data, date, edits) : data
-      return changedNote ? setNote(next, date, note!) : next
+      if (error !== undefined) { throw new Error(error); }
+      const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined);
+      if (!edits.length && !changedNote) { throw new Error('Vul minstens één nieuw of aangepast saldo in.'); }
+      const next = edits.length ? applyRound(data, date, edits) : data;
+      return changedNote ? setNote(next, date, note!) : next;
     },
-  }
+  };
 }
 
 export function planClosure(data: Ledger, assetId: string, date: string, draft: ClosureDraft) {
-  const asset = data.assets.find(row => row.id === assetId)
-  const latest = history(data, assetId).at(-1)
-  const recipients = isDate(date) ? snapshot(data, date).rows.filter(row => row.id !== assetId) : []
-  const target = recipients.find(row => row.id === draft.recipientId)
-  const sourceContribution = asset && planContribution(data, asset, date, draft.contribution)
-  const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution)
-  const error = splitError(sourceContribution?.field) ?? splitError(targetContribution?.field)
+  const asset = data.assets.find(row => row.id === assetId);
+  const latest = history(data, assetId).at(-1);
+  const recipients = isDate(date) ? snapshot(data, date).rows.filter(row => row.id !== assetId) : [];
+  const target = recipients.find(row => row.id === draft.recipientId);
+  const sourceContribution = asset && planContribution(data, asset, date, draft.contribution);
+  const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution);
+  const error = splitError(sourceContribution?.field) ?? splitError(targetContribution?.field);
   return {
     latest,
     recipients,
@@ -128,15 +128,15 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
     recipient: target && targetContribution && { asset: target, contribution: targetContribution.field },
     hasSplitError: error !== undefined,
     apply() {
-      if (error !== undefined) throw new Error(error)
-      if (!draft.confirmed) throw new Error('Bevestig de nulstand op de sluitingsdatum.')
-      if (draft.recipientId && !target) throw new Error('Kies een actieve tegenrekening.')
+      if (error !== undefined) { throw new Error(error); }
+      if (!draft.confirmed) { throw new Error('Bevestig de nulstand op de sluitingsdatum.'); }
+      if (draft.recipientId && !target) { throw new Error('Kies een actieve tegenrekening.'); }
       const recipient = target && {
         assetId: target.id,
         cents: parseCents(draft.recipient?.balance ?? ''),
         contribution: targetContribution?.read(),
-      }
-      return closeAsset(data, assetId, date, recipient, sourceContribution?.read())
+      };
+      return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
     },
-  }
+  };
 }

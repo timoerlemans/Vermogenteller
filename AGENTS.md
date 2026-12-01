@@ -14,17 +14,18 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` in `.dev.vars` and run `npm run db:migrate:local` first.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
+- `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run mcp` starts the read-only MCP server in `mcp/` (local D1, or the remote one via the Cloudflare D1 REST API).
 - `npm run deploy` builds, applies the D1 migrations remotely, and deploys. Only deploy when asked.
 
 ## Coding Style and Naming
 
-Use two-space indentation, single quotes, and no trailing semicolons. Use PascalCase for React components and camelCase for functions and variables. Keep explicit `.ts` and `.tsx` extensions on local TypeScript imports. The build enforces strict TypeScript and checks for unused declarations. Keep user-facing text in Dutch, amounts in integer cents, and ledger dates in `YYYY-MM-DD` format.
+Use two-space indentation and single quotes. End every statement with a semicolon, and always use curly braces around the bodies of `if`, `else`, `for`, and `while`, including one-liners. Write all code comments in English. `npm run lint` enforces the semicolons and braces. Use PascalCase for React components and camelCase for functions and variables. Keep explicit `.ts` and `.tsx` extensions on local TypeScript imports. The build enforces strict TypeScript and checks for unused declarations. Keep user-facing text in Dutch, amounts in integer cents, and ledger dates in `YYYY-MM-DD` format.
 
 ## Testing
 
-Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test` and `npm run build` before submitting code changes.
+Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test`, `npm run lint`, and `npm run build` before submitting code changes.
 
 ## Commits and Pull Requests
 

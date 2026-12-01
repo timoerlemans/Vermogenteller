@@ -12,7 +12,8 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "mcp": "node mcp/server.ts"
+    "mcp": "node mcp/server.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -25,10 +26,13 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261129.1",
+    "@stylistic/eslint-plugin": "6.0.0",
     "@types/node": "24.19.2",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "eslint": "10.15.0",
     "typescript": "~5.7.2",
+    "typescript-eslint": "8.72.2",
     "vite": "^6.2.0",
     "wrangler": "4.169.1"
   },

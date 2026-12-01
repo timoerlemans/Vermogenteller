@@ -1,56 +1,56 @@
-import { useState, type FormEvent } from 'react'
-import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react'
-import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts'
-import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts'
-import { Dialog, errorText } from './ui.tsx'
+import { useState, type FormEvent } from 'react';
+import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
+import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
+import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
+import { Dialog, errorText } from './ui.tsx';
 
-type GoalDraft = Omit<Goal, 'cents'> & { amount: string }
+type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
 
 function download(contents: string, filename: string, mimeType: string) {
-  const url = URL.createObjectURL(new Blob([contents], { type: mimeType }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000)
+  const url = URL.createObjectURL(new Blob([contents], { type: mimeType }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export function Settings({ data, save, restore, email }: {
-  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string
+  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
 }) {
-  const [rhythm, setRhythm] = useState(data.preferences.rhythm)
-  const [chart, setChart] = useState(data.preferences.chart)
-  const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn)
-  const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep)
+  const [rhythm, setRhythm] = useState(data.preferences.rhythm);
+  const [chart, setChart] = useState(data.preferences.chart);
+  const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn);
+  const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep);
   const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
     ...goal, amount: inputCents(cents),
-  })))
-  const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  })));
+  const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
-    setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal))
+    setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));
   }
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    setError('')
-    setBusy(true)
+    event.preventDefault();
+    if (busy) { return; }
+    setError('');
+    setBusy(true);
     try {
       const savedGoals = goals.map(({ id, name, amount, assetIds }) => {
-        if (!name.trim() || !assetIds.length) throw new Error('Vul voor elk spaardoel een naam in en kies minstens één post.')
-        const cents = parseCents(amount)
-        if (cents < 0) throw new Error('Vul een streefbedrag van € 0 of hoger in.')
+        if (!name.trim() || !assetIds.length) { throw new Error('Vul voor elk spaardoel een naam in en kies minstens één post.'); }
+        const cents = parseCents(amount);
+        if (cents < 0) { throw new Error('Vul een streefbedrag van € 0 of hoger in.'); }
         if (cents === 0 && !allowsZeroGoal(data.assets, assetIds)) {
-          throw new Error('Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.')
+          throw new Error('Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.');
         }
-        return { id, name: name.trim(), cents, assetIds }
-      })
-      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep })
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+        return { id, name: name.trim(), cents, assetIds };
+      });
+      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep });
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   return <>
@@ -89,14 +89,14 @@ export function Settings({ data, save, restore, email }: {
             </fieldset>
             {allowsZeroGoal(data.assets, assetIds) && <p className="field-note">Vul € 0 in als streefbedrag om schuldenvrij te worden.</p>}
             <button type="button" className="text-button" disabled={busy}
-              onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError('') }}>Doel verwijderen</button>
+              onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError(''); }}>Doel verwijderen</button>
           </div>
         </fieldset>)}
         {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
         <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
           onClick={() => {
-            const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] }
-            setGoals(list => [...list, goal])
+            const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] };
+            setGoals(list => [...list, goal]);
           }}><Plus size={17} /> Spaardoel toevoegen</button>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">
@@ -113,31 +113,31 @@ export function Settings({ data, save, restore, email }: {
     </div>
     {mode === 'export' && <Dialog title="Versleutelde back-up maken" onClose={() => setMode(null)}><BackupForm data={data} onDone={() => setMode(null)} /></Dialog>}
     {(mode === 'restore' || mode === 'csv') && <RestoreDialog data={data} restore={restore} csvImport={mode === 'csv'} close={() => setMode(null)} />}
-  </>
+  </>;
 }
 
 function BackupForm({ data, onDone }: { data: Ledger; onDone?: () => void }) {
-  const [password, setPassword] = useState('')
-  const [confirmation, setConfirmation] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(false)
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setDone(false)
-    setBusy(true)
+    event.preventDefault();
+    setError('');
+    setDone(false);
+    setBusy(true);
     try {
-      if (password !== confirmation) throw new Error('De twee wachtwoorden komen niet overeen.')
-      const file = await encrypt(data, password)
-      download(file, 'vermogenteller-backup-' + today() + '.json', 'application/json')
-      setPassword('')
-      setConfirmation('')
-      setDone(true)
-      onDone?.()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      if (password !== confirmation) { throw new Error('De twee wachtwoorden komen niet overeen.'); }
+      const file = await encrypt(data, password);
+      download(file, 'vermogenteller-backup-' + today() + '.json', 'application/json');
+      setPassword('');
+      setConfirmation('');
+      setDone(true);
+      onDone?.();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   return <form className="form-stack backup-form" onSubmit={submit}>
@@ -147,41 +147,41 @@ function BackupForm({ data, onDone }: { data: Ledger; onDone?: () => void }) {
     {error && <p className="error" role="alert">{error}</p>}
     {done && <p role="status">De back-up is gedownload.</p>}
     <button className="button primary left" disabled={busy}><Download size={17} /> {busy ? 'Versleutelen…' : 'Back-up downloaden'}</button>
-  </form>
+  </form>;
 }
 
 function RestoreDialog({ data, restore, csvImport, close }: {
-  data: Ledger; restore: (next: Ledger) => Promise<void>; csvImport: boolean; close: () => void
+  data: Ledger; restore: (next: Ledger) => Promise<void>; csvImport: boolean; close: () => void;
 }) {
-  const [file, setFile] = useState<File>()
-  const [password, setPassword] = useState('')
-  const [preview, setPreview] = useState<Ledger>()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState<File>();
+  const [password, setPassword] = useState('');
+  const [preview, setPreview] = useState<Ledger>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function check(event: FormEvent) {
-    event.preventDefault()
-    if (!file) return
-    setBusy(true)
-    setError('')
+    event.preventDefault();
+    if (!file) { return; }
+    setBusy(true);
+    setError('');
     try {
-      const text = await file.text()
-      setPreview(csvImport ? parseCsv(text, data) : await decrypt(text, password))
-      setPassword('')
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      const text = await file.text();
+      setPreview(csvImport ? parseCsv(text, data) : await decrypt(text, password));
+      setPassword('');
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   async function confirm() {
-    if (!preview) return
-    setBusy(true)
-    setError('')
-    try { await restore(preview); close() }
-    catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+    if (!preview) { return; }
+    setBusy(true);
+    setError('');
+    try { await restore(preview); close(); }
+    catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
-  const diff = preview ? changes(data, preview) : []
+  const diff = preview ? changes(data, preview) : [];
   return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close}>
     {preview ? <div className="form-stack">
       <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
@@ -202,5 +202,5 @@ function RestoreDialog({ data, restore, csvImport, close }: {
       <button className="button primary left" disabled={busy}>{busy ? 'Controleren…' : 'Bestand controleren'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
-  </Dialog>
+  </Dialog>;
 }

@@ -1,43 +1,43 @@
-import { validate, type Ledger } from './ledger.ts'
+import { validate, type Ledger } from './ledger.ts';
 
-/** Leest de administratie die vóór de overstap naar de server in IndexedDB stond; schrijft nooit. */
+/** Reads the ledger that lived in IndexedDB before the move to the server; never writes. */
 export async function loadLegacy(): Promise<{ revision: number; data: Ledger } | null> {
-  if (typeof indexedDB === 'undefined') return null
+  if (typeof indexedDB === 'undefined') { return null; }
   if ('databases' in indexedDB) {
-    const names = await indexedDB.databases().catch(() => [])
-    if (!names.some(database => database.name === 'vermogenteller')) return null
+    const names = await indexedDB.databases().catch(() => []);
+    if (!names.some(database => database.name === 'vermogenteller')) { return null; }
   }
   const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
-    const request = indexedDB.open('vermogenteller', 1)
-    // Bestond de database nog niet, dan breken we de upgrade af zodat er geen lege database achterblijft.
+    const request = indexedDB.open('vermogenteller', 1);
+    // If the database did not exist yet, abort the upgrade so no empty database is left behind.
     request.onupgradeneeded = event => {
-      if (event.oldVersion === 0) request.transaction?.abort()
-      else request.result.createObjectStore('ledger')
-    }
-    request.onsuccess = () => resolve(request.result)
+      if (event.oldVersion === 0) { request.transaction?.abort(); }
+      else { request.result.createObjectStore('ledger'); }
+    };
+    request.onsuccess = () => resolve(request.result);
     request.onerror = event => {
-      if (request.error?.name === 'AbortError') { event.preventDefault(); resolve(null) }
-      else reject(request.error)
-    }
-  })
-  if (!db) return null
-  if (!db.objectStoreNames.contains('ledger')) { db.close(); return null }
+      if (request.error?.name === 'AbortError') { event.preventDefault(); resolve(null); }
+      else { reject(request.error); }
+    };
+  });
+  if (!db) { return null; }
+  if (!db.objectStoreNames.contains('ledger')) { db.close(); return null; }
   try {
     const stored = await new Promise<{ revision: number; data: unknown } | undefined>((resolve, reject) => {
-      const request = db.transaction('ledger').objectStore('ledger').get('current')
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
-    })
-    return stored && stored.revision > 0 ? { revision: stored.revision, data: validate(stored.data) } : null
+      const request = db.transaction('ledger').objectStore('ledger').get('current');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return stored && stored.revision > 0 ? { revision: stored.revision, data: validate(stored.data) } : null;
   } finally {
-    db.close()
+    db.close();
   }
 }
 
-export const migrationMarker = 'vermogenteller-overgezet'
+export const migrationMarker = 'vermogenteller-overgezet';
 
-/** Biedt overzetten alleen aan als de server nog leeg is en deze browser een eigen administratie heeft. */
+/** Offers migration only when the server is still empty and this browser has its own ledger. */
 export function shouldOfferMigration(serverRevision: number, local: { revision: number; data: Ledger } | null, marker: string | null) {
   return serverRevision === 0 && !marker && !!local && local.revision > 0
-    && (local.data.assets.length > 0 || local.data.notes.length > 0)
+    && (local.data.assets.length > 0 || local.data.notes.length > 0);
 }

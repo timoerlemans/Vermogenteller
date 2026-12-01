@@ -1,4 +1,4 @@
--- Elke administratie hoort bij één gebruiker. Bedragen staan in centen, datums als YYYY-MM-DD.
+-- Every ledger belongs to one user. Amounts are in cents, dates are YYYY-MM-DD.
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
@@ -72,7 +72,7 @@ CREATE TABLE goal_assets (
   FOREIGN KEY (user_id, asset_id) REFERENCES assets(user_id, id) ON DELETE CASCADE
 );
 
--- Een opslagbatch begint met een rij hierin; klopt de revisie niet, dan faalt de CHECK en rolt de batch terug.
+-- A save batch starts with a row in here; if the revision does not match, the CHECK fails and the batch rolls back.
 CREATE TABLE revision_guard (
   user_id TEXT NOT NULL,
   ok INTEGER NOT NULL CHECK (ok = 1)

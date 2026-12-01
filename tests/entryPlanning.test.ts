@@ -1,132 +1,132 @@
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { planClosure, planUpdate } from '../src/entryPlanning.ts'
-import { addAsset, applyRound, blank, noteOn, type Ledger } from '../src/ledger.ts'
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { planClosure, planUpdate } from '../src/entryPlanning.ts';
+import { addAsset, applyRound, blank, noteOn, type Ledger } from '../src/ledger.ts';
 
-const firstDate = '2026-01-31'
-const splitDate = '2026-02-28'
-const lastDate = '2026-03-31'
+const firstDate = '2026-01-31';
+const splitDate = '2026-02-28';
+const lastDate = '2026-03-31';
 
 function withPeriod(contribution: number): Ledger {
-  const cash = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000)
-  const fund = addAsset(cash, { id: 'fund', name: 'Fonds', kind: 'investment' }, firstDate, 200_000)
-  return applyRound(fund, lastDate, [{ assetId: 'fund', cents: 300_000, contribution }])
+  const cash = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000);
+  const fund = addAsset(cash, { id: 'fund', name: 'Fonds', kind: 'investment' }, firstDate, 200_000);
+  return applyRound(fund, lastDate, [{ assetId: 'fund', cents: 300_000, contribution }]);
 }
 
 test('Bijwerken toont geen resterende inleg buiten het bereik en weigert dezelfde splitsing bij opslaan', () => {
-  const data = withPeriod(100_000_000_000_000)
+  const data = withPeriod(100_000_000_000_000);
   const plan = planUpdate(data, splitDate, {
     fund: { balance: '2500', contribution: { mode: 'amount', amount: '-0,01' } },
-  })
-  const field = plan.rows.find(row => row.asset.id === 'fund')?.contribution
-  assert.equal(field?.kind, 'input')
-  assert.equal(field.split?.remaining, undefined)
-  assert.match(field.split?.error ?? '', /resterende inleg valt buiten/)
-  assert.equal(plan.hasSplitError, true)
-  assert.throws(() => plan.apply(), { message: field.split?.error })
+  });
+  const field = plan.rows.find(row => row.asset.id === 'fund')?.contribution;
+  assert.equal(field?.kind, 'input');
+  assert.equal(field.split?.remaining, undefined);
+  assert.match(field.split?.error ?? '', /resterende inleg valt buiten/);
+  assert.equal(plan.hasSplitError, true);
+  assert.throws(() => plan.apply(), { message: field.split?.error });
   const withoutBalance = planUpdate(data, splitDate, {
     fund: { contribution: { mode: 'amount', amount: '-0,01' } },
-  })
-  assert.throws(() => withoutBalance.apply(), { message: field.split?.error })
-  assert.deepEqual(data, withPeriod(100_000_000_000_000))
-})
+  });
+  assert.throws(() => withoutBalance.apply(), { message: field.split?.error });
+  assert.deepEqual(data, withPeriod(100_000_000_000_000));
+});
 
 test('Bijwerken bewaart een hele inlegperiode bij onbekende inleg en splitst die bij expliciet nul', () => {
-  const data = withPeriod(90_000)
+  const data = withPeriod(90_000);
   const unknown = planUpdate(data, splitDate, {
     fund: { balance: '2500', contribution: { mode: 'unknown', amount: '' } },
-  }).apply()
-  assert.deepEqual(unknown.contributions, data.contributions)
+  }).apply();
+  assert.deepEqual(unknown.contributions, data.contributions);
 
-  const end = planUpdate(unknown, lastDate, {}).rows.find(row => row.asset.id === 'fund')
-  assert.deepEqual(end?.contribution, { kind: 'aggregate', from: firstDate })
+  const end = planUpdate(unknown, lastDate, {}).rows.find(row => row.asset.id === 'fund');
+  assert.deepEqual(end?.contribution, { kind: 'aggregate', from: firstDate });
 
   const zero = planUpdate(unknown, splitDate, {
     fund: { contribution: { mode: 'zero', amount: '' } },
-  })
-  const field = zero.rows.find(row => row.asset.id === 'fund')?.contribution
-  assert.equal(field?.kind, 'input')
-  assert.equal(field.split?.remaining, 90_000)
-  const split = zero.apply()
+  });
+  const field = zero.rows.find(row => row.asset.id === 'fund')?.contribution;
+  assert.equal(field?.kind, 'input');
+  assert.equal(field.split?.remaining, 90_000);
+  const split = zero.apply();
   assert.deepEqual(split.contributions.map(row => [row.from, row.to, row.cents]), [
     [firstDate, splitDate, 0],
     [splitDate, lastDate, 90_000],
-  ])
-  const correction = planUpdate(split, splitDate, { fund: { balance: '2600' } }).apply()
-  assert.deepEqual(correction.contributions, split.contributions)
-  assert.equal(correction.measurements.find(row => row.assetId === 'fund' && row.date === splitDate)?.cents, 260_000)
-})
+  ]);
+  const correction = planUpdate(split, splitDate, { fund: { balance: '2600' } }).apply();
+  assert.deepEqual(correction.contributions, split.contributions);
+  assert.equal(correction.measurements.find(row => row.assetId === 'fund' && row.date === splitDate)?.cents, 260_000);
+});
 
 test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekening', () => {
-  const data = withPeriod(90_000)
-  const later = addAsset(data, { id: 'later', name: 'Later geopend', kind: 'savings' }, lastDate, 100)
+  const data = withPeriod(90_000);
+  const later = addAsset(data, { id: 'later', name: 'Later geopend', kind: 'savings' }, lastDate, 100);
   const draft = {
     confirmed: true,
     recipientId: 'fund',
     recipient: { balance: '2500', contribution: { mode: 'amount' as const, amount: '600' } },
-  }
-  const plan = planClosure(later, 'cash', splitDate, draft)
-  assert.deepEqual(plan.recipients.map(asset => asset.id), ['fund'])
-  const field = plan.recipient?.contribution
-  assert.equal(field?.kind, 'input')
-  assert.equal(field.split?.remaining, 30_000)
-  const closed = plan.apply()
-  assert.equal(closed.assets.find(asset => asset.id === 'cash')?.closedOn, splitDate)
+  };
+  const plan = planClosure(later, 'cash', splitDate, draft);
+  assert.deepEqual(plan.recipients.map(asset => asset.id), ['fund']);
+  const field = plan.recipient?.contribution;
+  assert.equal(field?.kind, 'input');
+  assert.equal(field.split?.remaining, 30_000);
+  const closed = plan.apply();
+  assert.equal(closed.assets.find(asset => asset.id === 'cash')?.closedOn, splitDate);
   assert.deepEqual(closed.measurements.filter(row => row.date === splitDate).map(row => [row.assetId, row.cents]), [
     ['cash', 0],
     ['fund', 250_000],
-  ])
-  assert.deepEqual(closed.contributions.map(row => row.cents), [60_000, 30_000])
+  ]);
+  assert.deepEqual(closed.contributions.map(row => row.cents), [60_000, 30_000]);
 
-  const rejected = planClosure(later, 'cash', splitDate, { ...draft, recipientId: 'later' })
-  assert.throws(() => rejected.apply(), /actieve tegenrekening/)
-  assert.equal(later.assets.find(asset => asset.id === 'cash')?.closedOn, undefined)
+  const rejected = planClosure(later, 'cash', splitDate, { ...draft, recipientId: 'later' });
+  assert.throws(() => rejected.apply(), /actieve tegenrekening/);
+  assert.equal(later.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
 
-  const maximum = withPeriod(100_000_000_000_000)
+  const maximum = withPeriod(100_000_000_000_000);
   const invalidSplit = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { ...draft.recipient, contribution: { mode: 'amount', amount: '-0,01' } },
-  })
-  const invalidField = invalidSplit.recipient?.contribution
-  assert.equal(invalidField?.kind, 'input')
-  assert.equal(invalidField.split?.remaining, undefined)
-  assert.match(invalidField.split?.error ?? '', /resterende inleg valt buiten/)
-  assert.equal(invalidSplit.hasSplitError, true)
-  assert.throws(() => invalidSplit.apply(), { message: invalidField.split?.error })
+  });
+  const invalidField = invalidSplit.recipient?.contribution;
+  assert.equal(invalidField?.kind, 'input');
+  assert.equal(invalidField.split?.remaining, undefined);
+  assert.match(invalidField.split?.error ?? '', /resterende inleg valt buiten/);
+  assert.equal(invalidSplit.hasSplitError, true);
+  assert.throws(() => invalidSplit.apply(), { message: invalidField.split?.error });
   const withoutBalance = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { contribution: { mode: 'amount', amount: '-0,01' } },
-  })
-  assert.throws(() => withoutBalance.apply(), { message: invalidField.split?.error })
-  assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined)
-})
+  });
+  assert.throws(() => withoutBalance.apply(), { message: invalidField.split?.error });
+  assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
+});
 
 test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendement en totalen', () => {
-  const start = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000)
-  const debt = addAsset(start, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000)
+  const start = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000);
+  const debt = addAsset(start, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
   const data = applyRound(debt, splitDate, [
     { assetId: 'cash', cents: 120_000, contribution: 15_000 }, { assetId: 'loan', cents: 49_000, contribution: 1_000 },
-  ])
-  const plan = planUpdate(data, lastDate, { cash: { balance: '1400' }, loan: { balance: '481,50' } })
-  const cash = plan.rows.find(row => row.asset.id === 'cash')!
-  assert.equal(cash.contribution.kind === 'input' && cash.contribution.suggested, true)
-  assert.deepEqual([cash.flow, cash.gain], [15_000, 5_000])
-  const loan = plan.rows.find(row => row.asset.id === 'loan')!
-  assert.deepEqual([loan.flow, loan.gain], [1_000, -150])
-  assert.deepEqual(plan.totals, { contribution: 16_000, gain: 4_850, assets: 140_000, total: 91_850 })
-  const saved = plan.apply()
-  assert.deepEqual(saved.contributions.filter(row => row.to === lastDate).map(row => row.cents), [15_000, 1_000])
+  ]);
+  const plan = planUpdate(data, lastDate, { cash: { balance: '1400' }, loan: { balance: '481,50' } });
+  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
+  assert.equal(cash.contribution.kind === 'input' && cash.contribution.suggested, true);
+  assert.deepEqual([cash.flow, cash.gain], [15_000, 5_000]);
+  const loan = plan.rows.find(row => row.asset.id === 'loan')!;
+  assert.deepEqual([loan.flow, loan.gain], [1_000, -150]);
+  assert.deepEqual(plan.totals, { contribution: 16_000, gain: 4_850, assets: 140_000, total: 91_850 });
+  const saved = plan.apply();
+  assert.deepEqual(saved.contributions.filter(row => row.to === lastDate).map(row => row.cents), [15_000, 1_000]);
 
-  const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } }
-  assert.equal(planUpdate(without, lastDate, { loan: { balance: '481,50' } }).totals.gain, 0)
-  const unknown = planUpdate(data, lastDate, { cash: { balance: '1400', contribution: { mode: 'unknown', amount: '' } } })
-  assert.equal(unknown.rows.find(row => row.asset.id === 'cash')?.gain, null)
-})
+  const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } };
+  assert.equal(planUpdate(without, lastDate, { loan: { balance: '481,50' } }).totals.gain, 0);
+  const unknown = planUpdate(data, lastDate, { cash: { balance: '1400', contribution: { mode: 'unknown', amount: '' } } });
+  assert.equal(unknown.rows.find(row => row.asset.id === 'cash')?.gain, null);
+});
 
 test('Bijwerken bewaart alleen een gewijzigde notitie', () => {
-  const data = withPeriod(90_000)
-  assert.throws(() => planUpdate(data, lastDate, {}, '').apply(), /minstens één/)
-  const saved = planUpdate(data, lastDate, {}, ' Vakantie betaald ').apply()
-  assert.equal(noteOn(saved, lastDate), 'Vakantie betaald')
-  assert.equal(noteOn(planUpdate(saved, lastDate, {}, '').apply(), lastDate), '')
-})
+  const data = withPeriod(90_000);
+  assert.throws(() => planUpdate(data, lastDate, {}, '').apply(), /minstens één/);
+  const saved = planUpdate(data, lastDate, {}, ' Vakantie betaald ').apply();
+  assert.equal(noteOn(saved, lastDate), 'Vakantie betaald');
+  assert.equal(noteOn(planUpdate(saved, lastDate, {}, '').apply(), lastDate), '');
+});

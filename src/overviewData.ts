@@ -1,96 +1,96 @@
-import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts'
+import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts';
 
-export type OverviewRange = 3 | 6 | 12 | 'all'
-type Month = { month: string; contribution: number | null; gain: number | null }
+export type OverviewRange = 3 | 6 | 12 | 'all';
+type Month = { month: string; contribution: number | null; gain: number | null };
 
 function firstDate(date: string, range: OverviewRange, dates: string[]) {
-  if (range === 'all') return dates[0] ?? date
-  const first = new Date(date.slice(0, 7) + '-01T00:00:00Z')
-  first.setUTCMonth(first.getUTCMonth() - (range - 1))
-  return first.toISOString().slice(0, 10)
+  if (range === 'all') { return dates[0] ?? date; }
+  const first = new Date(date.slice(0, 7) + '-01T00:00:00Z');
+  first.setUTCMonth(first.getUTCMonth() - (range - 1));
+  return first.toISOString().slice(0, 10);
 }
 
 function monthlySeries(data: Ledger, from: string, date: string): Month[] {
-  const firstMonth = from.slice(0, 7)
-  const lastMonth = date.slice(0, 7)
+  const firstMonth = from.slice(0, 7);
+  const lastMonth = date.slice(0, 7);
   const values = new Map(monthlyReturns(data, date)
     .filter(row => row.month >= firstMonth)
-    .map(row => [row.month, row]))
-  if (!values.size) return []
+    .map(row => [row.month, row]));
+  if (!values.size) { return []; }
 
-  const cursor = new Date(firstMonth + '-01T00:00:00Z')
-  const end = new Date(lastMonth + '-01T00:00:00Z')
-  const months: Month[] = []
+  const cursor = new Date(firstMonth + '-01T00:00:00Z');
+  const end = new Date(lastMonth + '-01T00:00:00Z');
+  const months: Month[] = [];
   while (cursor <= end) {
-    const month = cursor.toISOString().slice(0, 7)
-    months.push(values.get(month) ?? { month, contribution: null, gain: null })
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+    const month = cursor.toISOString().slice(0, 7);
+    months.push(values.get(month) ?? { month, contribution: null, gain: null });
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
-  return months
+  return months;
 }
 
 function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string) {
-  const changes = new Map<string, number>()
+  const changes = new Map<string, number>();
   for (const id of assetIds) {
-    let previous = 0
+    let previous = 0;
     for (const point of history(data, id)) {
-      if (point.date > date) break
-      changes.set(point.date, (changes.get(point.date) ?? 0) + point.cents - previous)
-      previous = point.cents
+      if (point.date > date) { break; }
+      changes.set(point.date, (changes.get(point.date) ?? 0) + point.cents - previous);
+      previous = point.cents;
     }
   }
-  let debt = 0
-  let peak = 0
+  let debt = 0;
+  let peak = 0;
   for (const day of [...changes.keys()].sort()) {
-    debt += changes.get(day)!
-    peak = Math.max(peak, debt)
+    debt += changes.get(day)!;
+    peak = Math.max(peak, debt);
   }
-  return peak
+  return peak;
 }
 
 export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string) {
-  const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort()
-  const from = firstDate(date, range, dates)
-  const current = snapshot(data, date)
-  const boundary = previousMonth(date)
-  const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary)
-  const delta = hasComparison ? current.total - snapshot(data, boundary).total : null
+  const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
+  const from = firstDate(date, range, dates);
+  const current = snapshot(data, date);
+  const boundary = previousMonth(date);
+  const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary);
+  const delta = hasComparison ? current.total - snapshot(data, boundary).total : null;
 
-  const byKind = new Map<Kind, number>()
+  const byKind = new Map<Kind, number>();
   for (const row of current.rows) {
-    if (!isDebt(row.kind) && row.cents > 0) byKind.set(row.kind, (byKind.get(row.kind) ?? 0) + row.cents)
+    if (!isDebt(row.kind) && row.cents > 0) { byKind.set(row.kind, (byKind.get(row.kind) ?? 0) + row.cents); }
   }
   const grouped = [...byKind].map(([kind, value]) => ({ kind, name: kinds[kind], value }))
-    .sort((a, b) => b.value - a.value)
-  const splitTotal = grouped.reduce((sum, row) => sum + row.value, 0)
+    .sort((a, b) => b.value - a.value);
+  const splitTotal = grouped.reduce((sum, row) => sum + row.value, 0);
 
   const chart = dates.filter(point => point >= from).map(point => {
-    const values = snapshot(data, point)
-    return { date: point, total: values.total, debt: values.debts }
-  })
-  const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0]
+    const values = snapshot(data, point);
+    return { date: point, total: values.total, debt: values.debts };
+  });
+  const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
     .filter(row => row.date >= from && row.date <= date)
-    .map(row => ({ date: row.date, balance: row.cents })) : []
-  const debtChange = chart.length > 1 ? { from: chart[0].date, cents: chart.at(-1)!.debt - chart[0].debt } : null
+    .map(row => ({ date: row.date, balance: row.cents })) : [];
+  const debtChange = chart.length > 1 ? { from: chart[0].date, cents: chart.at(-1)!.debt - chart[0].debt } : null;
 
   const goals = data.preferences.goals.map(goal => {
-    const assets = data.assets.filter(row => goal.assetIds.includes(row.id))
-    const assetNames = assets.map(row => row.name)
-    const balance = snapshot(data, date, goal.assetIds)
-    const detail = { id: goal.id, name: goal.name, cents: goal.cents, assetNames }
+    const assets = data.assets.filter(row => goal.assetIds.includes(row.id));
+    const assetNames = assets.map(row => row.name);
+    const balance = snapshot(data, date, goal.assetIds);
+    const detail = { id: goal.id, name: goal.name, cents: goal.cents, assetNames };
     if (goal.cents === 0) {
-      const known = assets.every(asset => !activeOn(asset, date) || balance.rows.some(row => row.id === asset.id))
-      const remaining = known ? balance.debts : null
-      const peak = peakDebtThrough(data, goal.assetIds, date)
+      const known = assets.every(asset => !activeOn(asset, date) || balance.rows.some(row => row.id === asset.id));
+      const remaining = known ? balance.debts : null;
+      const peak = peakDebtThrough(data, goal.assetIds, date);
       const pct = remaining === null ? null : remaining === 0 ? 100
-        : Math.min(99, Math.round((peak - remaining) / peak * 100))
-      return { ...detail, kind: 'debt-free' as const, value: remaining, remaining, pct, peak }
+        : Math.min(99, Math.round((peak - remaining) / peak * 100));
+      return { ...detail, kind: 'debt-free' as const, value: remaining, remaining, pct, peak };
     }
-    const value = balance.total
-    const pct = Math.round(value / goal.cents * 100)
-    return { ...detail, kind: 'savings' as const, value, pct, remaining: Math.max(0, goal.cents - value) }
-  })
+    const value = balance.total;
+    const pct = Math.round(value / goal.cents * 100);
+    return { ...detail, kind: 'savings' as const, value, pct, remaining: Math.max(0, goal.cents - value) };
+  });
 
   return {
     current, hasStand: dates.length > 0, delta, grouped, splitTotal, goals, chart, debtChange, selectedAsset, assetChart,
@@ -99,34 +99,34 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     hasDebt: data.assets.some(row => isDebt(row.kind)),
     monthly: monthlySeries(data, from, date),
     periodRows: returns(data, date).reverse(),
-  }
+  };
 }
 
-const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null
+const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null;
 
-/** Maandafsluiting: per post het saldo op de peildatum, het verschil met de vorige maand en de inleg en het rendement van deze maand. */
+/** Month-end close: per asset the balance on the reference date, the change from the previous month, and this month's contributions and return. */
 export function monthStatement(data: Ledger, date: string) {
-  const month = date.slice(0, 7)
-  const now = snapshot(data, date)
-  const before = snapshot(data, previousMonth(date))
-  const periods = returns(data, date).filter(row => row.to.slice(0, 7) === month)
+  const month = date.slice(0, 7);
+  const now = snapshot(data, date);
+  const before = snapshot(data, previousMonth(date));
+  const periods = returns(data, date).filter(row => row.to.slice(0, 7) === month);
   const rows = data.assets.flatMap(asset => {
-    const closed = !!asset.closedOn && asset.closedOn.slice(0, 7) === month && asset.closedOn <= date
-    const current = now.rows.find(row => row.id === asset.id)
-    if (!current && !closed) return []
-    const balance = current?.cents ?? 0
-    const previous = before.rows.find(row => row.id === asset.id)?.cents ?? null
-    const own = periods.filter(row => row.assetId === asset.id)
-    const complete = own.length > 0 && own.every(row => row.contribution !== null)
+    const closed = !!asset.closedOn && asset.closedOn.slice(0, 7) === month && asset.closedOn <= date;
+    const current = now.rows.find(row => row.id === asset.id);
+    if (!current && !closed) { return []; }
+    const balance = current?.cents ?? 0;
+    const previous = before.rows.find(row => row.id === asset.id)?.cents ?? null;
+    const own = periods.filter(row => row.assetId === asset.id);
+    const complete = own.length > 0 && own.every(row => row.contribution !== null);
     return [{
       id: asset.id, name: asset.name, kind: asset.kind, color: asset.color, debt: isDebt(asset.kind), closed, balance, previous,
       change: previous === null ? null : netChange(asset, previous, balance),
       contribution: complete ? sum(own.map(row => row.contribution!)) : null,
       gain: complete ? sum(own.map(row => row.gain!)) : null,
-    }]
-  })
-  const counted = rows.filter(row => !row.debt || data.preferences.includeDebtReturn)
-  const debtChanges = rows.filter(row => row.debt && row.change !== null).map(row => row.change!)
+    }];
+  });
+  const counted = rows.filter(row => !row.debt || data.preferences.includeDebtReturn);
+  const debtChanges = rows.filter(row => row.debt && row.change !== null).map(row => row.change!);
   return {
     month, date, rows,
     totals: {
@@ -136,42 +136,42 @@ export function monthStatement(data: Ledger, date: string) {
       contribution: sum(counted.flatMap(row => row.contribution ?? [])),
       gain: sum(counted.flatMap(row => row.gain ?? [])),
     },
-  }
+  };
 }
 
-export type MonthStatement = ReturnType<typeof monthStatement>
+export type MonthStatement = ReturnType<typeof monthStatement>;
 
-/** Mijlpalen op het nettovermogen: elke veelvoud van de stap boven de eerste stand, met de eerste peildatum waarop hij gehaald is. */
+/** Net worth milestones: every multiple of the step above the first balance, with the first reference date on which it was reached. */
 export function milestones(data: Ledger, date: string) {
-  const step = data.preferences.milestoneStep
-  const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort()
-  if (!step || !dates.length) return null
-  const series = dates.map(point => ({ date: point, total: snapshot(data, point).total }))
-  const start = series[0].total
-  const reached: { cents: number; date: string }[] = []
-  let level = (Math.floor(start / step) + 1) * step
+  const step = data.preferences.milestoneStep;
+  const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
+  if (!step || !dates.length) { return null; }
+  const series = dates.map(point => ({ date: point, total: snapshot(data, point).total }));
+  const start = series[0].total;
+  const reached: { cents: number; date: string }[] = [];
+  let level = (Math.floor(start / step) + 1) * step;
   for (const point of series) {
     while (point.total >= level) {
-      reached.push({ cents: level, date: point.date })
-      level += step
+      reached.push({ cents: level, date: point.date });
+      level += step;
     }
   }
-  const current = series.at(-1)!.total
-  const next = (Math.floor(current / step) + 1) * step
+  const current = series.at(-1)!.total;
+  const next = (Math.floor(current / step) + 1) * step;
   return {
     step, start, reached,
     next: { cents: next, remaining: next - current, pct: Math.round((current - (next - step)) / step * 100) },
-  }
+  };
 }
 
-/** Inleg en rendement van de maand van de peildatum, naast die van de vorige maand. */
+/** Contributions and return for the month of the reference date, next to those of the previous month. */
 export function thisMonth(data: Ledger, date: string) {
-  const rows = monthlyReturns(data, date)
-  const month = date.slice(0, 7)
-  const current = rows.find(row => row.month === month)
-  const before = rows.find(row => row.month === previousMonth(date).slice(0, 7))
+  const rows = monthlyReturns(data, date);
+  const month = date.slice(0, 7);
+  const current = rows.find(row => row.month === month);
+  const before = rows.find(row => row.month === previousMonth(date).slice(0, 7));
   return {
     month, contribution: current?.contribution ?? null, gain: current?.gain ?? null,
     previous: before ? { month: before.month, contribution: before.contribution, gain: before.gain } : null,
-  }
+  };
 }

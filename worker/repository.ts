@@ -1,37 +1,37 @@
-import { blank, type Ledger } from '../src/ledger.ts'
+import { blank, type Ledger } from '../src/ledger.ts';
 import { fromRows, toRows, type AssetRow, type ContributionRow, type GoalAssetRow, type GoalRow, type LedgerRow,
-  type MeasurementRow, type NoteRow } from './rows.ts'
+  type MeasurementRow, type NoteRow } from './rows.ts';
 
-/** Het deel van de D1-API dat de opslag gebruikt; in tests vervult node:sqlite deze rol. */
+/** The part of the D1 API that the storage uses; in tests node:sqlite fills this role. */
 export interface Statement {
-  bind(...values: unknown[]): Statement
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>
-  first<T = Record<string, unknown>>(): Promise<T | null>
+  bind(...values: unknown[]): Statement;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
 }
 export interface Database {
-  prepare(sql: string): Statement
-  batch(statements: Statement[]): Promise<unknown[]>
+  prepare(sql: string): Statement;
+  batch(statements: Statement[]): Promise<unknown[]>;
 }
 
-export type Stored = { revision: number; data: Ledger }
+export type Stored = { revision: number; data: Ledger };
 
 export class ConflictError extends Error {
-  constructor() { super('De administratie is gewijzigd in een ander venster of op een ander apparaat. Vernieuw de pagina en probeer opnieuw.') }
+  constructor() { super('De administratie is gewijzigd in een ander venster of op een ander apparaat. Vernieuw de pagina en probeer opnieuw.'); }
 }
 
-/** Geeft het id van de gebruiker met dit e-mailadres en maakt hem aan als hij nog niet bestaat. */
+/** Returns the id of the user with this email address, creating the user if needed. */
 export async function userId(db: Database, email: string) {
-  const address = email.trim().toLowerCase()
-  await db.batch([db.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(crypto.randomUUID(), address)])
-  const row = await db.prepare('SELECT id FROM users WHERE email = ?').bind(address).first<{ id: string }>()
-  return row!.id
+  const address = email.trim().toLowerCase();
+  await db.batch([db.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(crypto.randomUUID(), address)]);
+  const row = await db.prepare('SELECT id FROM users WHERE email = ?').bind(address).first<{ id: string }>();
+  return row!.id;
 }
 
 export async function loadLedger(db: Database, user: string): Promise<Stored> {
   const ledger = await db.prepare('SELECT revision, rhythm, chart, include_debt_return, milestone_step FROM ledgers WHERE user_id = ?')
-    .bind(user).first<LedgerRow>()
-  if (!ledger) return { revision: 0, data: blank() }
-  const rows = <T>(sql: string) => db.prepare(sql).bind(user).all<T>().then(result => result.results)
+    .bind(user).first<LedgerRow>();
+  if (!ledger) { return { revision: 0, data: blank() }; }
+  const rows = <T>(sql: string) => db.prepare(sql).bind(user).all<T>().then(result => result.results);
   const [assets, measurements, contributions, notes, goals, goalAssets] = await Promise.all([
     rows<AssetRow>('SELECT id, position, name, kind, availability, closed_on, color FROM assets WHERE user_id = ?'),
     rows<MeasurementRow>('SELECT asset_id, date, cents FROM measurements WHERE user_id = ? ORDER BY date, asset_id'),
@@ -39,20 +39,20 @@ export async function loadLedger(db: Database, user: string): Promise<Stored> {
     rows<NoteRow>('SELECT date, text FROM notes WHERE user_id = ? ORDER BY date'),
     rows<GoalRow>('SELECT id, position, name, cents FROM goals WHERE user_id = ?'),
     rows<GoalAssetRow>('SELECT goal_id, asset_id, position FROM goal_assets WHERE user_id = ?'),
-  ])
-  const { revision, ...settings } = ledger
-  return { revision, data: fromRows({ ledger: settings, assets, measurements, contributions, notes, goals, goalAssets }) }
+  ]);
+  const { revision, ...settings } = ledger;
+  return { revision, data: fromRows({ ledger: settings, assets, measurements, contributions, notes, goals, goalAssets }) };
 }
 
-/** Vervangt de hele administratie in één transactie, maar alleen als de revisie nog gelijk is aan expected. */
+/** Replaces the whole ledger in one transaction, but only if the revision still equals expected. */
 export async function saveLedger(db: Database, user: string, expected: number, data: Ledger): Promise<Stored> {
-  const rows = toRows(data)
-  const revision = expected + 1
+  const rows = toRows(data);
+  const revision = expected + 1;
   const insert = (table: string, row: Record<string, unknown>) => {
-    const columns = Object.keys(row)
+    const columns = Object.keys(row);
     return db.prepare(`INSERT INTO ${table} (user_id, ${columns.join(', ')}) VALUES (?${', ?'.repeat(columns.length)})`)
-      .bind(user, ...Object.values(row))
-  }
+      .bind(user, ...Object.values(row));
+  };
   const statements = [
     db.prepare('INSERT INTO revision_guard (user_id, ok) VALUES (?, COALESCE((SELECT revision FROM ledgers WHERE user_id = ?), 0) = ?)')
       .bind(user, user, expected),
@@ -70,11 +70,11 @@ export async function saveLedger(db: Database, user: string, expected: number, d
     ...rows.goals.map(row => insert('goals', row)),
     ...rows.goalAssets.map(row => insert('goal_assets', row)),
     db.prepare('DELETE FROM revision_guard WHERE user_id = ?').bind(user),
-  ]
-  try { await db.batch(statements) }
+  ];
+  try { await db.batch(statements); }
   catch (error) {
-    if (/CHECK constraint failed: ok = 1/.test(String(error))) throw new ConflictError()
-    throw error
+    if (/CHECK constraint failed: ok = 1/.test(String(error))) { throw new ConflictError(); }
+    throw error;
   }
-  return { revision, data }
+  return { revision, data };
 }

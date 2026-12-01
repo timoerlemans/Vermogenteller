@@ -1,45 +1,45 @@
-import { useState } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts'
-import { deriveOverview, milestones, monthStatement, thisMonth, type MonthStatement, type OverviewRange } from './overviewData.ts'
-import { downloadStatement, statementTitle } from './share.ts'
-import { AssetIcon, assetColor, colors, Empty } from './ui.tsx'
+import { useState } from 'react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
+import { deriveOverview, milestones, monthStatement, thisMonth, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { downloadStatement, statementTitle } from './share.ts';
+import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
-const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 })
-const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' })
-const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const shortDate = (date: string) => monthLabel.format(new Date(date)).replace('.', '')
-const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100)
-const chartTip = (value: number, name: string) => [euros(value), name]
+const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
+const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' });
+const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const shortDate = (date: string) => monthLabel.format(new Date(date)).replace('.', '');
+const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100);
+const chartTip = (value: number, name: string) => [euros(value), name];
 const ranges = [
   { value: 3, label: '3 maanden', short: '3M' },
   { value: 6, label: '6 maanden', short: '6M' },
   { value: 12, label: '1 jaar', short: '1J' },
   { value: 'all', label: 'Alles', short: 'Alles' },
-] as const
+] as const;
 
-const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />
-const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />
-const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />
-const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />
+const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
+const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
+const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
+const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
 
 function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current']['rows'] }) {
   return <details className="balance-details"><summary>Meetellende posten ({rows.length})</summary>
     {rows.length > 0 && <ul className="holdings">{rows.map(row =>
       <li key={row.id}><span>{row.name}</span><b>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</b></li>
     )}</ul>}
-  </details>
+  </details>;
 }
 
 function Insights({ data, date }: { data: Ledger; date: string }) {
-  const month = thisMonth(data, date)
-  const lifetime = lifetimeReturn(data, date)
-  const marks = milestones(data, date)
-  const label = (value: string) => monthYear.format(new Date(value + '-01'))
+  const month = thisMonth(data, date);
+  const lifetime = lifetimeReturn(data, date);
+  const marks = milestones(data, date);
+  const label = (value: string) => monthYear.format(new Date(value + '-01'));
   const compare = (now: number | null, before: number | null | undefined) =>
-    now === null || before === undefined || before === null ? null : now - before
-  if (month.contribution === null && !lifetime && !marks) return null
+    now === null || before === undefined || before === null ? null : now - before;
+  if (month.contribution === null && !lifetime && !marks) { return null; }
   return <section className="insight-grid" aria-label="Voortgang">
     <article className="panel insight-card"><h2>Deze maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor deze maand.</p> : <dl>
@@ -66,17 +66,17 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
         <li key={mark.cents}><Flag size={14} /><b>{euros(mark.cents).replace(',00', '')}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
         : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
     </article>}
-  </section>
+  </section>;
 }
 
 function Statement({ statement }: { statement: MonthStatement }) {
-  const [error, setError] = useState('')
-  const { rows, totals } = statement
-  const tone = (cents: number | null) => cents === null || cents === 0 ? '' : cents < 0 ? 'negative' : 'positive'
-  const amount = (cents: number | null, sign = false) => cents === null ? '–' : sign ? signed(cents) : euros(cents)
+  const [error, setError] = useState('');
+  const { rows, totals } = statement;
+  const tone = (cents: number | null) => cents === null || cents === 0 ? '' : cents < 0 ? 'negative' : 'positive';
+  const amount = (cents: number | null, sign = false) => cents === null ? '–' : sign ? signed(cents) : euros(cents);
   async function download() {
-    setError('')
-    try { await downloadStatement(statement) } catch (error) { setError(error instanceof Error ? error.message : String(error)) }
+    setError('');
+    try { await downloadStatement(statement); } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
   }
   return <article className="panel statement-panel">
     <div className="card-heading"><div><h2>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
@@ -99,25 +99,25 @@ function Statement({ statement }: { statement: MonthStatement }) {
       <div><dt>Schulden</dt><dd>{euros(totals.debts)}</dd></div>
       {totals.repaid !== null && <div><dt>{totals.repaid < 0 ? 'Bijgeleend' : 'Afgelost'}</dt><dd>{euros(Math.abs(totals.repaid))}</dd></div>}
     </dl>
-  </article>
+  </article>;
 }
 
 export function Overview({ data, date, setDate, max, start, update, settings, assets }: {
-  data: Ledger; date: string; setDate: (date: string) => void; max: string
-  start: () => void; update: () => void; settings: () => void; assets: () => void
+  data: Ledger; date: string; setDate: (date: string) => void; max: string;
+  start: () => void; update: () => void; settings: () => void; assets: () => void;
 }) {
-  const [range, setRange] = useState<OverviewRange>(12)
-  const [trendAsset, setTrendAsset] = useState('')
-  const view = deriveOverview(data, date, range, trendAsset)
-  const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view
-  const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }))
-  const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }))
+  const [range, setRange] = useState<OverviewRange>(12);
+  const [trendAsset, setTrendAsset] = useState('');
+  const view = deriveOverview(data, date, range, trendAsset);
+  const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
+  const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
+  const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
 
-  if (!data.assets.length) return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
+  if (!data.assets.length) { return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
     <Empty title="Je vermogen begint hier"
     action={<button className="button primary" onClick={start}><Plus size={18} /> Eerste post toevoegen</button>}>
     Voeg een rekening, belegging, woning, hypotheek of andere schuld toe om je vermogen te volgen.
-    </Empty></>
+    </Empty></>; }
 
   return <>
     <div className="section-heading overview-heading">
@@ -125,7 +125,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       <div className="heading-actions">
         <label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
           <input type="date" aria-label="Peildatum overzicht" value={date} max={max}
-            onChange={event => { if (event.target.validity.valid && event.target.value) setDate(event.target.value) }} />
+            onChange={event => { if (event.target.validity.valid && event.target.value) { setDate(event.target.value); } }} />
         </label>
         <button className="button primary" onClick={update}><Plus size={19} /> Bijwerken</button>
       </div>
@@ -282,5 +282,5 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
-  </>
+  </>;
 }

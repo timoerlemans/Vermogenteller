@@ -1,56 +1,56 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
-import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts'
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts'
-import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx'
+import { useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
-type Save = (next: Ledger, message: string) => Promise<void>
+type Save = (next: Ledger, message: string) => Promise<void>;
 
 function Amount({ label, value, onChange, required = false }: {
-  label: string; value: string; onChange: (value: string) => void; required?: boolean
+  label: string; value: string; onChange: (value: string) => void; required?: boolean;
 }) {
   return <label className="field"><span>{label}</span><div className="amount-input"><span aria-hidden="true">€</span>
     <input inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} placeholder="0,00" required={required} />
-  </div></label>
+  </div></label>;
 }
 
 function CategoryField({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
   return <label className="field">Categorie<select value={kind} onChange={event => onChange(event.target.value as Kind)}>
     {Object.entries(kinds).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-  </select></label>
+  </select></label>;
 }
 
 function AvailabilityField({ kind, value, onChange }: { kind: Kind; value?: Availability; onChange: (value: Availability) => void }) {
-  if (isDebt(kind)) return null
+  if (isDebt(kind)) { return null; }
   return <label className="field">Beschikbaarheid<select value={value ?? defaultAvailability(kind)} onChange={event => onChange(event.target.value as Availability)}>
     {Object.entries(availabilityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-  </select></label>
+  </select></label>;
 }
 
 export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () => void; save: Save }) {
-  const [name, setName] = useState('')
-  const [kind, setKind] = useState<Kind>('savings')
-  const [availability, setAvailability] = useState<Availability>()
-  const [date, setDate] = useState(today)
-  const [balance, setBalance] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<Kind>('savings');
+  const [availability, setAvailability] = useState<Availability>();
+  const [date, setDate] = useState(today);
+  const [balance, setBalance] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      await save(addAsset(data, { id: crypto.randomUUID(), name: name.trim(), kind, ...(availability ? { availability } : {}) }, date, parseCents(balance)), 'Post toegevoegd.')
-      onClose()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      await save(addAsset(data, { id: crypto.randomUUID(), name: name.trim(), kind, ...(availability ? { availability } : {}) }, date, parseCents(balance)), 'Post toegevoegd.');
+      onClose();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   return <Dialog title="Post toevoegen" onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
       <label className="field">Naam<input value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Bijvoorbeeld Spaarrekening" autoFocus required /></label>
-      <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(undefined) }} />
+      <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(undefined); }} />
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
       {kind === 'mortgage' && <p className="field-note">Voeg de woningwaarde apart toe onder Vastgoed.</p>}
       <label className="field">Datum beginstand<input type="date" value={date} max={today()} onChange={event => setDate(event.target.value)} required /></label>
@@ -59,16 +59,16 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
         <button className="button primary" disabled={busy}><Plus size={17} /> Toevoegen</button></div>
     </form>
-  </Dialog>
+  </Dialog>;
 }
 
 function ContributionField({ field, debt = false, onChange }: {
-  field: ContributionFieldPlan; debt?: boolean; onChange: (draft: ContributionDraft) => void
+  field: ContributionFieldPlan; debt?: boolean; onChange: (draft: ContributionDraft) => void;
 }) {
-  const label = debt ? 'Netto-aflossing' : 'Netto-inleg'
-  if (field.kind === 'hidden') return null
-  if (field.kind === 'aggregate') return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>
-  const { draft, split } = field
+  const label = debt ? 'Netto-aflossing' : 'Netto-inleg';
+  if (field.kind === 'hidden') { return null; }
+  if (field.kind === 'aggregate') { return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>; }
+  const { draft, split } = field;
   return <div className="flow-fields">
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
     <label className="field">{label}<select aria-label={label} value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
@@ -81,47 +81,47 @@ function ContributionField({ field, debt = false, onChange }: {
     {split?.remaining !== undefined && <p className="field-note">Resterende inleg t/m {dateLabel(split.to)} is {euros(split.remaining)}.</p>}
     {split?.error && <p className="error" role="alert">{split.error}</p>}
     {split && draft.mode === 'unknown' && <p className="field-note">Het rendement over de oorspronkelijke periode blijft beschikbaar.</p>}
-  </div>
+  </div>;
 }
 
 export function Update({ data, date, setDate, save, add, complete }: {
-  data: Ledger; date: string; setDate: (date: string) => void; save: Save; add: () => void; complete: () => void
+  data: Ledger; date: string; setDate: (date: string) => void; save: Save; add: () => void; complete: () => void;
 }) {
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
       {data.assets.length > 0 && <label className="date-control"><span>Peildatum</span><input type="date" value={date} max={today()}
-        onChange={event => { if (event.target.value && event.target.validity.valid) setDate(event.target.value) }} /></label>}
+        onChange={event => { if (event.target.value && event.target.validity.valid) { setDate(event.target.value); } }} /></label>}
     </div>
     {data.assets.length ? <UpdateForm key={date} data={data} date={date} save={save} complete={complete} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
         Daarna kun je op elke peildatum een stand vastleggen.
       </Empty>}
-  </>
+  </>;
 }
 
 function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string; save: Save; complete: () => void }) {
-  const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({})
-  const [note, setNote] = useState(() => noteOn(data, date))
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const plan = planUpdate(data, date, drafts, note)
+  const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
+  const [note, setNote] = useState(() => noteOn(data, date));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const plan = planUpdate(data, date, drafts, note);
 
   function changeDraft(assetId: string, patch: EntryDraft) {
-    setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }))
+    setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }));
   }
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setBusy(true)
+    event.preventDefault();
+    setError('');
+    setBusy(true);
     try {
-      await save(plan.apply(), 'Standen opgeslagen.')
-      complete()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      await save(plan.apply(), 'Standen opgeslagen.');
+      complete();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
-  if (!plan.rows.length) return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>
+  if (!plan.rows.length) { return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>; }
   return <form onSubmit={submit}>
     <div className="entry-grid">
       {plan.rows.map(({ asset, previous, balance, contribution, gain }) => (
@@ -154,31 +154,31 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
       <button className="button primary" disabled={busy || plan.hasSplitError}><Check size={18} /> Standen opslaan</button>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-  </form>
+  </form>;
 }
 
 export function Assets({ data, add, edit, save, preview }: {
-  data: Ledger; add: () => void; edit: (date: string) => void; save: Save; preview: boolean
+  data: Ledger; add: () => void; edit: (date: string) => void; save: Save; preview: boolean;
 }) {
-  const [closing, setClosing] = useState<Asset | null>(null)
-  const [editing, setEditing] = useState<Asset | null>(null)
-  const [error, setError] = useState('')
+  const [closing, setClosing] = useState<Asset | null>(null);
+  const [editing, setEditing] = useState<Asset | null>(null);
+  const [error, setError] = useState('');
   async function move(asset: Asset, step: -1 | 1) {
-    setError('')
-    try { await save(moveAsset(data, asset.id, step), 'Volgorde aangepast.') }
-    catch (error) { setError(errorText(error)) }
+    setError('');
+    try { await save(moveAsset(data, asset.id, step), 'Volgorde aangepast.'); }
+    catch (error) { setError(errorText(error)); }
   }
-  const [moving, setMoving] = useState<{ asset: Asset; point: Measurement } | null>(null)
+  const [moving, setMoving] = useState<{ asset: Asset; point: Measurement } | null>(null);
   return <>
     <div className="section-heading"><div><h1>Bezittingen</h1><p>Beheer je rekeningen, beleggingen, vastgoed, hypotheken en andere schulden.</p></div>
       {data.assets.length > 0 && !preview && <button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     {data.assets.length ? <div className="asset-list">{data.assets.map(asset => {
-      const points = history(data, asset.id).reverse()
-      const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind))
-      const position = group.indexOf(asset)
-      const lifetime = lifetimeReturn(data, points[0].date, asset.id)
+      const points = history(data, asset.id).reverse();
+      const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
+      const position = group.indexOf(asset);
+      const lifetime = lifetimeReturn(data, points[0].date, asset.id);
       return <details className="panel asset-details" key={asset.id}>
         <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
           <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
@@ -207,7 +207,7 @@ export function Assets({ data, add, edit, save, preview }: {
             {!asset.closedOn && <button type="button" className="text-button" onClick={() => setClosing(asset)}>Post sluiten <ArrowRight size={16} /></button>}
           </div>}
         </div>
-      </details>
+      </details>;
     })}</div> : <Empty title="Je hebt nog geen bezittingen of schulden"
       action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
       Begin met een rekening, belegging, woning, hypotheek of andere schuld.
@@ -215,70 +215,70 @@ export function Assets({ data, add, edit, save, preview }: {
     {editing && <AssetDialog asset={editing} data={data} save={save} onClose={() => setEditing(null)} />}
     {closing && <CloseDialog asset={closing} data={data} save={save} onClose={() => setClosing(null)} />}
     {moving && <MeasurementDateDialog {...moving} data={data} save={save} onClose={() => setMoving(null)} />}
-  </>
+  </>;
 }
 
 function MeasurementDateDialog({ asset, point, data, save, onClose }: {
-  asset: Asset; point: Measurement; data: Ledger; save: Save; onClose: () => void
+  asset: Asset; point: Measurement; data: Ledger; save: Save; onClose: () => void;
 }) {
-  const [date, setDate] = useState(point.date)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [date, setDate] = useState(point.date);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy || date === point.date) return
-    setBusy(true)
-    setError('')
+    event.preventDefault();
+    if (busy || date === point.date) { return; }
+    setBusy(true);
+    setError('');
     try {
-      await save(moveMeasurement(data, asset.id, point.date, date), 'Peildatum gewijzigd.')
-      onClose()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      await save(moveMeasurement(data, asset.id, point.date, date), 'Peildatum gewijzigd.');
+      onClose();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   return <Dialog title="Peildatum wijzigen" onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
       <p><strong>{asset.name}</strong> · {euros(point.cents)}</p>
       <label className="field">Nieuwe peildatum<input type="date" value={date} max={today()} autoFocus required
-        onChange={event => { setDate(event.target.value); setError('') }} /></label>
+        onChange={event => { setDate(event.target.value); setError(''); }} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
         <button className="button primary" disabled={busy || !date || date === point.date}><Check size={17} /> Opslaan</button></div>
     </form>
-  </Dialog>
+  </Dialog>;
 }
 
 function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
-  const [name, setName] = useState(asset.name)
-  const [color, setColor] = useState(asset.color)
-  const [kind, setKind] = useState(asset.kind)
-  const [availability, setAvailability] = useState(asset.availability)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind))
-  const unchanged = sameCategory && name.trim() === asset.name && color === asset.color
+  const [name, setName] = useState(asset.name);
+  const [color, setColor] = useState(asset.color);
+  const [kind, setKind] = useState(asset.kind);
+  const [availability, setAvailability] = useState(asset.availability);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
+  const unchanged = sameCategory && name.trim() === asset.name && color === asset.color;
 
   async function run(next: () => Ledger, message: string) {
-    if (busy) return
-    setBusy(true)
-    setError('')
+    if (busy) { return; }
+    setBusy(true);
+    setError('');
     try {
-      await save(next(), message)
-      onClose()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      await save(next(), message);
+      onClose();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
   function submit(event: FormEvent) {
-    event.preventDefault()
-    if (unchanged) return
-    run(() => changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability), 'Post bijgewerkt.')
+    event.preventDefault();
+    if (unchanged) { return; }
+    run(() => changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability), 'Post bijgewerkt.');
   }
 
   if (deleting) {
-    const impact = deleteImpact(data, asset.id)
+    const impact = deleteImpact(data, asset.id);
     return <Dialog title={asset.name + ' verwijderen'} onClose={onClose}>
       <div className="form-stack">
         <p>Je verwijdert <strong>{asset.name}</strong> met {impact.measurements === 1 ? '1 stand' : impact.measurements + ' standen'}
@@ -292,67 +292,67 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
           <button type="button" className="button danger" disabled={busy} onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
             <Trash2 size={17} /> Definitief verwijderen</button></div>
       </div>
-    </Dialog>
+    </Dialog>;
   }
 
   return <Dialog title="Post bewerken" onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
-      <label className="field">Naam<input value={name} maxLength={80} required onChange={event => { setName(event.target.value); setError('') }} /></label>
+      <label className="field">Naam<input value={name} maxLength={80} required onChange={event => { setName(event.target.value); setError(''); }} /></label>
       <div className="color-field"><label className="field">Kleur<input type="color" value={color ?? colors[kind]}
         onChange={event => setColor(event.target.value)} /></label>
         {color && <button type="button" className="text-button" onClick={() => setColor(undefined)}>Standaardkleur</button>}</div>
-      <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(value === asset.kind ? asset.availability : undefined); setError('') }} />
+      <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(value === asset.kind ? asset.availability : undefined); setError(''); }} />
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
       {!sameCategory && <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions dialog-split">
-        <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError('') }}><Trash2 size={16} /> Verwijderen</button>
+        <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError(''); }}><Trash2 size={16} /> Verwijderen</button>
         <span><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
           <button className="button primary" disabled={busy || unchanged}><Check size={17} /> Opslaan</button></span></div>
     </form>
-  </Dialog>
+  </Dialog>;
 }
 
 function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
-  const [date, setDate] = useState(today)
-  const [confirmed, setConfirmed] = useState(false)
-  const [destination, setDestination] = useState('')
-  const [balance, setBalance] = useState('')
-  const [sourceFlow, setSourceFlow] = useState<ContributionDraft>()
-  const [destinationFlow, setDestinationFlow] = useState<ContributionDraft>()
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [date, setDate] = useState(today);
+  const [confirmed, setConfirmed] = useState(false);
+  const [destination, setDestination] = useState('');
+  const [balance, setBalance] = useState('');
+  const [sourceFlow, setSourceFlow] = useState<ContributionDraft>();
+  const [destinationFlow, setDestinationFlow] = useState<ContributionDraft>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const plan = planClosure(data, asset.id, date, {
     confirmed,
     contribution: sourceFlow,
     recipientId: destination,
     recipient: { balance, contribution: destinationFlow },
-  })
+  });
 
   async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      await save(plan.apply(), 'Post gesloten.')
-      onClose()
-    } catch (error) { setError(errorText(error)) }
-    finally { setBusy(false) }
+      await save(plan.apply(), 'Post gesloten.');
+      onClose();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
   }
 
-  const { latest, recipient } = plan
-  if (!latest) return null
+  const { latest, recipient } = plan;
+  if (!latest) { return null; }
   return <Dialog title={asset.name + ' sluiten'} onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
       <p>De laatst bekende stand is <strong>{euros(latest.cents)}</strong> op {dateLabel(latest.date)}.</p>
       <label className="field">Sluitingsdatum<input type="date" value={date} min={latest.date} max={today()}
-        onChange={event => { setDate(event.target.value); setDestination(''); setConfirmed(false); setSourceFlow(undefined) }} required /></label>
+        onChange={event => { setDate(event.target.value); setDestination(''); setConfirmed(false); setSourceFlow(undefined); }} required /></label>
       <label className="checkbox"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /> Ik bevestig een eindstand van € 0 op deze datum.</label>
       {plan.contribution && <ContributionField field={plan.contribution} debt={isDebt(asset.kind)} onChange={setSourceFlow} />}
       <label className="field">Tegenrekening<select value={destination} onChange={event => {
-        setDestination(event.target.value)
-        setBalance('')
-        setDestinationFlow(undefined)
+        setDestination(event.target.value);
+        setBalance('');
+        setDestinationFlow(undefined);
       }}>
         <option value="">Geen tegenrekening</option>{plan.recipients.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></label>
@@ -362,5 +362,5 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
         <button className="button primary" disabled={busy || plan.hasSplitError}>Post sluiten</button></div>
     </form>
-  </Dialog>
+  </Dialog>;
 }
