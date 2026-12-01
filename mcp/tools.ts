@@ -37,9 +37,20 @@ export async function performance(db: Source, email: string, through = today()) 
 }
 
 /** Voert één alleen-lezen query uit. */
+// SQLite staat WITH ook vóór DELETE, INSERT, UPDATE en REPLACE toe; de remote D1 kent geen alleen-lezenmodus.
+const writes = /\b(insert|update|delete|replace\s+into|drop|create|alter|attach|detach|pragma|vacuum|reindex|analyze|begin|commit|rollback|savepoint|release)\b/i
+
+/** Laat alleen sleutelwoorden over: haalt tekst tussen aanhalingstekens en commentaar weg. */
+function keywords(query: string) {
+  return query.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
+}
+
 export async function sql(db: Source, text: string) {
   const query = text.trim().replace(/;\s*$/, '')
-  if (!/^(select|with)\b/i.test(query) || query.includes(';')) throw new Error('Alleen één SELECT- of WITH-query is toegestaan.')
+  const code = keywords(query)
+  if (!/^\s*(select|with)\b/i.test(code) || code.includes(';') || writes.test(code)) {
+    throw new Error('Alleen één SELECT- of WITH-query is toegestaan.')
+  }
   const rows = await db.query(query)
   return { rows: rows.slice(0, maxRows), truncated: rows.length > maxRows }
 }

@@ -31,6 +31,16 @@ test('de SQL-tool staat alleen één leesquery toe', async () => {
   assert.ok((await sql(db, 'with x as (select 1 as a) select a from x')).rows.length)
   await assert.rejects(sql(db, 'DELETE FROM assets'), /Alleen/)
   await assert.rejects(sql(db, 'SELECT 1; DROP TABLE assets'), /Alleen/)
+  for (const write of [
+    'WITH x AS (SELECT 1) DELETE FROM assets',
+    'WITH x AS (SELECT 1) UPDATE assets SET name = 1',
+    'with x as (select 1) insert into notes select * from notes',
+    'WITH x AS (SELECT 1) REPLACE INTO notes SELECT * FROM notes',
+    'SELECT 1 /* x */ ; DELETE FROM assets',
+    "WITH x AS (SELECT 'a') DELETE FROM assets -- ;",
+  ]) await assert.rejects(sql(db, write), /Alleen/, write)
+  assert.equal((await sql(db, 'SELECT COUNT(*) AS n FROM assets')).rows[0].n, sample().assets.length)
+  assert.ok((await sql(db, "SELECT replace(name, 'a', 'b') AS r, 'delete' AS woord, updated_at FROM ledgers JOIN assets USING (user_id)")).rows.length)
 })
 
 test('parameters worden veilig als SQL-literals ingevoegd', () => {
