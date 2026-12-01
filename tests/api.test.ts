@@ -33,10 +33,22 @@ test('alleen een geldige Access-token levert een gebruiker op', async () => {
   assert.equal(await authenticate(request('GET', await token()), env({ ACCESS_AUD: '' }), keys), null);
 });
 
-test('de ontwikkelgebruiker geldt alleen op localhost', async () => {
-  const settings = env({ DEV_USER_EMAIL: 'dev@example.nl' });
-  assert.equal(await authenticate(request('GET', undefined, undefined, 'http://localhost:8787'), settings, keys), 'dev@example.nl');
+test('de ontwikkelgebruiker geldt alleen op localhost en zonder ACCESS_AUD', async () => {
+  const local = (host = 'http://localhost:8787') => request('GET', undefined, undefined, host);
+  const settings = env({ DEV_USER_EMAIL: 'dev@example.nl', ACCESS_AUD: '' });
+  assert.equal(await authenticate(local(), settings, keys), 'dev@example.nl');
+  assert.equal(await authenticate(local('http://127.0.0.1:8787'), settings, keys), 'dev@example.nl');
   assert.equal(await authenticate(request('GET'), settings, keys), null);
+  assert.equal(await authenticate(local('http://192.168.1.20:8787'), settings, keys), null);
+});
+
+test('een vervalste Host-header omzeilt Access niet met de productieconfiguratie', async () => {
+  const settings = env({ DEV_USER_EMAIL: 'dev@example.nl' });
+  // A client on the network sends Host: localhost to a dev server that listens on 0.0.0.0.
+  assert.equal(await authenticate(request('GET', undefined, undefined, 'http://localhost:8787'), settings, keys), null);
+  assert.equal(await authenticate(request('GET', undefined, undefined, 'http://127.0.0.1:8787'), settings, keys), null);
+  assert.equal((await api(request('GET', undefined, undefined, 'http://localhost:8787'), settings, keys)).status, 401);
+  assert.equal(await authenticate(request('GET', await token(), undefined, 'http://localhost:8787'), settings, keys), 'ann@example.nl');
 });
 
 test('de API laadt en bewaart de administratie van de ingelogde gebruiker', async () => {

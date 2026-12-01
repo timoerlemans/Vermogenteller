@@ -11,7 +11,7 @@ Keep ledger calculations and validation in `src/ledger.ts`, the API client in `s
 Use Node.js 22.18 or newer. Run these commands from the repository root.
 
 - `npm ci` installs dependencies from the lockfile.
-- `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` in `.dev.vars` and run `npm run db:migrate:local` first.
+- `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` and an empty `ACCESS_AUD=` in `.dev.vars` (the login bypass only works without an `ACCESS_AUD`) and run `npm run db:migrate:local` first.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.

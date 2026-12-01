@@ -56,7 +56,7 @@ test('ook de API-responses hebben beveiligingsheaders', async () => {
   check(await api(new Request('https://geld.example.nl/api/ledger', { method: 'DELETE' }), env));
 
   const broken = {
-    ...env, DEV_USER_EMAIL: 'dev@example.nl',
+    ...env, DEV_USER_EMAIL: 'dev@example.nl', ACCESS_AUD: '',
     DB: { prepare() { throw new Error('stuk'); }, batch() { throw new Error('stuk'); } },
   };
   const original = console.error;

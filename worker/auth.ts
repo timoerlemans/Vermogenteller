@@ -17,11 +17,14 @@ function remoteKeys(team: string) {
 
 /**
  * Returns the email address from the Cloudflare Access token, or null if the request is not logged in.
- * Locally DEV_USER_EMAIL may replace the check, but only on localhost.
+ * Locally DEV_USER_EMAIL may replace the check, but only on localhost and only without an ACCESS_AUD.
+ * The hostname comes from the Host header, which a client on the network can forge, so the empty
+ * ACCESS_AUD (set in .dev.vars) makes sure the production configuration never allows the bypass.
  */
 export async function authenticate(request: Request, env: AuthEnv, keys?: JWTVerifyGetKey): Promise<string | null> {
   const { hostname } = new URL(request.url);
-  if (env.DEV_USER_EMAIL && (hostname === 'localhost' || hostname === '127.0.0.1')) { return env.DEV_USER_EMAIL; }
+  const local = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (env.DEV_USER_EMAIL && !env.ACCESS_AUD && local) { return env.DEV_USER_EMAIL; }
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) { return null; }
   try {

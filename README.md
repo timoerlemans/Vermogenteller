@@ -8,14 +8,14 @@ Met Node.js 22.18 of hoger. De app draait als Cloudflare Worker met een D1-datab
 
 ```sh
 npm ci
-echo 'DEV_USER_EMAIL=jij@example.nl' > .dev.vars
+printf 'DEV_USER_EMAIL=jij@example.nl\nACCESS_AUD=\n' > .dev.vars
 npm run db:migrate:local
 npm run build
 npm run dev:api   # Worker met app en API op http://localhost:8787
 npm run dev       # optioneel: Vite met hot reload, stuurt /api door naar poort 8787
 ```
 
-`DEV_USER_EMAIL` geldt alleen op localhost en vervangt daar het inloggen.
+`DEV_USER_EMAIL` vervangt lokaal het inloggen, maar alleen op `localhost` of `127.0.0.1` en alleen als `ACCESS_AUD` leeg is. Daarom zet `.dev.vars` `ACCESS_AUD` op een lege waarde. Zet `DEV_USER_EMAIL` nooit als secret in Cloudflare, en zet de dev-servers niet open op het netwerk (`wrangler dev --ip 0.0.0.0`, `vite --host`) zolang `DEV_USER_EMAIL` gezet is: iedereen die `Host: localhost` meestuurt, komt dan binnen.
 
 ```sh
 npm test
