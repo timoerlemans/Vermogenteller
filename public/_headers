@@ -1,0 +1,7 @@
+# Security headers for every static response (Workers static assets).
+# Recharts needs inline styles; the PNG and CSV/backup downloads use blob: URLs.
+/*
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY

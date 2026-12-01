@@ -7,19 +7,27 @@ export type ApiEnv = AuthEnv & { DB: Database };
 
 const maxBody = 1_000_000;
 
+/** Security headers for API responses; the static app gets its headers from public/_headers. */
+export const securityHeaders = {
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
-    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    status, headers: { ...securityHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
-const failure = (status: number, error: string) => json({ error }, status);
+export const failure = (status: number, error: string) => json({ error }, status);
 
 /** Handles /api/*; other paths belong to the static app. */
 export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname !== '/api/ledger') { return failure(404, 'Deze pagina bestaat niet.'); }
   if (request.method !== 'GET' && request.method !== 'PUT') {
-    return new Response(null, { status: 405, headers: { Allow: 'GET, PUT' } });
+    return new Response(null, { status: 405, headers: { ...securityHeaders, Allow: 'GET, PUT' } });
   }
   const email = await authenticate(request, env, keys);
   if (!email) { return failure(401, 'Je bent niet ingelogd. Vernieuw de pagina om opnieuw in te loggen.'); }

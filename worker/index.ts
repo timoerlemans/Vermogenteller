@@ -1,4 +1,4 @@
-import { api, type ApiEnv } from './api.ts';
+import { api, failure, type ApiEnv } from './api.ts';
 
 type Env = ApiEnv & { DB: D1Database; ASSETS: Fetcher };
 
@@ -9,7 +9,7 @@ export default {
       try { return await api(request, env); }
       catch (error) {
         console.error(error);
-        return Response.json({ error: 'Er ging iets mis op de server. Probeer het later opnieuw.' }, { status: 500 });
+        return failure(500, 'Er ging iets mis op de server. Probeer het later opnieuw.');
       }
     }
     return env.ASSETS.fetch(request);
