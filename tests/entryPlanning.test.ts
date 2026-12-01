@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planClosure, planUpdate } from '../src/entryPlanning.ts';
+import { parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
 import { addAsset, applyRound, blank, noteOn, type Ledger } from '../src/ledger.ts';
 
 const firstDate = '2026-01-31';
@@ -129,4 +129,32 @@ test('Bijwerken bewaart alleen een gewijzigde notitie', () => {
   const saved = planUpdate(data, lastDate, {}, ' Vakantie betaald ').apply();
   assert.equal(noteOn(saved, lastDate), 'Vakantie betaald');
   assert.equal(noteOn(planUpdate(saved, lastDate, {}, '').apply(), lastDate), '');
+});
+
+test('geplakte standen uit een spreadsheet worden per regel ingelezen', () => {
+  const lines = parseBalanceLines([
+    'Datum\tSaldo\tInleg',
+    '31-12-2023\t€ 12.500,00',
+    '',
+    '2024-12-31; 14250,5; -1.000',
+    '31/12/2025\t',
+    '30-02-2025\t100',
+    '31-12-2022\t1\t2\t3',
+    '31.12.2021\tveel',
+  ].join('\n'));
+  assert.deepEqual(lines, [
+    { line: 2, text: '31-12-2023\t€ 12.500,00', entry: { date: '2023-12-31', cents: 1_250_000 } },
+    { line: 4, text: '2024-12-31; 14250,5; -1.000', entry: { date: '2024-12-31', cents: 1_425_050, contribution: -100_000 } },
+    { line: 5, text: '31/12/2025\t', error: 'Vul een saldo in.' },
+    { line: 6, text: '30-02-2025\t100', error: 'Vul een datum in, bijvoorbeeld 31-12-2024.' },
+    { line: 7, text: '31-12-2022\t1\t2\t3', error: 'Gebruik hoogstens drie kolommen: datum, saldo en netto-inleg.' },
+    { line: 8, text: '31.12.2021\tveel', error: 'Vul een bedrag in, bijvoorbeeld 1.250,50.' },
+  ]);
+  assert.equal(parseDate('1-2-2024'), '2024-02-01');
+});
+
+test('de snelkeuze vult 31-12 van elk jaar in', () => {
+  assert.equal(yearEndLines(2022, 2024), '31-12-2022\t\n31-12-2023\t\n31-12-2024\t');
+  assert.throws(() => yearEndLines(2025, 2024), /beginjaar/);
+  assert.throws(() => yearEndLines(Number.NaN, 2024), /beginjaar/);
 });

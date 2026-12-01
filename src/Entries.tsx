@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
-import { planClosure, planUpdate, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
@@ -169,6 +169,7 @@ export function Assets({ data, add, edit, save, preview }: {
     catch (error) { setError(errorText(error)); }
   }
   const [moving, setMoving] = useState<{ asset: Asset; point: Measurement } | null>(null);
+  const [bulk, setBulk] = useState<Asset | null>(null);
   return <>
     <div className="section-heading"><div><h1>Bezittingen</h1><p>Beheer je rekeningen, beleggingen, vastgoed, hypotheken en andere schulden.</p></div>
       {data.assets.length > 0 && !preview && <button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}
@@ -200,6 +201,7 @@ export function Assets({ data, add, edit, save, preview }: {
           </li>)}</ul>
           {!preview && <div className="asset-actions">
             <button type="button" className="text-button" onClick={() => setEditing(asset)}><Pencil size={16} /> Bewerken</button>
+            <button type="button" className="text-button" onClick={() => setBulk(asset)}><ListPlus size={16} /> Standen invoeren</button>
             <button type="button" className="icon-button" aria-label={asset.name + ' omhoog'} disabled={position === 0}
               onClick={() => move(asset, -1)}><ArrowUp size={16} /></button>
             <button type="button" className="icon-button" aria-label={asset.name + ' omlaag'} disabled={position === group.length - 1}
@@ -215,7 +217,85 @@ export function Assets({ data, add, edit, save, preview }: {
     {editing && <AssetDialog asset={editing} data={data} save={save} onClose={() => setEditing(null)} />}
     {closing && <CloseDialog asset={closing} data={data} save={save} onClose={() => setClosing(null)} />}
     {moving && <MeasurementDateDialog {...moving} data={data} save={save} onClose={() => setMoving(null)} />}
+    {bulk && <BalancesDialog asset={bulk} data={data} save={save} onClose={() => setBulk(null)} />}
   </>;
+}
+
+const statusLabels = { new: 'Nieuw', overwrite: 'Overschrijven', skip: 'Overslaan', invalid: 'Ongeldig' } as const;
+
+function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [overwrite, setOverwrite] = useState(false);
+  const [firstYear, setFirstYear] = useState('');
+  const [lastYear, setLastYear] = useState(() => String(new Date().getFullYear() - 1));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lines = parseBalanceLines(text);
+  const entries = lines.flatMap(line => 'entry' in line ? [line.entry] : []);
+  const plan = planMeasurements(data, asset.id, entries, overwrite);
+  const checks = new Map(entries.map((entry, index) => [entry, plan.checks[index]]));
+  const problems = lines.filter(line => 'error' in line).length + plan.checks.filter(check => check.status === 'invalid').length;
+  const skipped = plan.checks.filter(check => check.status === 'skip').length;
+  const debt = isDebt(asset.kind);
+
+  function addYears() {
+    setError('');
+    try {
+      const added = yearEndLines(Number(firstYear), Number(lastYear));
+      setText(old => old.trim() ? old.replace(/\s+$/, '') + '\n' + added : added);
+    } catch (error) { setError(errorText(error)); }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || problems || !plan.result || !plan.count) { return; }
+    setBusy(true);
+    setError('');
+    try {
+      await save(plan.result, plan.count === 1 ? '1 stand opgeslagen.' : plan.count + ' standen opgeslagen.');
+      onClose();
+    } catch (error) { setError(errorText(error)); }
+    finally { setBusy(false); }
+  }
+
+  return <Dialog title={'Standen invoeren voor ' + asset.name} onClose={onClose} wide>
+    <form className="form-stack" onSubmit={submit}>
+      <label className="field">Standen<textarea value={text} rows={7} autoFocus spellCheck={false}
+        onChange={event => { setText(event.target.value); setError(''); }}
+        placeholder={'31-12-2022\t12.500,00\n31-12-2023\t14.250,00\t1.200,00'} /></label>
+      <p className="field-note">Eén regel per peildatum: datum, {debt ? 'openstaande schuld' : 'saldo'} en optioneel de {debt ? 'netto-aflossing' : 'netto-inleg'} sinds de vorige stand,
+        gescheiden door een tab of puntkomma. Je kunt kolommen uit een spreadsheet plakken.</p>
+      <div className="year-fill">
+        <label className="field">Elk jaar per 31-12 van<input inputMode="numeric" value={firstYear} placeholder="2015" onChange={event => setFirstYear(event.target.value)} /></label>
+        <label className="field">tot en met<input inputMode="numeric" value={lastYear} onChange={event => setLastYear(event.target.value)} /></label>
+        <button type="button" className="button secondary" onClick={addYears} disabled={!firstYear || !lastYear}>Datums toevoegen</button>
+      </div>
+      <label className="checkbox"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Bestaande standen overschrijven</label>
+      {lines.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
+        <thead><tr><th scope="col">Peildatum</th><th scope="col">{debt ? 'Schuld' : 'Saldo'}</th><th scope="col">{debt ? 'Aflossing' : 'Inleg'}</th><th scope="col">Status</th></tr></thead>
+        <tbody>{lines.map(line => {
+          if ('error' in line) {
+            return <tr key={line.line} className="invalid"><th scope="row">Regel {line.line}</th><td colSpan={2}>{line.text}</td><td>{line.error}</td></tr>;
+          }
+          const check = checks.get(line.entry)!;
+          return <tr key={line.line} className={check.status}>
+            <th scope="row">{dateLabel(check.date)}</th><td>{euros(check.cents)}</td>
+            <td>{check.contribution != null ? signed(check.contribution) : '–'}</td>
+            <td>{statusLabels[check.status]}
+              {check.status === 'invalid' && <small> · {check.error}</small>}
+              {(check.status === 'skip' || check.status === 'overwrite') && <small> · nu {euros(check.existing!)}</small>}
+              {check.status !== 'invalid' && check.status !== 'skip' && check.contributionFrom && <small> · inleg vanaf {dateLabel(check.contributionFrom)}</small>}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+      {problems > 0 && <p className="error" role="alert">{problems === 1 ? '1 regel is' : problems + ' regels zijn'} ongeldig. Pas ze aan voordat je opslaat.</p>}
+      {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+        <button className="button primary" disabled={busy || problems > 0 || !plan.count}><Check size={17} />
+          {plan.count ? (plan.count === 1 ? '1 stand opslaan' : plan.count + ' standen opslaan') : 'Opslaan'}</button></div>
+    </form>
+  </Dialog>;
 }
 
 function MeasurementDateDialog({ asset, point, data, save, onClose }: {

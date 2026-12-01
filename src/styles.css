@@ -204,6 +204,12 @@ details summary { cursor: pointer; }
 .checkbox input { accent-color: var(--purple); width: 16px; height: 16px; flex: 0 0 16px; }
 .form-actions { justify-content: flex-end; }
 dialog { width: min(94vw, 520px); max-height: 88dvh; overflow: auto; border: 1px solid #e5deeb; border-radius: 18px; color: var(--ink); padding: 22px; box-shadow: 0 18px 55px #34214f35; }
+dialog.wide { width: min(94vw, 760px); }
+.year-fill { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.year-fill .field { flex: 1 1 120px; }
+.balance-preview td:last-child { text-align: left; white-space: normal; }
+.balance-preview tr.invalid td, .balance-preview tr.invalid th { color: #b04a2f; }
+.balance-preview tr.skip td, .balance-preview tr.skip th { color: var(--muted); }
 dialog::backdrop { background: #26183978; }
 .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 14px; }
 .dialog-header h2 { font-size: 1.21rem; }

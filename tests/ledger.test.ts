@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn } from '../src/ledger.ts';
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
 import { encrypt, decrypt, changes, csv } from '../src/backup.ts';
 
 function fixture() {
@@ -330,4 +330,90 @@ test('een grote administratie valideert binnen redelijke tijd', () => {
   // The quadratic note check alone took seconds for this many notes.
   assert.ok(elapsed < 1_000, 'validatie duurde ' + Math.round(elapsed) + ' ms');
   assert.throws(() => validate({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), /ongeldig/);
+});
+
+test('een reeks historische standen voor één post wordt in één keer opgeslagen', () => {
+  const data = fixture();
+  const rows = [
+    { date: '2023-12-31', cents: 700_000 },
+    { date: '2024-12-31', cents: 800_000 },
+    { date: '2025-12-31', cents: 900_000, contribution: 50_000 },
+  ];
+  const plan = planMeasurements(data, 'cash', rows, false, '2026-12-01');
+  assert.deepEqual(plan.checks.map(check => check.status), ['new', 'new', 'new']);
+  assert.equal(plan.count, 3);
+  assert.equal(plan.checks[2].status === 'new' && plan.checks[2].contributionFrom, '2024-12-31');
+  const next = validate(addMeasurements(data, 'cash', rows, false, '2026-12-01'));
+  assert.deepEqual(history(next, 'cash').map(row => [row.date, row.cents]), [
+    ['2023-12-31', 700_000], ['2024-12-31', 800_000], ['2025-12-31', 900_000], ['2026-01-31', 1_000_000],
+  ]);
+  assert.deepEqual(next.contributions, [{ assetId: 'cash', from: '2024-12-31', to: '2025-12-31', cents: 50_000 }]);
+  // The order of the rows does not matter.
+  assert.deepEqual(sortedLedger(addMeasurements(data, 'cash', [...rows].reverse(), false, '2026-12-01')), sortedLedger(next));
+});
+
+function sortedLedger(data: ReturnType<typeof fixture>) {
+  const key = (row: object) => JSON.stringify(row);
+  return { ...data, measurements: [...data.measurements].sort((a, b) => key(a).localeCompare(key(b))),
+    contributions: [...data.contributions].sort((a, b) => key(a).localeCompare(key(b))) };
+}
+
+test('bestaande standen worden overgeslagen of overschreven, ongeldige regels gemeld', () => {
+  const data = fixture();
+  const rows = [
+    { date: '2026-01-31', cents: 1_100_000 },
+    { date: '2025-12-31', cents: 900_000 },
+    { date: '2025-12-31', cents: 950_000 },
+    { date: '2026-13-01', cents: 1 },
+    { date: '2027-01-31', cents: 1 },
+  ];
+  const plan = planMeasurements(data, 'cash', rows, false, '2026-12-01');
+  assert.deepEqual(plan.checks.map(check => check.status), ['skip', 'new', 'invalid', 'invalid', 'invalid']);
+  assert.equal(plan.result, null);
+  assert.deepEqual(plan.checks.flatMap(check => check.status === 'invalid' ? [check.error] : []),
+    ['Deze datum komt vaker voor.', 'Ongeldige datum.', 'Deze datum ligt in de toekomst.']);
+  assert.throws(() => addMeasurements(data, 'cash', rows, false, '2026-12-01'), /vaker voor/);
+
+  const valid = rows.slice(0, 2);
+  const skipped = addMeasurements(data, 'cash', valid, false, '2026-12-01');
+  assert.equal(history(skipped, 'cash').find(row => row.date === '2026-01-31')?.cents, 1_000_000);
+  const overwritten = planMeasurements(data, 'cash', valid, true, '2026-12-01');
+  assert.deepEqual(overwritten.checks[0], { date: '2026-01-31', cents: 1_100_000, status: 'overwrite', existing: 1_000_000 });
+  assert.equal(history(overwritten.result!, 'cash').find(row => row.date === '2026-01-31')?.cents, 1_100_000);
+  assert.throws(() => addMeasurements(data, 'weg', valid), /bestaat niet/);
+});
+
+test('bulkinvoer volgt de regels voor schulden en gesloten posten', () => {
+  const debt = planMeasurements(fixture(), 'debt', [{ date: '2025-12-31', cents: -1 }, { date: '2024-12-31', cents: 350_000 }], false, '2026-12-01');
+  assert.deepEqual(debt.checks.map(check => check.status), ['invalid', 'new']);
+  assert.match(debt.checks[0].status === 'invalid' ? debt.checks[0].error : '', /positief/);
+
+  const closed = closeAsset(fixture(), 'cash', '2026-03-31');
+  const plan = planMeasurements(closed, 'cash', [
+    { date: '2026-02-28', cents: 500_000 }, { date: '2026-03-31', cents: 1 }, { date: '2026-04-30', cents: 1 },
+  ], true, '2026-12-01');
+  assert.deepEqual(plan.checks.map(check => check.status), ['new', 'invalid', 'invalid']);
+  assert.match(plan.checks[1].status === 'invalid' ? plan.checks[1].error : '', /gesloten/);
+  const before = validate(addMeasurements(closed, 'cash', [{ date: '2026-02-28', cents: 500_000 }], false, '2026-12-01'));
+  assert.deepEqual(history(before, 'cash').map(row => row.date), ['2026-01-31', '2026-02-28', '2026-03-31']);
+});
+
+test('bulkinvoer binnen een bestaande inlegperiode splitst die periode zoals een tussenmeting', () => {
+  const data = applyRound(fixture(), '2026-04-30', [{ assetId: 'fund', cents: 800_000, contribution: 200_000 }]);
+  // Without a contribution the original period stays intact.
+  const unknown = validate(addMeasurements(data, 'fund', [{ date: '2026-02-28', cents: 600_000 }], false, '2026-12-01'));
+  assert.deepEqual(unknown.contributions, data.contributions);
+
+  const rows = [{ date: '2026-02-28', cents: 600_000, contribution: 50_000 }, { date: '2026-03-31', cents: 700_000, contribution: 100_000 }];
+  const plan = planMeasurements(data, 'fund', rows, false, '2026-12-01');
+  assert.deepEqual(plan.checks.map(check => check.status === 'new' && check.contributionFrom), ['2026-01-31', '2026-02-28']);
+  const split = validate(plan.result);
+  assert.deepEqual(split.contributions.filter(row => row.assetId === 'fund').sort((a, b) => a.from.localeCompare(b.from)), [
+    { assetId: 'fund', from: '2026-01-31', to: '2026-02-28', cents: 50_000 },
+    { assetId: 'fund', from: '2026-02-28', to: '2026-03-31', cents: 100_000 },
+    { assetId: 'fund', from: '2026-03-31', to: '2026-04-30', cents: 50_000 },
+  ]);
+
+  const first = planMeasurements(data, 'fund', [{ date: '2025-12-31', cents: 1, contribution: 5 }], false, '2026-12-01');
+  assert.match(first.checks[0].status === 'invalid' ? first.checks[0].error : '', /eerste stand/);
 });

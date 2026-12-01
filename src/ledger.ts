@@ -337,6 +337,72 @@ export function moveMeasurement(data: Ledger, assetId: string, from: string, to:
   };
 }
 
+/** One balance of a bulk entry; contribution is the net contribution up to this date (undefined or null: unknown). */
+export type BalanceEntry = { date: string; cents: number; contribution?: number | null };
+export type BalanceCheck = BalanceEntry & (
+  | { status: 'new' | 'overwrite'; existing?: number; contributionFrom?: string }
+  | { status: 'skip'; existing: number }
+  | { status: 'invalid'; error: string }
+);
+
+/**
+ * Checks a series of balances for one asset and builds the resulting ledger.
+ * The rows are applied in date order with the same rules as applyRound, so a balance inside a
+ * contribution period splits that period like an intermediate measurement does.
+ * Existing balances are skipped unless overwrite is set. The result is null if a row is invalid.
+ */
+export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now = today()) {
+  const asset = find(data, assetId);
+  const existing = new Map(history(data, assetId).map(row => [row.date, row.cents]));
+  const checks: BalanceCheck[] = rows.map(row => ({ ...row, status: 'new' }));
+  const invalid = (index: number, error: string) => { checks[index] = { ...rows[index], status: 'invalid', error }; };
+  const seen = new Set<string>();
+  rows.forEach((row, index) => {
+    if (!isDate(row.date)) { return invalid(index, 'Ongeldige datum.'); }
+    if (seen.has(row.date)) { return invalid(index, 'Deze datum komt vaker voor.'); }
+    seen.add(row.date);
+    if (row.date > now) { return invalid(index, 'Deze datum ligt in de toekomst.'); }
+    if (!activeOn(asset, row.date)) { return invalid(index, 'De post is op deze datum al gesloten.'); }
+    if (!validCents(row.cents)) { return invalid(index, 'Ongeldig bedrag.'); }
+    if (isDebt(asset.kind) && row.cents < 0) { return invalid(index, 'Vul voor een schuld het openstaande bedrag als positief getal in.'); }
+    if (row.contribution != null && !validCents(row.contribution)) { return invalid(index, 'Ongeldige netto-inleg.'); }
+    const old = existing.get(row.date);
+    if (old !== undefined) {
+      checks[index] = overwrite ? { ...row, status: 'overwrite', existing: old } : { ...row, status: 'skip', existing: old };
+    }
+  });
+
+  let result = data;
+  const order = checks.map((check, index) => ({ check, index }))
+    .filter(({ check }) => check.status === 'new' || check.status === 'overwrite')
+    .sort((a, b) => a.check.date.localeCompare(b.check.date));
+  for (const { check, index } of order) {
+    const entry = contributionEntry(result, asset, check.date);
+    if (check.contribution != null) {
+      if (entry.kind === 'hidden') { invalid(index, 'Voor de eerste stand van een post kun je geen netto-inleg vastleggen.'); continue; }
+      if (entry.kind === 'aggregate') { invalid(index, 'Voor deze datum is alleen de totale inleg vanaf ' + dateLabel(entry.from) + ' bekend.'); continue; }
+      checks[index] = { ...check, contributionFrom: entry.split?.from ?? history(result, assetId).findLast(row => row.date < check.date)!.date } as BalanceCheck;
+    }
+    try {
+      result = applyRound(result, check.date, [{ assetId, cents: check.cents, ...(check.contribution != null ? { contribution: check.contribution } : {}) }]);
+    } catch (error) { invalid(index, error instanceof Error ? error.message : String(error)); }
+  }
+  const valid = checks.every(check => check.status !== 'invalid');
+  return { checks, result: valid ? result : null, count: order.length };
+}
+
+/** Adds a series of balances for one asset; see planMeasurements. Throws on the first invalid row. */
+export function addMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now = today()): Ledger {
+  const plan = planMeasurements(data, assetId, rows, overwrite, now);
+  const failed = plan.checks.find(check => check.status === 'invalid');
+  if (failed) { throw new Error(dateLabelSafe(failed.date) + ': ' + failed.error); }
+  return plan.result!;
+}
+
+function dateLabelSafe(date: string) {
+  return isDate(date) ? dateLabel(date) : date;
+}
+
 // Investments always show their return; other assets only after their first recorded contribution.
 function tracked(data: Ledger, asset: Asset) {
   return asset.kind === 'investment' || data.contributions.some(row => row.assetId === asset.id);
