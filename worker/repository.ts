@@ -1,4 +1,4 @@
-import { blank, type Ledger } from '../src/ledger.ts';
+import { blank, type Ledger, type Stored } from '../src/ledger.ts';
 import { fromRows, toRows, type AssetRow, type ContributionRow, type GoalAssetRow, type GoalRow, type LedgerRow,
   type MeasurementRow, type NoteRow } from './rows.ts';
 
@@ -13,18 +13,25 @@ export interface Database {
   batch(statements: Statement[]): Promise<unknown[]>;
 }
 
-export type Stored = { revision: number; data: Ledger };
-
 export class ConflictError extends Error {
   constructor() { super('De administratie is gewijzigd in een ander venster of op een ander apparaat. Vernieuw de pagina en probeer opnieuw.'); }
 }
 
+/** Email addresses are stored trimmed and in lower case, so Ann@example.nl and ann@example.nl are one user. */
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+/** Returns the id of the user with this email address, or null if there is no such user. */
+export async function findUserId(db: Database, email: string) {
+  const row = await db.prepare('SELECT id FROM users WHERE email = ?').bind(normalizeEmail(email)).first<{ id: string }>();
+  return row?.id ?? null;
+}
+
 /** Returns the id of the user with this email address, creating the user if needed. */
 export async function userId(db: Database, email: string) {
-  const address = email.trim().toLowerCase();
-  await db.batch([db.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(crypto.randomUUID(), address)]);
-  const row = await db.prepare('SELECT id FROM users WHERE email = ?').bind(address).first<{ id: string }>();
-  return row!.id;
+  await db.batch([db.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(crypto.randomUUID(), normalizeEmail(email))]);
+  return (await findUserId(db, email))!;
 }
 
 export async function loadLedger(db: Database, user: string): Promise<Stored> {

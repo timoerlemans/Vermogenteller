@@ -1,6 +1,4 @@
-import type { Ledger } from './ledger.ts';
-
-export type Stored = { revision: number; data: Ledger };
+import type { Ledger, Stored } from './ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
 

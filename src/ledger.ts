@@ -37,6 +37,8 @@ export type Ledger = {
   notes: Note[];
   preferences: Preferences;
 };
+/** A ledger with the server revision it was loaded or saved at; revision 0 means nothing is stored yet. */
+export type Stored = { revision: number; data: Ledger };
 export type Edit = { assetId: string; cents: number; contribution?: number | null };
 
 export function isDebt(kind: Kind) {

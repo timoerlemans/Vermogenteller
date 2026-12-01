@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { type Asset, type Kind } from './ledger.ts';
 
@@ -43,4 +43,17 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 
 export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Er is iets misgegaan.';
+}
+
+/** A short-lived status message that disappears by itself. */
+export function useToast(duration = 3500) {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!message) {
+      return;
+    }
+    const timer = window.setTimeout(() => setMessage(''), duration);
+    return () => window.clearTimeout(timer);
+  }, [message, duration]);
+  return [message, setMessage] as const;
 }

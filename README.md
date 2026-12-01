@@ -43,12 +43,14 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 
 ## MCP-server
 
-`mcp/server.ts` is een alleen-lezen MCP-server voor Claude en andere MCP-clients, met de tools `gebruikers`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
+`mcp/server.ts` is een alleen-lezen MCP-server voor Claude en andere MCP-clients, met de tools `administratie`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
+
+Hij leest alleen de administratie van het e-mailadres in `VERMOGENTELLER_EMAIL`. Ook de tool `sql` ziet alleen de rijen van die gebruiker; tabelnamen met een schema, zoals `main.assets`, worden geweigerd.
 
 - Zonder extra instellingen leest hij de lokale D1 van `wrangler dev`.
 - Met `VERMOGENTELLER_DB=remote` leest hij de uitgerolde database via de ingelogde Wrangler (`npx wrangler login`).
 - Met `CLOUDFLARE_API_TOKEN` (alleen het recht *D1 Read*), `CLOUDFLARE_ACCOUNT_ID` en `D1_DATABASE_ID` leest hij de uitgerolde database.
 
 ```sh
-claude mcp add vermogenteller -- node /pad/naar/vermogenteller/mcp/server.ts
+claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -- node /pad/naar/vermogenteller/mcp/server.ts
 ```
