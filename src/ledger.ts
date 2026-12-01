@@ -482,11 +482,13 @@ export function validate(value: unknown): Ledger {
     endByAsset.set(row.assetId, row.to);
   }
   const notes: Note[] = [];
+  const noteDates = new Set<string>();
   const storedNotes = value.notes ?? [];
   if (!Array.isArray(storedNotes)) { throw error; }
   for (const row of storedNotes) {
     if (!record(row) || !isDate(row.date) || typeof row.text !== 'string' || !row.text.trim() ||
-        row.text.length > 1000 || notes.some(note => note.date === row.date)) { throw error; }
+        row.text.length > 1000 || noteDates.has(row.date)) { throw error; }
+    noteDates.add(row.date);
     notes.push({ date: row.date, text: row.text });
   }
   const { rhythm, chart, goal } = value.preferences;
@@ -504,7 +506,8 @@ export function validate(value: unknown): Ledger {
         !nonempty(row.name) || !validCents(row.cents) || row.cents < 0 ||
         !Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
         !row.assetIds.every(id => typeof id === 'string' && assets.has(id)) ||
-        (row.cents === 0 && !allowsZeroGoal(cleanAssets, row.assetIds))) { throw error; }
+        // Same rule as allowsZeroGoal, but with the map instead of a search through the asset list.
+        (row.cents === 0 && !row.assetIds.every(id => isDebt(assets.get(id)!.kind)))) { throw error; }
     goalIds.add(row.id);
     return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds };
   });

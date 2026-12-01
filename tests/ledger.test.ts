@@ -306,3 +306,28 @@ test('een notitie per peildatum blijft bewaard in een versleutelde back-up', asy
   assert.equal(noteOn(restored, '2026-01-31'), 'Vakantiegeld ontvangen');
   assert.deepEqual(changes(fixture(), restored), ['Notitie bij 31 januari 2026 wordt toegevoegd']);
 });
+
+test('een grote administratie valideert binnen redelijke tijd', () => {
+  const day = (index: number) => new Date(Date.UTC(1900, 0, 1) + index * 86_400_000).toISOString().slice(0, 10);
+  let data = blank();
+  for (let index = 0; index < 50; index++) {
+    data = addAsset(data, { id: 'a' + index, name: 'Post ' + index, kind: index % 2 ? 'debt' : 'savings' }, '2026-01-31', 100);
+  }
+  const debts = data.assets.filter(asset => asset.kind === 'debt').map(asset => asset.id);
+  const big = {
+    ...data,
+    measurements: [...data.measurements, ...Array.from({ length: 20_000 }, (_, index) => ({ assetId: 'a0', date: day(index), cents: index }))],
+    notes: Array.from({ length: 40_000 }, (_, index) => ({ date: day(index), text: 'Notitie' })),
+    preferences: { ...data.preferences, goals: Array.from({ length: 2_000 }, (_, index) => ({
+      id: 'g' + index, name: 'Schuldenvrij ' + index, cents: 0, assetIds: debts,
+    })) },
+  };
+  const start = performance.now();
+  const valid = validate(big);
+  const elapsed = performance.now() - start;
+  assert.equal(valid.notes.length, 40_000);
+  assert.equal(valid.preferences.goals.length, 2_000);
+  // The quadratic note check alone took seconds for this many notes.
+  assert.ok(elapsed < 1_000, 'validatie duurde ' + Math.round(elapsed) + ' ms');
+  assert.throws(() => validate({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), /ongeldig/);
+});

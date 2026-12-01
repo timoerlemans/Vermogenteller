@@ -38,6 +38,11 @@ export function toRows(data: Ledger): Rows {
 /** Rebuilds the ledger from the rows and validates it with the same rules as the app. */
 export function fromRows(rows: Rows): Ledger {
   const byPosition = <T extends { position: number }>(list: T[]) => [...list].sort((a, b) => a.position - b.position);
+  const assetsByGoal = new Map<string, GoalAssetRow[]>();
+  for (const row of rows.goalAssets) {
+    const list = assetsByGoal.get(row.goal_id);
+    if (list) { list.push(row); } else { assetsByGoal.set(row.goal_id, [row]); }
+  }
   return validate({
     assets: byPosition(rows.assets).map(row => ({
       id: row.id, name: row.name, kind: row.kind,
@@ -53,7 +58,7 @@ export function fromRows(rows: Rows): Ledger {
       includeDebtReturn: rows.ledger.include_debt_return === 1, milestoneStep: rows.ledger.milestone_step,
       goals: byPosition(rows.goals).map(goal => ({
         id: goal.id, name: goal.name, cents: goal.cents,
-        assetIds: byPosition(rows.goalAssets.filter(row => row.goal_id === goal.id)).map(row => row.asset_id),
+        assetIds: byPosition(assetsByGoal.get(goal.id) ?? []).map(row => row.asset_id),
       })),
     },
   });
