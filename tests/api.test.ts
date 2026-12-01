@@ -69,6 +69,12 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
   assert.equal((await api(request('PUT', jwt, { data: blank() }), settings, keys)).status, 400)
   assert.equal((await api(new Request('https://geld.example.nl/api/ledger', { method: 'PUT', body: '{', headers: { 'Cf-Access-Jwt-Assertion': jwt } }), settings, keys)).status, 400)
   assert.equal((await api(request('PUT', jwt, { expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413)
+  const multibyte = JSON.stringify({ expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: '€'.repeat(400_000) }] } })
+  assert.ok(multibyte.length < 1_000_000)
+  const streamed = new Request('https://geld.example.nl/api/ledger', {
+    method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: new Blob([multibyte]).stream(), duplex: 'half',
+  } as RequestInit)
+  assert.equal((await api(streamed, settings, keys)).status, 413)
   assert.equal((await api(request('GET'), settings, keys)).status, 401)
   assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405)
   assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404)

@@ -7,12 +7,21 @@ export async function loadLegacy(): Promise<{ revision: number; data: Ledger } |
     const names = await indexedDB.databases().catch(() => [])
     if (!names.some(database => database.name === 'vermogenteller')) return null
   }
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+  const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
     const request = indexedDB.open('vermogenteller', 1)
-    request.onupgradeneeded = () => request.result.createObjectStore('ledger')
+    // Bestond de database nog niet, dan breken we de upgrade af zodat er geen lege database achterblijft.
+    request.onupgradeneeded = event => {
+      if (event.oldVersion === 0) request.transaction?.abort()
+      else request.result.createObjectStore('ledger')
+    }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onerror = event => {
+      if (request.error?.name === 'AbortError') { event.preventDefault(); resolve(null) }
+      else reject(request.error)
+    }
   })
+  if (!db) return null
+  if (!db.objectStoreNames.contains('ledger')) { db.close(); return null }
   try {
     const stored = await new Promise<{ revision: number; data: unknown } | undefined>((resolve, reject) => {
       const request = db.transaction('ledger').objectStore('ledger').get('current')

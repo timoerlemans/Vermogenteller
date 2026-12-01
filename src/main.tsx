@@ -48,7 +48,7 @@ function App() {
         setOwn(true)
       }
       loadLegacy().then(local => {
-        if (local && shouldOfferMigration(stored.revision, local, localStorage.getItem(migrationMarker))) setLegacy(local.data)
+        if (local && shouldOfferMigration(stored.revision, local, localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker))) setLegacy(local.data)
       }).catch(() => {})
     }).catch(error => setStorageError(errorText(error))).finally(() => setLoading(false))
     function onHash() { setRoute(routeFromHash()); window.scrollTo(0, 0) }
@@ -145,7 +145,7 @@ function App() {
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
     {legacy && <MigrationDialog local={legacy} close={() => setLegacy(null)}
-      skip={() => { localStorage.setItem(migrationMarker, today()); setLegacy(null) }}
+      skip={() => { sessionStorage.setItem(migrationMarker, today()); setLegacy(null) }}
       migrate={async () => {
         setState(await store(state.revision, legacy))
         localStorage.setItem(migrationMarker, today())

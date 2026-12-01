@@ -27,11 +27,12 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
 
   if (request.method === 'GET') return json({ ...await loadLedger(env.DB, user), email })
 
-  if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) return failure(413, 'De administratie is te groot om op te slaan.')
-  const text = await request.text()
-  if (text.length > maxBody) return failure(413, 'De administratie is te groot om op te slaan.')
+  const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.')
+  if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) return tooLarge()
+  const bytes = await request.arrayBuffer()
+  if (bytes.byteLength > maxBody) return tooLarge()
   let body: unknown
-  try { body = JSON.parse(text) } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.') }
+  try { body = JSON.parse(new TextDecoder().decode(bytes)) } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.') }
   const { expected, data } = (body ?? {}) as { expected?: unknown; data?: unknown }
   if (!Number.isSafeInteger(expected) || (expected as number) < 0) return failure(400, 'De revisie van de administratie ontbreekt.')
   let ledger
