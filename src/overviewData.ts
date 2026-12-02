@@ -66,7 +66,7 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
 
   const chart = dates.filter(point => point >= from).map(point => {
     const values = snapshot(data, point);
-    return { date: point, total: values.total, debt: values.debts };
+    return { date: point, total: values.total, liquid: values.liquid, direct: values.direct, debt: values.debts };
   });
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)

@@ -190,3 +190,14 @@ test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur'
     month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
   });
 });
+
+test('de vermogensgrafiek bevat per peildatum ook liquide en direct beschikbare middelen', () => {
+  const withSavings = addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
+  const withHouse = addAsset(withSavings, { id: 'house', name: 'Woning', kind: 'property' }, '2025-12-31', 100_000);
+  const data = addAsset(withHouse, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000);
+  const view = deriveOverview(data, '2026-01-31', 3, '');
+  assert.deepEqual(view.chart.map(({ date, total, liquid, direct }) => ({ date, total, liquid, direct })), [
+    { date: '2025-12-31', total: 117_000, liquid: 19_000, direct: 5_000 },
+    { date: '2026-01-31', total: 118_000, liquid: 20_000, direct: 5_000 },
+  ]);
+});
