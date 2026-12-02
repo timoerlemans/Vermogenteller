@@ -37,14 +37,18 @@ export function createServer(db: Source, { email, write = false }: { email?: str
     try { return result(await work()); }
     catch (error) { return { ...result(error instanceof Error ? error.message : String(error)), isError: true }; }
   }
+  /** Runs a tool for the account of this server and turns its result or error into an MCP response. */
+  function forAccount(work: (account: Account) => unknown) {
+    return guarded(async () => work(await current()));
+  }
 
-  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-  const date = day.optional().describe('Peildatum YYYY-MM-DD, standaard vandaag');
+  const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const referenceDate = isoDate.optional().describe('Peildatum YYYY-MM-DD, standaard vandaag');
   const readOnlyHints = { readOnlyHint: true, openWorldHint: false };
 
   server.registerTool('administratie', {
     title: 'Administratie', description: 'Het e-mailadres, de revisie, het aantal posten en de laatste wijziging van de administratie.', annotations: readOnlyHints,
-  }, () => guarded(async () => ledgerInfo(await current())));
+  }, () => forAccount(ledgerInfo));
 
   server.registerTool('schema', {
     title: 'Databaseschema', description: 'De SQL-definitie van alle tabellen.', annotations: readOnlyHints,
@@ -53,23 +57,23 @@ export function createServer(db: Source, { email, write = false }: { email?: str
   server.registerTool('vermogen', {
     title: 'Vermogen op peildatum',
     description: 'Totaal vermogen, bezittingen, schulden, vrij en direct beschikbaar geld, per post de id en de laatste stand, en het totale rendement. Zelfde berekening als de app.',
-    inputSchema: { datum: date }, annotations: readOnlyHints,
-  }, ({ datum }) => guarded(async () => wealth(await current(), datum)));
+    inputSchema: { datum: referenceDate }, annotations: readOnlyHints,
+  }, ({ datum }) => forAccount(account => wealth(account, datum)));
 
   server.registerTool('rendement', {
     title: 'Rendement per maand',
     description: 'Rendement en inleg per maand en per periode tussen peildata, tot en met een datum.',
-    inputSchema: { tot: date }, annotations: readOnlyHints,
-  }, ({ tot }) => guarded(async () => performance(await current(), tot)));
+    inputSchema: { tot: referenceDate }, annotations: readOnlyHints,
+  }, ({ tot }) => forAccount(account => performance(account, tot)));
 
   server.registerTool('sql', {
     title: 'SQL-query',
     description: 'Voert één alleen-lezen SELECT- of WITH-query uit op de database (maximaal 500 rijen). De tabellen bevatten alleen de rijen van deze gebruiker; gebruik tabelnamen zonder schema.',
     inputSchema: { query: z.string() }, annotations: readOnlyHints,
-  }, ({ query }) => guarded(async () => sql(await current(), query)));
+  }, ({ query }) => forAccount(account => sql(account, query)));
 
   if (write) {
-    const cents = z.number().int();
+    const wholeCents = z.number().int();
     server.registerTool('standen_toevoegen', {
       title: 'Standen toevoegen',
       description: 'Voegt een saldoverloop toe aan één bestaande post. Bedragen zijn integer centen; een schuld is een positief bedrag. '
@@ -80,16 +84,16 @@ export function createServer(db: Source, { email, write = false }: { email?: str
       inputSchema: {
         post: z.string().min(1).describe('De id of de exacte naam van de post (hoofdletterongevoelig)'),
         standen: z.array(z.object({
-          datum: day.describe('Datum van de stand, YYYY-MM-DD'),
-          centen: cents.describe('Saldo in centen'),
-          inleg: cents.optional().describe('Netto-inleg in centen sinds de vorige stand'),
+          datum: isoDate.describe('Datum van de stand, YYYY-MM-DD'),
+          centen: wholeCents.describe('Saldo in centen'),
+          inleg: wholeCents.optional().describe('Netto-inleg in centen sinds de vorige stand'),
         })).min(1).max(500),
         overschrijven: z.boolean().optional().describe('Bestaande standen op dezelfde datum overschrijven (standaard false)'),
         opslaan: z.boolean().optional().describe('Opslaan in plaats van alleen een voorvertoning (standaard false)'),
         revisie: z.number().int().optional().describe('De revisie uit de voorvertoning; verplicht bij opslaan'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    }, request => guarded(async () => addBalances(await current(), request)));
+    }, request => forAccount(account => addBalances(account, request)));
   }
 
   return server;

@@ -23,6 +23,11 @@ export function statements(execute: Execute) {
   return (sql: string) => statement(sql);
 }
 
+/** The statements of a batch with their SQL and values; every source builds them with statements(). */
+function bound(batch: Statement[]) {
+  return batch as BoundStatement[];
+}
+
 /** Runs SQL on a node:sqlite database. */
 export function sqliteExecute(sqlite: DatabaseSync): Execute {
   return async <T>(sql: string, values: unknown[]) => sqlite.prepare(sql).all(...values as SQLInputValue[]) as T[];
@@ -33,7 +38,7 @@ export function sqliteBatch(sqlite: DatabaseSync): Batch {
   return async batch => {
     sqlite.exec('BEGIN');
     try {
-      for (const { sql, values } of batch as BoundStatement[]) {
+      for (const { sql, values } of bound(batch)) {
         sqlite.prepare(sql).run(...values as SQLInputValue[]);
       }
       sqlite.exec('COMMIT');
@@ -85,7 +90,7 @@ export function remoteSource({ accountId, databaseId, token }: { accountId: stri
     return result.result ?? [];
   };
   const batch: Batch = async statements => {
-    const parts = await post({ batch: (statements as BoundStatement[]).map(({ sql, values }) => ({ sql, params: values })) });
+    const parts = await post({ batch: bound(statements).map(({ sql, values }) => ({ sql, params: values })) });
     return parts.map(() => ({ success: true }));
   };
   return source(async <T>(sql: string, params: unknown[]) => (await post<T>({ sql, params })).at(-1)?.results ?? [], write ? batch : undefined);
@@ -124,7 +129,7 @@ export function wranglerSource(root: string, write = false): Source {
     const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-'));
     try {
       const file = join(directory, 'batch.sql');
-      writeFileSync(file, (statements as BoundStatement[]).map(({ sql, values }) => inline(sql, values) + ';\n').join(''));
+      writeFileSync(file, bound(statements).map(({ sql, values }) => inline(sql, values) + ';\n').join(''));
       await wrangler(root, ['--file=' + file, '--yes']);
     } finally {
       rmSync(directory, { recursive: true, force: true });
