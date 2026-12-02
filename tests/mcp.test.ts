@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { history, snapshot } from '../src/ledger.ts';
 import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
-import { inline, localSource, remoteSource, type Source } from '../mcp/sources.ts';
+import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
 import { addBalances, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample } from './fixtures.ts';
@@ -123,13 +123,15 @@ test('zonder schrijfvlag blijft de MCP-server alleen-lezen', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-test-'));
   try {
     const file = join(directory, 'd1.sqlite');
-    new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER)');
+    new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER CHECK (x > 0))');
     const readOnly = localSource(file);
     assert.throws(() => readOnly.batch([readOnly.prepare('INSERT INTO t VALUES (1)')]), /leest alleen/);
     await assert.rejects(readOnly.query('INSERT INTO t VALUES (1)'), /readonly/);
     const writable = localSource(file, true);
     await writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(1)]);
     await assert.rejects(writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(2), writable.prepare('INSERT INTO nope VALUES (1)')]));
+    // A failing CHECK after a successful insert rolls back the whole batch, like the revision guard does.
+    await assert.rejects(writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(2), writable.prepare('INSERT INTO t VALUES (?)').bind(-1)]), /CHECK constraint failed/);
     assert.deepEqual((await writable.query('SELECT x FROM t')).map(row => row.x), [1]);
     // The sql tool runs through query, which stays read-only even with the write flag.
     await assert.rejects(writable.query('INSERT INTO t VALUES (3)'), /readonly/);
@@ -242,5 +244,49 @@ test('de REST-bron schrijft een batch in één verzoek en weigert zonder schrijf
     assert.deepEqual(bodies, [{ batch: [{ sql: 'INSERT INTO notes VALUES (?, ?)', params: ['u', null] }, { sql: 'DELETE FROM notes WHERE x = ?', params: [3] }] }]);
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+/** A fake Wrangler in a temporary root: it logs its arguments and the imported SQL file, and fails on a file with FAIL in it. */
+function fakeWrangler() {
+  const root = mkdtempSync(join(tmpdir(), 'vermogenteller-wrangler-'));
+  const log = join(root, 'log.txt');
+  mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
+  const script = join(root, 'node_modules/.bin/wrangler');
+  writeFileSync(script, `#!/bin/sh
+printf '%s\\n' "$*" >> '${log}'
+for arg in "$@"; do
+  case "$arg" in
+    --file=*) file="\${arg#--file=}"; echo "FILE $file" >> '${log}'; cat "$file" >> '${log}'
+      if grep -q FAIL "$file"; then echo 'CHECK constraint failed: ok = 1' >&2; exit 1; fi ;;
+  esac
+done
+echo '[{"success":true,"results":[{"x":1}]}]'
+`);
+  chmodSync(script, 0o755);
+  return { root, log: () => readFileSync(log, 'utf8') };
+}
+
+test('de Wrangler-bron importeert een batch als één SQL-bestand en ruimt het op', async () => {
+  const fake = fakeWrangler();
+  try {
+    const readOnly = wranglerSource(fake.root);
+    assert.throws(() => readOnly.batch([]), /leest alleen/);
+    assert.deepEqual(await readOnly.query('SELECT 1 AS x'), [{ x: 1 }]);
+
+    const db = wranglerSource(fake.root, true);
+    await db.batch([db.prepare('INSERT INTO notes VALUES (?, ?, ?)').bind('u', null, "Ann's"), db.prepare('DELETE FROM notes WHERE x = ?').bind(3)]);
+    const log = fake.log();
+    assert.match(log, /d1 execute DB --remote --json --command SELECT 1 AS x/);
+    assert.match(log, /d1 execute DB --remote --file=\S+batch\.sql --yes/);
+    assert.match(log, /INSERT INTO notes VALUES \('u', NULL, 'Ann''s'\);\nDELETE FROM notes WHERE x = 3;\n/);
+    const file = /^FILE (.*)$/m.exec(log)![1];
+    assert.equal(existsSync(dirname(file)), false);
+
+    await assert.rejects(db.batch([db.prepare("SELECT 'FAIL'")]), /CHECK constraint failed/);
+    const failed = [...fake.log().matchAll(/^FILE (.*)$/gm)].at(-1)![1];
+    assert.equal(existsSync(dirname(failed)), false);
+  } finally {
+    rmSync(fake.root, { recursive: true, force: true });
   }
 });

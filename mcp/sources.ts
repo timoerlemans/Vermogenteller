@@ -24,7 +24,7 @@ export function statements(execute: Execute) {
 }
 
 /** The statements of a batch with their SQL and values; every source builds them with statements(). */
-function bound(batch: Statement[]) {
+function asBound(batch: Statement[]) {
   return batch as BoundStatement[];
 }
 
@@ -38,7 +38,7 @@ export function sqliteBatch(sqlite: DatabaseSync): Batch {
   return async batch => {
     sqlite.exec('BEGIN');
     try {
-      for (const { sql, values } of bound(batch)) {
+      for (const { sql, values } of asBound(batch)) {
         sqlite.prepare(sql).run(...values as SQLInputValue[]);
       }
       sqlite.exec('COMMIT');
@@ -95,7 +95,7 @@ export function remoteSource({ accountId, databaseId, token }: { accountId: stri
     return result.result ?? [];
   };
   const batch: Batch = async statements => {
-    const parts = await post({ batch: bound(statements).map(({ sql, values }) => ({ sql, params: values })) });
+    const parts = await post({ batch: asBound(statements).map(({ sql, values }) => ({ sql, params: values })) });
     return parts.map(() => ({ success: true }));
   };
   return source(async <T>(sql: string, params: unknown[]) => (await post<T>({ sql, params })).at(-1)?.results ?? [], write ? batch : undefined);
@@ -134,7 +134,7 @@ export function wranglerSource(root: string, write = false): Source {
     const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-'));
     try {
       const file = join(directory, 'batch.sql');
-      writeFileSync(file, bound(statements).map(({ sql, values }) => inline(sql, values) + ';\n').join(''));
+      writeFileSync(file, asBound(statements).map(({ sql, values }) => inline(sql, values) + ';\n').join(''));
       await wrangler(root, ['--file=' + file, '--yes']);
     } finally {
       rmSync(directory, { recursive: true, force: true });

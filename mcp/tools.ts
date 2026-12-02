@@ -137,7 +137,8 @@ function latestBalance(data: Ledger, assetId: string) {
   return point ? { date: point.date, cents: point.cents } : null;
 }
 
-function conflict() {
+/** The error for a ledger that changed since the preview; the caller throws it. */
+function conflictError() {
   return new Error(new ConflictError().message + ' Vraag een nieuwe voorvertoning op.');
 }
 
@@ -158,7 +159,7 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
     const errors = preview.rows.filter(row => row.status === 'invalid').map(row => `${row.date}: ${row.error}`);
     throw new Error(`Er is niets opgeslagen, want ${counts.invalid === 1 ? 'één regel is' : counts.invalid + ' regels zijn'} ongeldig:\n` + errors.join('\n'));
   }
-  if (request.revisie !== stored.revision) { throw conflict(); }
+  if (request.revisie !== stored.revision) { throw conflictError(); }
   const outcome = { post: summary, added: counts.new, overwritten: counts.overwrite, skipped: counts.skip };
   if (!preview.applied) {
     return { saved: false, revisie: stored.revision, ...outcome, latest: latestBalance(stored.data, asset.id) };
@@ -168,7 +169,7 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   let saved;
   try { saved = await saveLedger(db, userId, request.revisie, data); }
   catch (error) {
-    if (error instanceof ConflictError) { throw conflict(); }
+    if (error instanceof ConflictError) { throw conflictError(); }
     throw error;
   }
   return { saved: true, revisie: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };
