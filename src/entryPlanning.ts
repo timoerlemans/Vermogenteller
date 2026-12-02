@@ -1,4 +1,4 @@
-import { activeOn, applyRound, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { activeOn, amortize, applyRound, type BalanceEntry, closeAsset, contributionEntry, debitDates, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger, type Measurement } from './ledger.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
 export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string };
@@ -9,6 +9,8 @@ export type ContributionField = { kind: 'hidden' } | { kind: 'aggregate'; from: 
   kind: 'input';
   draft: ContributionDraft;
   suggested?: boolean;
+  /** Proposed from the monthly payment of a loan. */
+  calculated?: boolean;
   /** The 'zero' choice is offered as calculating the return automatically. */
   automatic?: boolean;
   split?: { from: string; to: string; cents: number; remaining?: number; error?: string };
@@ -31,11 +33,14 @@ type ContributionDefaults = {
   /** Offers 'zero' as an automatic return and, for a new balance, picks it by default. */
   automatic?: boolean;
   newBalance?: boolean;
+  /** The amount paid on a loan since the previous balance, which goes before the previous period's contribution. */
+  calculated?: number;
 };
 
 /** The contribution used while the user has not chosen one, and whether it was proposed from the previous period. */
 function defaultContribution(data: Ledger, asset: Asset, date: string, unsaved: boolean, defaults: ContributionDefaults) {
   if (!unsaved) { return { cents: undefined, suggested: false }; }
+  if (defaults.calculated !== undefined) { return { cents: defaults.calculated, suggested: false, calculated: true }; }
   const suggestion = defaults.suggest ? lastContribution(data, asset.id, date) : undefined;
   if (suggestion !== undefined) { return { cents: suggestion, suggested: true }; }
   return { cents: defaults.automatic && defaults.newBalance ? 0 : undefined, suggested: false };
@@ -59,7 +64,8 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   }
 
   const draft = input ?? initialContribution(entry.saved ?? fallback.cents);
-  const labels = { ...(!input && fallback.suggested ? { suggested: true } : {}), ...(automatic ? { automatic } : {}) };
+  const labels = { ...(!input && fallback.suggested ? { suggested: true } : {}), ...(!input && 'calculated' in fallback ? { calculated: true } : {}),
+    ...(automatic ? { automatic } : {}) };
   if (!entry.split) { return { field: { kind: 'input', draft, ...labels }, read }; }
 
   const { from, to, cents, preview } = entry.split;
@@ -70,6 +76,23 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   } catch { /* The amount can be incomplete while typing. */ }
 
   return { field: { kind: 'input', draft, ...labels, split: { from, to, cents, ...result } }, read };
+}
+
+/** The balance and payments of a loan since the previous balance, when the user has not entered anything later yet. */
+function loanProposal(asset: Asset, date: string, points: Measurement[]) {
+  const previous = points.findLast(row => row.date < date);
+  if (!asset.loan || asset.closedOn || !isDate(date) || !previous || previous.cents <= 0 || points.some(row => row.date >= date)) { return; }
+  const result = amortize(asset.loan, previous, date);
+  if (!result.debits || !result.complete) { return; }
+  const last = debitDates(asset.loan, previous.date, date)[result.debits - 1];
+  const payment = asset.loan.terms.findLast(term => term.from <= last)!.payment;
+  return { ...result, payment };
+}
+
+/** Whether the monthly payment of this loan is debited on the date itself. */
+function isDebitDay(asset: Asset, date: string) {
+  // 'YYYY-MM-00' sorts before every day of the month, so this lists the debits of the month up to the date.
+  return !!asset.loan && isDate(date) && debitDates(asset.loan, date.slice(0, 8) + '00', date).at(-1) === date;
 }
 
 function splitError(field?: ContributionField) {
@@ -86,8 +109,10 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const existing = points.find(row => row.date === date);
     const previous = points.findLast(row => row.date < date);
     const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined;
-    const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : '');
-    const contribution = planContribution(data, asset, date, draft?.contribution, { suggest: true, automatic: true, newBalance: !existing });
+    const proposal = loanProposal(asset, date, points);
+    const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : proposal ? inputCents(proposal.cents) : '');
+    const contribution = planContribution(data, asset, date, draft?.contribution,
+      { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
     const field = contribution.field;
     const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
     const flow = attempt(contribution.read);
@@ -95,9 +120,13 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
       ? netChange(asset, previous.cents, cents) - flow : null;
     return {
-      row: { asset, previous, balance, contribution: field, gain, flow: typeof flow === 'number' ? flow : null },
+      row: {
+        asset, previous, balance, contribution: field, gain, flow: typeof flow === 'number' ? flow : null,
+        ...(proposal ? { calculated: { debits: proposal.debits, payment: proposal.payment } } : {}),
+        debitDay: isDebitDay(asset, date),
+      },
       edit(): Edit | undefined {
-        if (draft?.balance === undefined && draft?.contribution === undefined) { return; }
+        if (draft?.balance === undefined && draft?.contribution === undefined && !proposal) { return; }
         if (!balance.trim()) {
           if (draft?.contribution !== undefined) { throw new Error('Vul ook het saldo in voor ' + asset.name + '.'); }
           return;

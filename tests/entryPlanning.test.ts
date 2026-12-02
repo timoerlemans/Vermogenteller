@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
-import { addAsset, applyRound, blank, inputCents, noteOn, type Ledger } from '../src/ledger.ts';
+import { addAsset, applyRound, blank, inputCents, noteOn, setLoan, type Ledger, type LoanTerm } from '../src/ledger.ts';
 
 const firstDate = '2026-01-31';
 const splitDate = '2026-02-28';
@@ -221,4 +221,52 @@ test('de snelkeuze vult 31-12 van elk jaar in', () => {
   assert.equal(yearEndLines(2022, 2024), '31-12-2022\t\n31-12-2023\t\n31-12-2024\t');
   assert.throws(() => yearEndLines(2025, 2024), /beginjaar/);
   assert.throws(() => yearEndLines(Number.NaN, 2024), /beginjaar/);
+});
+
+function withLoan(cents = 20_000_000, term: LoanTerm = { from: '2026-01-01', rate: 3875, payment: 100_000 }): Ledger {
+  const data = addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-15', cents);
+  return setLoan(data, 'house', { method: 'nominal', debitDay: 1, terms: [term] });
+}
+
+test('Bijwerken stelt voor een lening de berekende stand en inleg voor', () => {
+  const plan = planUpdate(withLoan(), '2026-03-01', {});
+  const row = rowOf(plan, 'house')!;
+  assert.equal(row.balance, inputCents(19_929_052));
+  assert.equal(row.contribution.kind, 'input');
+  assert.deepEqual(row.contribution.draft, { mode: 'amount', amount: inputCents(200_000) });
+  assert.equal(row.contribution.calculated, true);
+  assert.deepEqual(row.calculated, { debits: 2, payment: 100_000 });
+  assert.equal(row.debitDay, true);
+  const saved = plan.apply();
+  assert.deepEqual(saved.measurements.find(m => m.date === '2026-03-01'), { assetId: 'house', date: '2026-03-01', cents: 19_929_052 });
+  assert.deepEqual(saved.contributions, [{ assetId: 'house', from: '2026-01-15', to: '2026-03-01', cents: 200_000 }]);
+});
+
+test('een aangepaste stand verliest de berekende markering niet voor de inleg', () => {
+  const row = rowOf(planUpdate(withLoan(), '2026-03-01', { house: { balance: '199.000,00' } }), 'house')!;
+  assert.equal(row.balance, '199.000,00');
+  assert.equal(row.contribution.kind, 'input');
+  assert.deepEqual(row.contribution.draft, { mode: 'amount', amount: inputCents(200_000) });
+  assert.equal(row.contribution.calculated, true);
+});
+
+test('geen voorstel zonder afschrijving, vóór de eerste periode, bij een latere stand of een gesloten post', () => {
+  const later = applyRound(withLoan(), '2026-04-01', [{ assetId: 'house', cents: 19_800_000 }]);
+  const cases: [Ledger, string][] = [
+    [withLoan(), '2026-01-20'],
+    [withLoan(20_000_000, { from: '2026-04-01', rate: 3875, payment: 100_000 }), '2026-03-01'],
+    [later, '2026-03-01'],
+    [withLoan(0), '2026-03-01'],
+  ];
+  for (const [data, date] of cases) {
+    const row = rowOf(planUpdate(data, date, {}), 'house')!;
+    assert.equal(row.balance, '', date);
+    assert.equal(row.calculated, undefined, date);
+    assert.equal(row.contribution.kind === 'input' ? row.contribution.calculated : undefined, undefined, date);
+  }
+});
+
+test('Bijwerken bewaart zonder wijziging de voorgestelde stand van een lening', () => {
+  const saved = planUpdate(withLoan(), '2026-03-01', {}).apply();
+  assert.equal(saved.measurements.find(m => m.date === '2026-03-01')?.cents, 19_929_052);
 });
