@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, parseRate, setLoan, signed, today, inputCents, type Asset, type InterestMethod, type Kind, type Ledger, type Loan, type Measurement } from './ledger.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, parseRate, projectLoan, rateLabel, setLoan, signed, today, inputCents, type Asset, type InterestMethod, type Kind, type Ledger, type Loan, type Measurement } from './ledger.ts';
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
-function Amount({ label, value, onChange, required = false }: {
-  label: string; value: string; onChange: (value: string) => void; required?: boolean;
+const monthLabel = (date: string) => new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
+
+function Amount({ label, value, onChange, required = false, calculated = false }: {
+  label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean;
 }) {
-  return <label className="field"><span>{label}</span><div className="amount-input"><span aria-hidden="true">€</span>
+  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '')}><span aria-hidden="true">€</span>
     <input inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} placeholder="0,00" required={required} />
   </div></label>;
 }
@@ -65,7 +67,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
 function ContributionField({ field, debt = false, onChange }: {
   field: ContributionFieldPlan; debt?: boolean; onChange: (draft: ContributionDraft) => void;
 }) {
-  const label = debt ? 'Netto-aflossing' : 'Netto-inleg';
+  const label = debt ? 'Betaald (aflossing + rente)' : 'Netto-inleg';
   if (field.kind === 'hidden') { return null; }
   if (field.kind === 'aggregate') { return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>; }
   const { draft, split } = field;
@@ -74,10 +76,12 @@ function ContributionField({ field, debt = false, onChange }: {
     <label className="field">{label}<select aria-label={label} value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
       <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option><option value="amount">Bedrag invoeren</option>
     </select></label>
-    {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required />}
-    <p className="field-note">{debt ? 'Afgelost min opnieuw geleend. Een negatief bedrag betekent dat je meer hebt geleend.'
+    {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
+      calculated={field.calculated} />}
+    <p className="field-note">{debt ? 'Wat je in deze periode hebt betaald. Daalt de schuld minder, dan is het verschil rente.'
       : 'Ingelegd min opgenomen. Een negatief bedrag betekent dat je meer hebt opgenomen.'}
-      {field.suggested && ' Voorgesteld op basis van de vorige periode.'}</p>
+      {field.suggested && ' Voorgesteld op basis van de vorige periode.'}
+      {field.calculated && ' Berekend uit het maandbedrag.'}</p>
     {split?.remaining !== undefined && <p className="field-note">Resterende inleg t/m {dateLabel(split.to)} is {euros(split.remaining)}.</p>}
     {split?.error && <p className="error" role="alert">{split.error}</p>}
     {split && draft.mode === 'unknown' && <p className="field-note">Het rendement over de oorspronkelijke periode blijft beschikbaar.</p>}
@@ -124,14 +128,17 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
   if (!plan.rows.length) { return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>; }
   return <form onSubmit={submit}>
     <div className="entry-grid">
-      {plan.rows.map(({ asset, previous, balance, contribution, gain }) => (
+      {plan.rows.map(({ asset, previous, balance, contribution, gain, calculated, debitDay }) => (
         <article key={asset.id} className="panel entry-card">
           <div className="entry-heading"><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2><p>{kinds[asset.kind]}</p></div></div>
           <p className="entry-last">{previous
             ? <>Vorige stand <strong>{euros(previous.cents)}</strong> op {dateLabel(previous.date)}</>
             : 'Geen eerdere stand op deze peildatum.'}</p>
           <Amount label={isDebt(asset.kind) ? 'Openstaande schuld' : 'Saldo op de peildatum'} value={balance}
-            onChange={value => changeDraft(asset.id, { balance: value })} />
+            calculated={!!calculated && drafts[asset.id]?.balance === undefined} onChange={value => changeDraft(asset.id, { balance: value })} />
+          {calculated && drafts[asset.id]?.balance === undefined && <p className="field-note">{'Berekend: ' + calculated.debits +
+            (calculated.debits === 1 ? ' afschrijving' : ' afschrijvingen') + ' van ' + euros(calculated.payment) + ' sinds de vorige stand.'}</p>}
+          {debitDay && <p className="field-note">Op deze dag wordt het maandbedrag afgeschreven. Vul de stand ná de afschrijving in.</p>}
           <ContributionField field={contribution} debt={isDebt(asset.kind)}
             onChange={value => changeDraft(asset.id, { contribution: value })} />
           {gain !== null && <p className={'entry-gain ' + (gain < 0 ? 'negative' : 'positive')}>
@@ -180,16 +187,22 @@ export function Assets({ data, add, edit, save, preview }: {
       const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
       const position = group.indexOf(asset);
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);
+      const projection = asset.loan && !asset.closedOn ? projectLoan(asset.loan, points[0], today()) : null;
+      const rate = asset.loan?.terms.findLast(term => term.from <= today())?.rate;
       return <details className="panel asset-details" key={asset.id}>
         <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
           <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
           {lifetime && <p className="asset-return">{isDebt(asset.kind)
-            ? <>Afgelost {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
+            ? <>Betaald {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
             : <>Ingelegd {signed(lifetime.contribution)} · Rendement <span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}
               {lifetime.pct !== null && ' (' + lifetime.pct.toLocaleString('nl-NL') + '%)'}</span></>}</p>}</div>
           <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
         </summary>
         <div className="asset-content">
+          {projection && <><h3>Verwacht</h3>
+            <ul className="holdings">{projection.at.map(row => <li key={row.years}><div><b>over {row.years} jaar</b></div><strong>{euros(row.cents)}</strong></li>)}</ul>
+            <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthLabel(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
+              : 'niet binnen 50 jaar afgelost'}{rate !== undefined && ' · rente ' + rateLabel(rate)}</p></>}
           <h3>Saldoverloop</h3>
           <ul className="holdings">{points.map(point => <li key={point.date}>
             <div><b>{dateLabel(point.date)}</b>{asset.closedOn === point.date && <span>Sluitingsstand</span>}</div><strong>{euros(point.cents)}</strong>
