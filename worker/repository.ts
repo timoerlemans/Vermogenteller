@@ -1,6 +1,6 @@
 import { blank, type Ledger, type Stored } from '../src/ledger.ts';
 import { fromRows, toRows, type AssetRow, type ContributionRow, type GoalAssetRow, type GoalRow, type LedgerRow,
-  type MeasurementRow, type NoteRow } from './rows.ts';
+  type LoanTermRow, type MeasurementRow, type NoteRow } from './rows.ts';
 
 /** The part of the D1 API that the storage uses; in tests node:sqlite fills this role. */
 export interface Statement {
@@ -39,16 +39,17 @@ export async function loadLedger(db: Database, user: string): Promise<Stored> {
     .bind(user).first<LedgerRow>();
   if (!ledger) { return { revision: 0, data: blank() }; }
   const rows = <T>(sql: string) => db.prepare(sql).bind(user).all<T>().then(result => result.results);
-  const [assets, measurements, contributions, notes, goals, goalAssets] = await Promise.all([
-    rows<AssetRow>('SELECT id, position, name, kind, availability, closed_on, color FROM assets WHERE user_id = ?'),
+  const [assets, measurements, contributions, loanTerms, notes, goals, goalAssets] = await Promise.all([
+    rows<AssetRow>('SELECT id, position, name, kind, availability, closed_on, color, interest_method, debit_day FROM assets WHERE user_id = ?'),
     rows<MeasurementRow>('SELECT asset_id, date, cents FROM measurements WHERE user_id = ? ORDER BY date, asset_id'),
     rows<ContributionRow>('SELECT asset_id, from_date, to_date, cents FROM contributions WHERE user_id = ? ORDER BY to_date, asset_id'),
+    rows<LoanTermRow>('SELECT asset_id, from_date, rate, payment_cents FROM loan_terms WHERE user_id = ?'),
     rows<NoteRow>('SELECT date, text FROM notes WHERE user_id = ? ORDER BY date'),
     rows<GoalRow>('SELECT id, position, name, cents FROM goals WHERE user_id = ?'),
     rows<GoalAssetRow>('SELECT goal_id, asset_id, position FROM goal_assets WHERE user_id = ?'),
   ]);
   const { revision, ...settings } = ledger;
-  return { revision, data: fromRows({ ledger: settings, assets, measurements, contributions, notes, goals, goalAssets }) };
+  return { revision, data: fromRows({ ledger: settings, assets, measurements, contributions, loanTerms, notes, goals, goalAssets }) };
 }
 
 /** Replaces the whole ledger in one transaction, but only if the revision still equals expected. */
@@ -63,7 +64,7 @@ export async function saveLedger(db: Database, user: string, expected: number, d
   const statements = [
     db.prepare('INSERT INTO revision_guard (user_id, ok) VALUES (?, COALESCE((SELECT revision FROM ledgers WHERE user_id = ?), 0) = ?)')
       .bind(user, user, expected),
-    ...['goal_assets', 'goals', 'notes', 'contributions', 'measurements', 'assets']
+    ...['goal_assets', 'goals', 'notes', 'contributions', 'measurements', 'loan_terms', 'assets']
       .map(table => db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(user)),
     db.prepare(`INSERT INTO ledgers (user_id, revision, rhythm, chart, include_debt_return, milestone_step) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT (user_id) DO UPDATE SET revision = excluded.revision, rhythm = excluded.rhythm, chart = excluded.chart,
@@ -71,6 +72,7 @@ export async function saveLedger(db: Database, user: string, expected: number, d
       updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`)
       .bind(user, revision, rows.ledger.rhythm, rows.ledger.chart, rows.ledger.include_debt_return, rows.ledger.milestone_step),
     ...rows.assets.map(row => insert('assets', row)),
+    ...rows.loanTerms.map(row => insert('loan_terms', row)),
     ...rows.measurements.map(row => insert('measurements', row)),
     ...rows.contributions.map(row => insert('contributions', row)),
     ...rows.notes.map(row => insert('notes', row)),

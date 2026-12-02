@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, moveAsset } from '../src/ledger.ts';
+import { blank, moveAsset, setLoan } from '../src/ledger.ts';
 import { ConflictError, loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample, sorted } from './fixtures.ts';
@@ -26,6 +26,15 @@ test('een administratie komt ongewijzigd terug uit de database', async () => {
   assert.equal(stored.revision, 1);
   assert.deepEqual(sorted(stored.data), sorted(data));
   assert.deepEqual(stored.data.assets.map(asset => asset.id), data.assets.map(asset => asset.id));
+});
+
+test('een lening verdwijnt uit D1 als je hem weghaalt', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  await saveLedger(db, user, 0, sample());
+  await saveLedger(db, user, 1, setLoan(sample(), 'loan', undefined));
+  assert.equal((await loadLedger(db, user)).data.assets.find(asset => asset.id === 'loan')?.loan, undefined);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS count FROM loan_terms').get()?.count, 0);
 });
 
 test('opslaan met een verouderde revisie wordt geweigerd en verandert niets', async () => {

@@ -1,10 +1,13 @@
-import { addAsset, applyRound, blank, closeAsset, editAsset, setNote, type Ledger } from '../src/ledger.ts';
+import { addAsset, applyRound, blank, closeAsset, editAsset, setLoan, setNote, type Ledger } from '../src/ledger.ts';
 
 export function sample(): Ledger {
   let data = addAsset(blank(), { id: 'save', name: 'Spaarrekening', kind: 'savings', availability: 'locked' }, '2026-01-31', 500_000);
   data = addAsset(data, { id: 'loan', name: '=Studieschuld', kind: 'debt' }, '2026-01-31', 1_000_000);
   data = addAsset(data, { id: 'fund', name: 'Fonds; "groei"', kind: 'investment' }, '2026-01-31', 200_000);
   data = editAsset(data, 'fund', { name: 'Fonds; "groei"', color: '#336699' });
+  data = setLoan(data, 'loan', { method: 'effective', debitDay: 0, terms: [
+    { from: '2026-01-01', rate: 1_500, payment: 5_000 }, { from: '2027-01-01', rate: 2_750, payment: 7_500 },
+  ] });
   data = applyRound(data, '2026-02-28', [
     { assetId: 'save', cents: 560_000, contribution: 50_000 },
     { assetId: 'loan', cents: 990_000, contribution: 12_000 },
