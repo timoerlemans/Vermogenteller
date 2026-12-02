@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, validate, type Ledger } from '../src/ledger.ts';
-import { deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts';
+import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
+import { chartSeriesOf, deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -189,4 +189,36 @@ test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur'
   assert.deepEqual(thisMonth(data, '2026-04-30'), {
     month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
   });
+});
+
+test('de vermogensgrafiek bevat per peildatum ook liquide en direct beschikbare middelen', () => {
+  const withSavings = addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
+  const withHouse = addAsset(withSavings, { id: 'house', name: 'Woning', kind: 'property' }, '2025-12-31', 100_000);
+  const data = addAsset(withHouse, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000);
+  const view = deriveOverview(data, '2026-01-31', 3, '');
+  assert.deepEqual(view.chart.map(({ date, total, liquid, direct }) => ({ date, total, liquid, direct })), [
+    { date: '2025-12-31', total: 117_000, liquid: 19_000, direct: 5_000 },
+    { date: '2026-01-31', total: 118_000, liquid: 20_000, direct: 5_000 },
+  ]);
+});
+
+test('liquide en direct in de grafiek volgen een afwijkende beschikbaarheid, net als de kaarten', () => {
+  const withLocked = addAsset(investmentHistory(), { id: 'deposit', name: 'Deposito', kind: 'savings', availability: 'locked' }, '2025-12-31', 7_000);
+  const data = addAsset(withLocked, { id: 'fund-direct', name: 'Direct fonds', kind: 'investment', availability: 'direct' }, '2025-12-31', 3_000);
+  const view = deriveOverview(data, '2026-01-31', 3, '');
+  assert.deepEqual(view.chart.map(({ date, liquid, direct }) => ({ date, liquid, direct })), [
+    { date: '2025-12-31', liquid: 17_000, direct: 3_000 },
+    { date: '2026-01-31', liquid: 18_000, direct: 3_000 },
+  ]);
+  for (const point of view.chart) {
+    const card = snapshot(data, point.date);
+    assert.deepEqual([point.total, point.liquid, point.direct], [card.total, card.liquid, card.direct]);
+  }
+});
+
+test('een opgeslagen grafiekreeks wordt teruggelezen en valt anders terug op totaal', () => {
+  assert.equal(chartSeriesOf('liquid'), 'liquid');
+  assert.equal(chartSeriesOf('direct'), 'direct');
+  assert.equal(chartSeriesOf(null), 'total');
+  assert.equal(chartSeriesOf('debt'), 'total');
 });

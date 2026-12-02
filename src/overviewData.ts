@@ -1,6 +1,13 @@
 import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts';
 
 export type OverviewRange = 3 | 6 | 12 | 'all';
+/** The values the wealth chart can show; each is a field of every point in `deriveOverview(...).chart`. */
+export const chartSeriesKeys = ['total', 'liquid', 'direct'] as const;
+export type ChartSeries = (typeof chartSeriesKeys)[number];
+/** Reads a stored series choice back, falling back to total wealth for anything unknown. */
+export function chartSeriesOf(value: string | null): ChartSeries {
+  return chartSeriesKeys.find(key => key === value) ?? 'total';
+}
 type Month = { month: string; contribution: number | null; gain: number | null };
 
 function firstDate(date: string, range: OverviewRange, dates: string[]) {
@@ -66,7 +73,8 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
 
   const chart = dates.filter(point => point >= from).map(point => {
     const values = snapshot(data, point);
-    return { date: point, total: values.total, debt: values.debts };
+    const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct };
+    return { date: point, ...series, debt: values.debts };
   });
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
