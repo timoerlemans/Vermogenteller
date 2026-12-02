@@ -170,6 +170,77 @@ export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): 
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
 }
 
+function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function debitIn(loan: Loan, year: number, month: number) {
+  let day = Math.min(loan.debitDay || 31, daysInMonth(year, month));
+  if (loan.debitDay === 0) {
+    while ([0, 6].includes(new Date(Date.UTC(year, month - 1, day)).getUTCDay())) { day--; }
+  }
+  return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+/** The debit dates d with after < d <= through, in ascending order. */
+export function debitDates(loan: Loan, after: string, through: string) {
+  const dates: string[] = [];
+  let year = Number(after.slice(0, 4));
+  let month = Number(after.slice(5, 7));
+  while (true) {
+    const date = debitIn(loan, year, month);
+    if (date > through) { return dates; }
+    if (date > after) { dates.push(date); }
+    month++;
+    if (month > 12) { month = 1; year++; }
+  }
+}
+
+function monthlyRate(loan: Loan, rate: number) {
+  const annual = rate / 100_000;
+  return loan.method === 'nominal' ? annual / 12 : (1 + annual) ** (1 / 12) - 1;
+}
+
+export type Amortization = { cents: number; paid: number; debits: number; paidOffOn?: string; complete: boolean };
+
+/** Applies every debit after start through the given date: a whole month of interest, then the monthly payment. */
+export function amortize(loan: Loan, start: { date: string; cents: number }, through: string): Amortization {
+  let cents = start.cents;
+  let paid = 0;
+  let debits = 0;
+  for (const date of debitDates(loan, start.date, through)) {
+    const term = loan.terms.findLast(row => row.from <= date);
+    if (!term) { return { cents, paid, debits, complete: false }; }
+    const interest = Math.round(cents * monthlyRate(loan, term.rate));
+    debits++;
+    if (term.payment >= cents + interest) {
+      return { cents: 0, paid: paid + cents + interest, debits, paidOffOn: date, complete: true };
+    }
+    cents += interest - term.payment;
+    paid += term.payment;
+  }
+  return { cents, paid, debits, complete: true };
+}
+
+export type LoanProjection = { at: { years: 1 | 5 | 10; cents: number }[]; paidOffOn?: string };
+export const projectionYears = 50;
+
+function addYears(date: string, years: number) {
+  const year = Number(date.slice(0, 4)) + years;
+  const month = Number(date.slice(5, 7));
+  const day = Math.min(Number(date.slice(8, 10)), daysInMonth(year, month));
+  return year + date.slice(4, 8) + String(day).padStart(2, '0');
+}
+
+/** The expected balance 1, 5 and 10 years after from, continuing the last term, and the payoff date within 50 years. */
+export function projectLoan(loan: Loan, start: { date: string; cents: number }, from: string): LoanProjection | null {
+  const first = debitDates(loan, start.date, addYears(start.date, 1))[0];
+  if (start.cents === 0 || !first || !loan.terms.some(row => row.from <= first)) { return null; }
+  const at = ([1, 5, 10] as const).map(years => ({ years, cents: amortize(loan, start, addYears(from, years)).cents }));
+  const paidOffOn = amortize(loan, start, addYears(from, projectionYears)).paidOffOn;
+  return { at, ...(paidOffOn ? { paidOffOn } : {}) };
+}
+
 function validCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 100_000_000_000_000;
 }
