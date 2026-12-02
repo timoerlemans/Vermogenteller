@@ -68,7 +68,7 @@ test('een schuldenvrij doel toont het openstaande bedrag op de gekozen peildatum
   const data = applyRound(paidOff, '2026-04-01', [{ assetId: 'mortgage', cents: 0 }]);
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }];
   for (const [date, amount, pct] of [['2026-01-15', null, null], ['2026-02-15', 15_000, 0],
-    ['2026-03-15', 10_000, 33], ['2026-04-01', 0, 100]] as const) {
+    ['2026-03-15', 10_000, 33.3], ['2026-04-01', 0, 100]] as const) {
     const goal = deriveOverview(data, date, 3, '').goals[0];
     assert.equal(goal.value, amount);
     assert.equal(goal.remaining, amount);
@@ -93,7 +93,23 @@ test('de voortgang van een schuldenvrij doel bereikt pas 100 procent bij een nul
   const data = applyRound(borrowed, '2026-03-01', [{ assetId: 'loan', cents: 1 }]);
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }];
   assert.equal(deriveOverview(data, '2026-01-01', 3, '').goals[0].pct, 100);
-  assert.equal(deriveOverview(data, '2026-03-01', 3, '').goals[0].pct, 99);
+  assert.equal(deriveOverview(data, '2026-03-01', 3, '').goals[0].pct, 99.9);
+});
+
+test('een kleine aflossing telt mee met één decimaal en het afgeloste bedrag', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-10-31', 1_000_000);
+  const data = applyRound(start, '2026-11-30', [{ assetId: 'loan', cents: 997_000 }]);
+  data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }];
+  const goal = deriveOverview(data, '2026-11-30', 3, '').goals[0];
+  assert.equal(goal.kind, 'debt-free');
+  assert.equal(goal.pct, 0.3);
+  assert.equal(goal.kind === 'debt-free' ? goal.repaid : null, 3_000);
+});
+
+test('een spaardoel toont het percentage met één decimaal', () => {
+  const data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-01', 3_333);
+  data.preferences.goals = [{ id: 'buffer', name: 'Buffer', cents: 10_000, assetIds: ['cash'] }];
+  assert.equal(deriveOverview(data, '2026-01-01', 3, '').goals[0].pct, 33.3);
 });
 
 function statementLedger() {

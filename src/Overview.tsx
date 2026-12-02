@@ -247,11 +247,12 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                   : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
               {goal.pct !== null && <>
                 <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
-                <div className="goal-meta"><b>{goal.pct}% afgelost</b><span>Hoogste schuldstand {euros(goal.peak)}</span></div>
+                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({goal.pct.toLocaleString('nl-NL')}%)</b>
+                  <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
               </>}</>
             : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
               <progress max={100} value={Math.min(100, Math.max(goal.pct, 0))} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
-              <div className="goal-meta"><b>{goal.pct}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
+              <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
           <p>{goal.assetNames.join(', ')}</p>
         </section>)}
         {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}

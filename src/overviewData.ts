@@ -36,6 +36,11 @@ function monthlySeries(data: Ledger, from: string, date: string): Month[] {
   return months;
 }
 
+/** A share as a percentage with one decimal. */
+function percent(part: number, whole: number) {
+  return Math.round(part / whole * 1000) / 10;
+}
+
 function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string) {
   const changes = new Map<string, number>();
   for (const id of assetIds) {
@@ -91,12 +96,12 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
       const known = assets.every(asset => !activeOn(asset, date) || balance.rows.some(row => row.id === asset.id));
       const remaining = known ? balance.debts : null;
       const peak = peakDebtThrough(data, goal.assetIds, date);
-      const pct = remaining === null ? null : remaining === 0 ? 100
-        : Math.min(99, Math.round((peak - remaining) / peak * 100));
-      return { ...detail, kind: 'debt-free' as const, value: remaining, remaining, pct, peak };
+      const repaid = remaining === null ? null : Math.max(0, peak - remaining);
+      const pct = remaining === null ? null : remaining === 0 ? 100 : Math.min(99.9, percent(peak - remaining, peak));
+      return { ...detail, kind: 'debt-free' as const, value: remaining, remaining, pct, peak, repaid };
     }
     const value = balance.total;
-    const pct = Math.round(value / goal.cents * 100);
+    const pct = percent(value, goal.cents);
     return { ...detail, kind: 'savings' as const, value, pct, remaining: Math.max(0, goal.cents - value) };
   });
 
