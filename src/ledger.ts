@@ -20,7 +20,13 @@ export function defaultAvailability(kind: Kind): Availability {
   return 'locked';
 }
 
-export type Asset = { id: string; name: string; kind: Kind; availability?: Availability; closedOn?: string; color?: string };
+export type InterestMethod = 'nominal' | 'effective';
+/** One period of a loan: from this date on, the annual rate in thousandths of a percent and the monthly payment in cents. */
+export type LoanTerm = { from: string; rate: number; payment: number };
+/** debitDay 0 means the last working day (Monday to Friday) of the month; 1 to 31 is a fixed day, capped at the month's end. */
+export type Loan = { method: InterestMethod; debitDay: number; terms: LoanTerm[] };
+export const maxRate = 30_000;
+export type Asset = { id: string; name: string; kind: Kind; availability?: Availability; closedOn?: string; color?: string; loan?: Loan };
 export type Measurement = { assetId: string; date: string; cents: number };
 export type Contribution = { assetId: string; from: string; to: string; cents: number };
 export type Goal = { id: string; name: string; cents: number; assetIds: string[] };
@@ -114,6 +120,56 @@ export function parseCents(raw: string) {
   return cents || 0;
 }
 
+const rateError = 'Vul de rente in als percentage met hoogstens drie decimalen, bijvoorbeeld 3,875.';
+
+/** Reads a percentage such as 3,875 or 3.875 into thousandths of a percent, without floating point rounding. */
+export function parseRate(raw: string) {
+  const match = /^(\d{1,2})(?:[.,](\d{1,3}))?$/.exec(raw.trim());
+  if (!match) { throw new Error(rateError); }
+  const rate = Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(3, '0'));
+  if (rate > maxRate) { throw new Error(rateError); }
+  return rate;
+}
+
+export function rateLabel(rate: number) {
+  const whole = Math.floor(rate / 1000);
+  const fraction = String(rate % 1000).padStart(3, '0').replace(/0+$/, '');
+  return whole + (fraction ? ',' + fraction : '') + '%';
+}
+
+function validLoan(value: unknown): value is Loan {
+  if (!record(value) || (value.method !== 'nominal' && value.method !== 'effective') ||
+      !Number.isInteger(value.debitDay) || (value.debitDay as number) < 0 || (value.debitDay as number) > 31 ||
+      !Array.isArray(value.terms) || !value.terms.length) { return false; }
+  let previous = '';
+  for (const term of value.terms) {
+    if (!record(term) || !isDate(term.from) || term.from <= previous ||
+        !Number.isInteger(term.rate) || (term.rate as number) < 0 || (term.rate as number) > maxRate ||
+        !validCents(term.payment) || term.payment < 0) { return false; }
+    previous = term.from;
+  }
+  return true;
+}
+
+function cleanLoan(loan: Loan): Loan {
+  return { method: loan.method, debitDay: loan.debitDay, terms: loan.terms.map(term => ({ from: term.from, rate: term.rate, payment: term.payment })) };
+}
+
+export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): Ledger {
+  const asset = data.assets.find(row => row.id === assetId);
+  if (!asset) { throw new Error('Deze post bestaat niet meer.'); }
+  const updated = { ...asset };
+  if (loan) {
+    if (!isDebt(asset.kind)) { throw new Error('Rente en maandbedrag horen alleen bij een hypotheek of schuld.'); }
+    const sorted = { ...loan, terms: [...loan.terms].sort((a, b) => a.from.localeCompare(b.from)) };
+    if (!validLoan(sorted)) { throw new Error('Controleer de rente en het maandbedrag: elke periode heeft een eigen ingangsdatum, een rente tot 30% en een maandbedrag van € 0 of meer.'); }
+    updated.loan = cleanLoan(sorted);
+  } else {
+    delete updated.loan;
+  }
+  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
+}
+
 function validCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 100_000_000_000_000;
 }
@@ -163,6 +219,7 @@ export function changeCategory(data: Ledger, assetId: string, kind: Kind, availa
   const updated = { ...asset, kind };
   if (availability && !isDebt(kind)) { updated.availability = availability; }
   else { delete updated.availability; }
+  if (!isDebt(kind)) { delete updated.loan; }
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
 }
 
@@ -509,9 +566,11 @@ export function validate(value: unknown): Ledger {
     if (!record(row) || !nonempty(row.id) || assets.has(row.id) || !nonempty(row.name) ||
         typeof row.kind !== 'string' || !Object.hasOwn(kinds, row.kind) ||
         (row.availability !== undefined && (typeof row.availability !== 'string' || !Object.hasOwn(availabilityLabels, row.availability) || isDebt(row.kind as Kind))) ||
-        (row.closedOn !== undefined && !isDate(row.closedOn)) || (row.color !== undefined && !isColor(row.color))) { throw error; }
+        (row.closedOn !== undefined && !isDate(row.closedOn)) || (row.color !== undefined && !isColor(row.color)) ||
+        (row.loan !== undefined && (!isDebt(row.kind as Kind) || !validLoan(row.loan)))) { throw error; }
     assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.availability ? { availability: row.availability as Availability } : {}),
-      ...(row.closedOn ? { closedOn: row.closedOn } : {}), ...(row.color ? { color: row.color } : {}) });
+      ...(row.closedOn ? { closedOn: row.closedOn } : {}), ...(row.color ? { color: row.color } : {}),
+      ...(row.loan ? { loan: cleanLoan(row.loan as Loan) } : {}) });
   }
   const measurements: Measurement[] = [];
   const dates = new Map<string, Map<string, number>>();
