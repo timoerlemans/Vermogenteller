@@ -123,6 +123,37 @@ test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendemen
   assert.equal(unknown.rows.find(row => row.asset.id === 'cash')?.gain, null);
 });
 
+test('Bijwerken berekent het rendement standaard automatisch als er geen eerdere inleg is', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, '2026-04-30', { cash: { balance: '1050' }, fund: { balance: '3100' } });
+  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
+  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'zero', amount: '' } });
+  assert.deepEqual([cash.flow, cash.gain], [0, 5_000]);
+  const fund = plan.rows.find(row => row.asset.id === 'fund')!;
+  assert.equal(fund.contribution.kind === 'input' && fund.contribution.suggested, true);
+  assert.deepEqual([fund.flow, fund.gain], [90_000, -80_000]);
+  const saved = plan.apply().contributions.filter(row => row.to === '2026-04-30')
+    .map(row => [row.assetId, row.cents]).sort();
+  assert.deepEqual(saved, [['cash', 0], ['fund', 90_000]]);
+});
+
+test('Bijwerken laat een bestaande stand met onbekende inleg onbekend', () => {
+  const data = applyRound(withPeriod(90_000), '2026-04-30', [{ assetId: 'cash', cents: 105_000, contribution: null }]);
+  const plan = planUpdate(data, '2026-04-30', { cash: { balance: '1060' } });
+  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
+  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
+  assert.equal(cash.gain, null);
+  assert.deepEqual(plan.apply().contributions, data.contributions);
+});
+
+test('Bijwerken laat bij het splitsen van een inlegperiode de inleg standaard onbekend', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, splitDate, { fund: { balance: '2500' } });
+  const field = plan.rows.find(row => row.asset.id === 'fund')?.contribution;
+  assert.equal(field?.kind === 'input' && field.draft.mode, 'unknown');
+  assert.deepEqual(plan.apply().contributions, data.contributions);
+});
+
 test('Bijwerken bewaart alleen een gewijzigde notitie', () => {
   const data = withPeriod(90_000);
   assert.throws(() => planUpdate(data, lastDate, {}, '').apply(), /minstens één/);

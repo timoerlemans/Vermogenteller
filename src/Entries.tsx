@@ -72,7 +72,7 @@ function ContributionField({ field, debt = false, onChange }: {
   return <div className="flow-fields">
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
     <label className="field">{label}<select aria-label={label} value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
-      <option value="unknown">Weet ik niet</option><option value="zero">€ 0</option><option value="amount">Bedrag invoeren</option>
+      <option value="zero">Bereken rendement automatisch</option><option value="unknown">Weet ik niet</option><option value="amount">Bedrag invoeren</option>
     </select></label>
     {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required />}
     <p className="field-note">{debt ? 'Afgelost min opnieuw geleend. Een negatief bedrag betekent dat je meer hebt geleend.'

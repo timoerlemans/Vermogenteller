@@ -22,22 +22,25 @@ function lastContribution(data: Ledger, assetId: string, date: string) {
     .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents;
 }
 
-function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft, suggest = false): {
+function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft, suggest = false, automatic = false): {
   field: ContributionField;
   read: () => number | null | undefined;
 } {
   const entry = contributionEntry(data, asset, date);
   if (entry.kind !== 'input') { return { field: entry, read: () => undefined }; }
   // Without a stored contribution we suggest the amount of the previous period, like a fixed monthly contribution.
-  const suggestion = suggest && !entry.split && entry.saved === undefined ? lastContribution(data, asset.id, date) : undefined;
+  const open = !entry.split && entry.saved === undefined;
+  const suggestion = suggest && open ? lastContribution(data, asset.id, date) : undefined;
+  // Otherwise a new balance counts the whole change as return, unless the user picks 'Weet ik niet'.
+  const fallback = suggestion ?? (automatic && open ? 0 : undefined);
 
   function read() {
-    if (!input) { return suggestion; }
+    if (!input) { return fallback; }
     if (input.mode === 'unknown') { return null; }
     return input.mode === 'zero' ? 0 : parseCents(input.amount);
   }
 
-  const draft = input ?? initialContribution(entry.saved ?? suggestion);
+  const draft = input ?? initialContribution(entry.saved ?? fallback);
   if (!entry.split) { return { field: { kind: 'input', draft, ...(!input && suggestion !== undefined ? { suggested: true } : {}) }, read }; }
 
   const { from, to, cents, preview } = entry.split;
@@ -65,7 +68,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const previous = points.findLast(row => row.date < date);
     const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined;
     const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : '');
-    const contribution = planContribution(data, asset, date, draft?.contribution, true);
+    const contribution = planContribution(data, asset, date, draft?.contribution, true, !existing);
     const field = contribution.field;
     const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
     const flow = attempt(contribution.read);
