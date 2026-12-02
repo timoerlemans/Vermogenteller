@@ -58,10 +58,15 @@ function source(execute: Execute, batch?: Batch): Source {
   return { prepare: statements(execute), batch: batch ?? refuseBatch, query: sql => execute(sql, []) };
 }
 
-/** The local D1 of `wrangler dev`, opened read-only unless write is set. */
+/**
+ * The local D1 of `wrangler dev`, opened read-only unless write is set.
+ * With write set, raw SQL still goes through a separate read-only connection, so the sql tool cannot write.
+ */
 export function localSource(file: string, write = false): Source {
-  const sqlite = new DatabaseSync(file, { readOnly: !write });
-  return source(sqliteExecute(sqlite), write ? sqliteBatch(sqlite) : undefined);
+  const reader = sqliteExecute(new DatabaseSync(file, { readOnly: true }));
+  if (!write) { return source(reader); }
+  const writer = new DatabaseSync(file);
+  return { ...source(sqliteExecute(writer), sqliteBatch(writer)), query: sql => reader(sql, []) };
 }
 
 /** Finds the SQLite file that Wrangler uses for the local D1. */

@@ -131,6 +131,8 @@ test('zonder schrijfvlag blijft de MCP-server alleen-lezen', async () => {
     await writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(1)]);
     await assert.rejects(writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(2), writable.prepare('INSERT INTO nope VALUES (1)')]));
     assert.deepEqual((await writable.query('SELECT x FROM t')).map(row => row.x), [1]);
+    // The sql tool runs through query, which stays read-only even with the write flag.
+    await assert.rejects(writable.query('INSERT INTO t VALUES (3)'), /readonly/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -162,8 +164,8 @@ test('met schrijfvlag voegt standen_toevoegen standen toe na een voorvertoning',
   assert.match(text(missing), /revisie/);
   assert.equal((await loadLedger(db, ann)).revision, 1);
 
-  const saved = JSON.parse(text(await client.callTool({ name: 'standen_toevoegen', arguments: { post: 'save', standen, opslaan: true, revisie: preview.revision } })));
-  assert.deepEqual([saved.saved, saved.revision, saved.added, saved.overwritten, saved.skipped], [true, 2, 2, 0, 1]);
+  const saved = JSON.parse(text(await client.callTool({ name: 'standen_toevoegen', arguments: { post: 'save', standen, opslaan: true, revisie: preview.revisie } })));
+  assert.deepEqual([saved.saved, saved.revisie, saved.added, saved.overwritten, saved.skipped], [true, 2, 2, 0, 1]);
   assert.deepEqual(saved.latest, { date: '2026-04-30', cents: 800_000 });
   const stored = await loadLedger(db, ann);
   assert.equal(stored.revision, 2);
@@ -209,7 +211,7 @@ test('standen_toevoegen overschrijft alleen met overschrijven en vindt posten op
   assert.equal((await addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 })).added, 0);
   assert.equal((await loadLedger(db, ann.userId)).revision, 1);
   const saved = await addBalances(ann, { post: ' spaarrekening ', standen, overschrijven: true, opslaan: true, revisie: 1 });
-  assert.deepEqual([saved.overwritten, saved.revision], [1, 2]);
+  assert.deepEqual([saved.overwritten, saved.revisie], [1, 2]);
   assert.equal(history((await loadLedger(db, ann.userId)).data, 'save').find(row => row.date === '2026-02-28')!.cents, 555_000);
 
   const data = (await loadLedger(db, ann.userId)).data;

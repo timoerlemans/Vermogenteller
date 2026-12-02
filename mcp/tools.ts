@@ -150,7 +150,7 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   const preview = previewBalances(stored, request, now);
   const { asset, counts, summary } = preview;
   if (!request.opslaan) {
-    return { saved: false, post: summary, revision: stored.revision, counts, rows: preview.rows };
+    return { saved: false, post: summary, revisie: stored.revision, counts, rows: preview.rows };
   }
 
   if (request.revisie === undefined) { throw new Error('Geef bij opslaan de revisie uit de voorvertoning mee.'); }
@@ -161,7 +161,7 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   if (request.revisie !== stored.revision) { throw conflict(); }
   const outcome = { post: summary, added: counts.new, overwritten: counts.overwrite, skipped: counts.skip };
   if (!preview.applied) {
-    return { saved: false, revision: stored.revision, ...outcome, latest: latestBalance(stored.data, asset.id) };
+    return { saved: false, revisie: stored.revision, ...outcome, latest: latestBalance(stored.data, asset.id) };
   }
 
   const data = validate(addMeasurements(stored.data, asset.id, preview.entries, preview.overwrite, now));
@@ -171,5 +171,5 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
     if (error instanceof ConflictError) { throw conflict(); }
     throw error;
   }
-  return { saved: true, revision: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };
+  return { saved: true, revisie: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };
 }
