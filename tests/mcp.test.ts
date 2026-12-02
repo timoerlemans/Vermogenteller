@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { snapshot } from '../src/ledger.ts';
-import { saveLedger, userId } from '../worker/repository.ts';
-import { inline, type Source } from '../mcp/sources.ts';
-import { ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { history, snapshot } from '../src/ledger.ts';
+import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
+import { createServer, writeEnabled } from '../mcp/app.ts';
+import { inline, localSource, remoteSource, type Source } from '../mcp/sources.ts';
+import { addBalances, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample } from './fixtures.ts';
 
@@ -85,4 +92,153 @@ test('elke tabel met gebruikersgegevens is afgeschermd in de SQL-tool', async ()
 test('parameters worden veilig als SQL-literals ingevoegd', () => {
   assert.equal(inline('SELECT ? , ?, ?, ?', ["o'brien", 12, null, true]), "SELECT 'o''brien' , 12, NULL, 1");
   assert.throws(() => inline('SELECT ?', []), /Te weinig/);
+});
+
+async function connect(db: Source, write: boolean) {
+  const server = createServer(db, { email: 'ann@example.nl', write });
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  return client;
+}
+
+function text(result: Awaited<ReturnType<Client['callTool']>>) {
+  return (result.content as { type: string; text: string }[])[0].text;
+}
+
+test('alleen VERMOGENTELLER_WRITE=1 zet schrijven aan', () => {
+  assert.equal(writeEnabled({ VERMOGENTELLER_WRITE: '1' }), true);
+  for (const value of [undefined, '', '0', 'true', 'ja', ' 1']) {
+    assert.equal(writeEnabled({ VERMOGENTELLER_WRITE: value }), false, String(value));
+  }
+});
+
+test('zonder schrijfvlag blijft de MCP-server alleen-lezen', async () => {
+  const client = await connect(await source(), false);
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => tool.name).toSorted(), ['administratie', 'rendement', 'schema', 'sql', 'vermogen']);
+  assert.ok(tools.every(tool => tool.annotations?.readOnlyHint === true));
+  assert.doesNotMatch(client.getInstructions() ?? '', /standen_toevoegen/);
+
+  const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-test-'));
+  try {
+    const file = join(directory, 'd1.sqlite');
+    new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER)');
+    const readOnly = localSource(file);
+    assert.throws(() => readOnly.batch([readOnly.prepare('INSERT INTO t VALUES (1)')]), /leest alleen/);
+    await assert.rejects(readOnly.query('INSERT INTO t VALUES (1)'), /readonly/);
+    const writable = localSource(file, true);
+    await writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(1)]);
+    await assert.rejects(writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(2), writable.prepare('INSERT INTO nope VALUES (1)')]));
+    assert.deepEqual((await writable.query('SELECT x FROM t')).map(row => row.x), [1]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('met schrijfvlag voegt standen_toevoegen standen toe na een voorvertoning', async () => {
+  const db = await source();
+  const client = await connect(db, true);
+  const tools = (await client.listTools()).tools;
+  const tool = tools.find(item => item.name === 'standen_toevoegen')!;
+  assert.equal(tool.annotations?.readOnlyHint, false);
+  assert.equal(tool.annotations?.destructiveHint, false);
+  assert.ok(tools.filter(item => item !== tool).every(item => item.annotations?.readOnlyHint === true));
+  assert.match(client.getInstructions() ?? '', /standen_toevoegen/);
+
+  const standen = [{ datum: '2025-12-31', centen: 450_000 }, { datum: '2026-01-31', centen: 1 }, { datum: '2026-04-30', centen: 800_000, inleg: 20_000 }];
+  const preview = JSON.parse(text(await client.callTool({ name: 'standen_toevoegen', arguments: { post: 'SPAARREKENING', standen } })));
+  assert.equal(preview.saved, false);
+  assert.equal(preview.post.id, 'save');
+  assert.deepEqual(preview.counts, { new: 2, overwrite: 0, skip: 1, invalid: 0 });
+  assert.deepEqual(preview.rows.map((row: { status: string }) => row.status), ['new', 'skip', 'new']);
+  assert.equal(preview.rows[1].existing, 500_000);
+  assert.equal(preview.rows[2].contributionFrom, '2026-03-31');
+  const { userId: ann } = await openAccount(db, 'ann@example.nl');
+  assert.equal((await loadLedger(db, ann)).revision, 1);
+
+  const missing = await client.callTool({ name: 'standen_toevoegen', arguments: { post: 'save', standen, opslaan: true } });
+  assert.equal(missing.isError, true);
+  assert.match(text(missing), /revisie/);
+  assert.equal((await loadLedger(db, ann)).revision, 1);
+
+  const saved = JSON.parse(text(await client.callTool({ name: 'standen_toevoegen', arguments: { post: 'save', standen, opslaan: true, revisie: preview.revision } })));
+  assert.deepEqual([saved.saved, saved.revision, saved.added, saved.overwritten, saved.skipped], [true, 2, 2, 0, 1]);
+  assert.deepEqual(saved.latest, { date: '2026-04-30', cents: 800_000 });
+  const stored = await loadLedger(db, ann);
+  assert.equal(stored.revision, 2);
+  assert.deepEqual(history(stored.data, 'save').map(row => [row.date, row.cents]),
+    [['2025-12-31', 450_000], ['2026-01-31', 500_000], ['2026-02-28', 560_000], ['2026-03-31', 770_050], ['2026-04-30', 800_000]]);
+  assert.ok(stored.data.contributions.some(row => row.assetId === 'save' && row.from === '2026-03-31' && row.to === '2026-04-30' && row.cents === 20_000));
+  const bob = await openAccount(db, 'bob@example.nl');
+  assert.equal((await loadLedger(db, bob.userId)).revision, 1);
+});
+
+test('standen_toevoegen schrijft niets bij een conflict of een ongeldige regel', async () => {
+  const db = await source();
+  const ann = await openAccount(db, 'ann@example.nl');
+  const now = '2026-12-01';
+  const conflict = addBalances(ann, { post: 'save', standen: [{ datum: '2026-04-30', centen: 1 }], opslaan: true, revisie: 0 }, now);
+  await assert.rejects(conflict, /gewijzigd.*Vraag een nieuwe voorvertoning op\./s);
+
+  const standen = [{ datum: '2026-04-30', centen: 1 }, { datum: '2027-01-31', centen: 2 }, { datum: '2026-05-31', centen: 1.5 }, { datum: '2026-04-30', centen: 3 }];
+  const preview = await addBalances(ann, { post: 'save', standen }, now);
+  assert.equal(preview.counts.invalid, 3);
+  assert.deepEqual(preview.rows.filter(row => row.status === 'invalid').map(row => row.error),
+    ['Deze datum ligt in de toekomst.', 'Ongeldig bedrag.', 'Deze datum komt vaker voor.']);
+  await assert.rejects(addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 }, now), /niets opgeslagen.*3 regels.*toekomst.*bedrag.*vaker/s);
+
+  const debt = await addBalances(ann, { post: 'loan', standen: [{ datum: '2026-04-30', centen: -5 }] }, now);
+  assert.match(String(debt.rows[0].error), /positief/);
+  assert.equal((await loadLedger(db, ann.userId)).revision, 1);
+
+  // A save that loses the race against another write is refused by saveLedger itself.
+  const raced: Source = { ...db, batch: async statements => {
+    await saveLedger(db, ann.userId, 1, (await loadLedger(db, ann.userId)).data);
+    return db.batch(statements);
+  } };
+  await assert.rejects(addBalances({ ...ann, db: raced }, { post: 'save', standen: [{ datum: '2026-04-30', centen: 1 }], opslaan: true, revisie: 1 }, now), /Vraag een nieuwe voorvertoning op/);
+  assert.equal((await loadLedger(db, ann.userId)).revision, 2);
+  assert.equal(history((await loadLedger(db, ann.userId)).data, 'save').at(-1)!.date, '2026-03-31');
+});
+
+test('standen_toevoegen overschrijft alleen met overschrijven en vindt posten op id of naam', async () => {
+  const db = await source();
+  const ann = await openAccount(db, 'ann@example.nl');
+  const standen = [{ datum: '2026-02-28', centen: 555_000 }];
+  assert.equal((await addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 })).added, 0);
+  assert.equal((await loadLedger(db, ann.userId)).revision, 1);
+  const saved = await addBalances(ann, { post: ' spaarrekening ', standen, overschrijven: true, opslaan: true, revisie: 1 });
+  assert.deepEqual([saved.overwritten, saved.revision], [1, 2]);
+  assert.equal(history((await loadLedger(db, ann.userId)).data, 'save').find(row => row.date === '2026-02-28')!.cents, 555_000);
+
+  const data = (await loadLedger(db, ann.userId)).data;
+  assert.equal(findAsset(data, 'loan').name, '=Studieschuld');
+  assert.throws(() => findAsset(data, 'Hypotheek'), /geen post Hypotheek.*Spaarrekening \(save\)/);
+  const twice = { ...data, assets: [...data.assets, { ...data.assets[0], id: 'save2' }] };
+  assert.throws(() => findAsset(twice, 'Spaarrekening'), /meerdere posten/);
+});
+
+test('vermogen geeft de id per post terug', async () => {
+  const ann = await openAccount(await source(), 'ann@example.nl');
+  assert.deepEqual((await wealth(ann, '2026-02-28')).rows.map(row => row.id), ['save', 'loan', 'fund']);
+});
+
+test('de REST-bron schrijft een batch in één verzoek en weigert zonder schrijfvlag', async () => {
+  const bodies: unknown[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ success: true, result: [{ results: [] }, { results: [] }] }));
+  }) as typeof fetch;
+  try {
+    const settings = { accountId: 'a', databaseId: 'd', token: 't' };
+    const readOnly = remoteSource(settings);
+    assert.throws(() => readOnly.batch([]), /leest alleen/);
+    const db = remoteSource(settings, true);
+    await db.batch([db.prepare('INSERT INTO notes VALUES (?, ?)').bind('u', null), db.prepare('DELETE FROM notes WHERE x = ?').bind(3)]);
+    assert.deepEqual(bodies, [{ batch: [{ sql: 'INSERT INTO notes VALUES (?, ?)', params: ['u', null] }, { sql: 'DELETE FROM notes WHERE x = ?', params: [3] }] }]);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

@@ -1,0 +1,96 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { Source } from './sources.ts';
+import { addBalances, ledgerInfo, openAccount, performance, schema, sql, wealth, type Account } from './tools.ts';
+
+const readInstructions = 'Leest de Vermogenteller-administratie van één gebruiker (Cloudflare D1). Bedragen zijn integer centen, datums YYYY-MM-DD. Schulden (kind debt, mortgage) zijn positieve bedragen die van het vermogen afgaan. Gebruik eerst vermogen of rendement; gebruik sql voor andere vragen en raadpleeg dan schema.';
+const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning.';
+
+/** Only VERMOGENTELLER_WRITE=1 turns writing on; any other value keeps the server read-only. */
+export function writeEnabled(env: Record<string, string | undefined>) {
+  return env.VERMOGENTELLER_WRITE === '1';
+}
+
+/** Builds the MCP server for the ledger of one user; the tool standen_toevoegen only exists with write set. */
+export function createServer(db: Source, { email, write = false }: { email?: string; write?: boolean }) {
+  // The server reads the ledger of one user only; other users stay invisible, also to the sql tool.
+  let account: Promise<Account> | undefined;
+  function current() {
+    if (!email) {
+      return Promise.reject(new Error('Stel VERMOGENTELLER_EMAIL in op het e-mailadres van de administratie die de MCP-server mag lezen.'));
+    }
+    account ??= openAccount(db, email).catch(error => {
+      account = undefined;
+      throw error;
+    });
+    return account;
+  }
+
+  const server = new McpServer({ name: 'vermogenteller', version: '1.0.0' }, {
+    instructions: readInstructions + (write ? writeInstructions : ''),
+  });
+
+  function result(value: unknown) {
+    return { content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
+  }
+  async function guarded(work: () => Promise<unknown>) {
+    try { return result(await work()); }
+    catch (error) { return { ...result(error instanceof Error ? error.message : String(error)), isError: true }; }
+  }
+
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+  const date = day.optional().describe('Peildatum YYYY-MM-DD, standaard vandaag');
+  const readOnlyHints = { readOnlyHint: true, openWorldHint: false };
+
+  server.registerTool('administratie', {
+    title: 'Administratie', description: 'Het e-mailadres, de revisie, het aantal posten en de laatste wijziging van de administratie.', annotations: readOnlyHints,
+  }, () => guarded(async () => ledgerInfo(await current())));
+
+  server.registerTool('schema', {
+    title: 'Databaseschema', description: 'De SQL-definitie van alle tabellen.', annotations: readOnlyHints,
+  }, () => guarded(async () => schema()));
+
+  server.registerTool('vermogen', {
+    title: 'Vermogen op peildatum',
+    description: 'Totaal vermogen, bezittingen, schulden, vrij en direct beschikbaar geld, per post de id en de laatste stand, en het totale rendement. Zelfde berekening als de app.',
+    inputSchema: { datum: date }, annotations: readOnlyHints,
+  }, ({ datum }) => guarded(async () => wealth(await current(), datum)));
+
+  server.registerTool('rendement', {
+    title: 'Rendement per maand',
+    description: 'Rendement en inleg per maand en per periode tussen peildata, tot en met een datum.',
+    inputSchema: { tot: date }, annotations: readOnlyHints,
+  }, ({ tot }) => guarded(async () => performance(await current(), tot)));
+
+  server.registerTool('sql', {
+    title: 'SQL-query',
+    description: 'Voert één alleen-lezen SELECT- of WITH-query uit op de database (maximaal 500 rijen). De tabellen bevatten alleen de rijen van deze gebruiker; gebruik tabelnamen zonder schema.',
+    inputSchema: { query: z.string() }, annotations: readOnlyHints,
+  }, ({ query }) => guarded(async () => sql(await current(), query)));
+
+  if (write) {
+    const cents = z.number().int();
+    server.registerTool('standen_toevoegen', {
+      title: 'Standen toevoegen',
+      description: 'Voegt een saldoverloop toe aan één bestaande post. Bedragen zijn integer centen; een schuld is een positief bedrag. '
+        + 'inleg is de netto-inleg sinds de vorige stand (weglaten als die onbekend is). '
+        + 'Zonder opslaan komt er alleen een voorvertoning met per regel de status (new, overwrite, skip, invalid) en de huidige revisie. '
+        + 'Sla op met opslaan: true en die revisie; is er een regel ongeldig of is de administratie intussen gewijzigd, dan wordt er niets opgeslagen. '
+        + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat.',
+      inputSchema: {
+        post: z.string().min(1).describe('De id of de exacte naam van de post (hoofdletterongevoelig)'),
+        standen: z.array(z.object({
+          datum: day.describe('Datum van de stand, YYYY-MM-DD'),
+          centen: cents.describe('Saldo in centen'),
+          inleg: cents.optional().describe('Netto-inleg in centen sinds de vorige stand'),
+        })).min(1).max(500),
+        overschrijven: z.boolean().optional().describe('Bestaande standen op dezelfde datum overschrijven (standaard false)'),
+        opslaan: z.boolean().optional().describe('Opslaan in plaats van alleen een voorvertoning (standaard false)'),
+        revisie: z.number().int().optional().describe('De revisie uit de voorvertoning; verplicht bij opslaan'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, request => guarded(async () => addBalances(await current(), request)));
+  }
+
+  return server;
+}

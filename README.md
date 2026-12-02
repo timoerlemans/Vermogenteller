@@ -43,14 +43,28 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 
 ## MCP-server
 
-`mcp/server.ts` is een alleen-lezen MCP-server voor Claude en andere MCP-clients, met de tools `administratie`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
+`mcp/server.ts` is een MCP-server voor Claude en andere MCP-clients, met de alleen-lezen tools `administratie`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
 
 Hij leest alleen de administratie van het e-mailadres in `VERMOGENTELLER_EMAIL`. Ook de tool `sql` ziet alleen de rijen van die gebruiker; tabelnamen met een schema, zoals `main.assets`, worden geweigerd.
 
 - Zonder extra instellingen leest hij de lokale D1 van `wrangler dev`.
 - Met `VERMOGENTELLER_DB=remote` leest hij de uitgerolde database via de ingelogde Wrangler (`npx wrangler login`).
-- Met `CLOUDFLARE_API_TOKEN` (alleen het recht *D1 Read*), `CLOUDFLARE_ACCOUNT_ID` en `D1_DATABASE_ID` leest hij de uitgerolde database.
+- Met `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` en `D1_DATABASE_ID` leest hij de uitgerolde database via de REST API. Om te lezen volstaat een token met alleen het recht *D1 Read*.
 
 ```sh
 claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -- node /pad/naar/vermogenteller/mcp/server.ts
+```
+
+### Standen toevoegen
+
+Standaard is de server alleen-lezen. Alleen met `VERMOGENTELLER_WRITE=1` (andere waarden tellen niet) krijgt hij de tool `standen_toevoegen`, waarmee je een saldoverloop toevoegt aan één bestaande post, bijvoorbeeld jaarstanden uit een bankoverzicht.
+
+- Zonder `opslaan: true` geeft de tool alleen een voorvertoning: per regel de status (`new`, `overwrite`, `skip`, `invalid`) en de huidige `revisie`. Bestaande datums worden overgeslagen, tenzij `overschrijven` aan staat.
+- Opslaan vraagt de `revisie` uit de voorvertoning. Is de administratie intussen gewijzigd of is één regel ongeldig, dan wordt er niets opgeslagen.
+- De hele administratie wordt in één keer herschreven, net als bij opslaan in de app. Een geopende app krijgt daarna bij de volgende opslag een conflictmelding; vernieuw dan de pagina.
+- Lokaal wordt het SQLite-bestand alleen met de vlag beschrijfbaar geopend. Draait `wrangler dev` tegelijk, dan kan SQLite "database is locked" melden.
+- Via de REST API heeft het token het recht *D1 Edit* nodig. Via Wrangler gaat het schrijven als import met `wrangler d1 execute --file`.
+
+```sh
+claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -e VERMOGENTELLER_WRITE=1 -- node /pad/naar/vermogenteller/mcp/server.ts
 ```

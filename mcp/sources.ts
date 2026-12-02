@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Database, Statement } from '../worker/repository.ts';
@@ -9,6 +10,7 @@ export type Source = Database & { query(sql: string): Promise<Record<string, unk
 /** A statement that remembers its SQL and bound values, so a batch can run it later. */
 export type BoundStatement = Statement & { sql: string; values: unknown[] };
 type Execute = <T>(sql: string, values: unknown[]) => Promise<T[]>;
+type Batch = Database['batch'];
 
 /** Builds the D1 statement interface on top of a function that runs SQL with values and returns the rows. */
 export function statements(execute: Execute) {
@@ -26,17 +28,35 @@ export function sqliteExecute(sqlite: DatabaseSync): Execute {
   return async <T>(sql: string, values: unknown[]) => sqlite.prepare(sql).all(...values as SQLInputValue[]) as T[];
 }
 
+/** Runs statements on a node:sqlite database in one transaction, like a D1 batch. */
+export function sqliteBatch(sqlite: DatabaseSync): Batch {
+  return async batch => {
+    sqlite.exec('BEGIN');
+    try {
+      for (const { sql, values } of batch as BoundStatement[]) {
+        sqlite.prepare(sql).run(...values as SQLInputValue[]);
+      }
+      sqlite.exec('COMMIT');
+    } catch (error) {
+      sqlite.exec('ROLLBACK');
+      throw error;
+    }
+    return batch.map(() => ({ success: true }));
+  };
+}
+
 const readOnly = 'De MCP-server leest alleen; schrijven kan via de app.';
 function refuseBatch(): never { throw new Error(readOnly); }
 
-/** A read-only source on top of a function that runs SQL. */
-function source(execute: Execute): Source {
-  return { prepare: statements(execute), batch: refuseBatch, query: sql => execute(sql, []) };
+/** A source on top of a function that runs SQL; without a batch function it is read-only. */
+function source(execute: Execute, batch?: Batch): Source {
+  return { prepare: statements(execute), batch: batch ?? refuseBatch, query: sql => execute(sql, []) };
 }
 
-/** The local D1 of `wrangler dev`, opened read-only. */
-export function localSource(file: string): Source {
-  return source(sqliteExecute(new DatabaseSync(file, { readOnly: true })));
+/** The local D1 of `wrangler dev`, opened read-only unless write is set. */
+export function localSource(file: string, write = false): Source {
+  const sqlite = new DatabaseSync(file, { readOnly: !write });
+  return source(sqliteExecute(sqlite), write ? sqliteBatch(sqlite) : undefined);
 }
 
 /** Finds the SQLite file that Wrangler uses for the local D1. */
@@ -47,18 +67,28 @@ export function localFile(root: string) {
   return join(directory, files[0]);
 }
 
-/** The real D1 via the Cloudflare REST API. Use an API token with only the D1 Read permission. */
-export function remoteSource({ accountId, databaseId, token }: { accountId: string; databaseId: string; token: string }): Source {
+type D1Response<T> = { success: boolean; errors?: { message: string }[]; result?: { results: T[] }[] };
+
+/**
+ * The real D1 via the Cloudflare REST API. Reading needs an API token with D1 Read, writing one with D1 Edit.
+ * With write set, a batch goes to the query endpoint as one batch request; on a temporary D1 a batch that ends in a failing CHECK left nothing behind.
+ */
+export function remoteSource({ accountId, databaseId, token }: { accountId: string; databaseId: string; token: string }, write = false): Source {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
-  return source(async <T>(sql: string, params: unknown[]): Promise<T[]> => {
+  const post = async <T>(body: unknown) => {
     const response = await fetch(url, {
       method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sql, params }),
+      body: JSON.stringify(body),
     });
-    const body = await response.json() as { success: boolean; errors?: { message: string }[]; result?: { results: T[] }[] };
-    if (!response.ok || !body.success) { throw new Error('D1 weigerde de query: ' + (body.errors?.map(error => error.message).join('; ') || response.status)); }
-    return body.result?.at(-1)?.results ?? [];
-  });
+    const result = await response.json() as D1Response<T>;
+    if (!response.ok || !result.success) { throw new Error('D1 weigerde de query: ' + (result.errors?.map(error => error.message).join('; ') || response.status)); }
+    return result.result ?? [];
+  };
+  const batch: Batch = async statements => {
+    const parts = await post({ batch: (statements as BoundStatement[]).map(({ sql, values }) => ({ sql, params: values })) });
+    return parts.map(() => ({ success: true }));
+  };
+  return source(async <T>(sql: string, params: unknown[]) => (await post<T>({ sql, params })).at(-1)?.results ?? [], write ? batch : undefined);
 }
 
 /** Inlines parameters as SQL literals, for sources without bound parameters. */
@@ -74,16 +104,36 @@ export function inline(sql: string, values: unknown[]) {
   });
 }
 
-/** The deployed D1 via the logged-in Wrangler (`wrangler login`), without a separate API token. */
-export function wranglerSource(root: string): Source {
+/** Runs Wrangler and returns its standard output; a failure keeps stdout and stderr, where D1 reports the cause. */
+async function wrangler(root: string, args: string[]) {
+  const { execFile } = await import('node:child_process');
+  return new Promise<string>((resolve, reject) => execFile(
+    join(root, 'node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--remote', ...args],
+    { cwd: root, maxBuffer: 50_000_000 },
+    (error, stdout, stderr) => error
+      ? reject(new Error('Wrangler kon de query niet uitvoeren: ' + [stderr, stdout, error.message].filter(Boolean).join('\n').slice(0, 2000)))
+      : resolve(stdout)));
+}
+
+/**
+ * The deployed D1 via the logged-in Wrangler (`wrangler login`), without a separate API token.
+ * With write set, a batch becomes a temporary SQL file that Wrangler imports with --file, which D1 applies all or nothing.
+ */
+export function wranglerSource(root: string, write = false): Source {
+  const batch: Batch = async statements => {
+    const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-'));
+    try {
+      const file = join(directory, 'batch.sql');
+      writeFileSync(file, (statements as BoundStatement[]).map(({ sql, values }) => inline(sql, values) + ';\n').join(''));
+      await wrangler(root, ['--file=' + file, '--yes']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+    return statements.map(() => ({ success: true }));
+  };
   return source(async <T>(sql: string, values: unknown[]): Promise<T[]> => {
-    const { execFile } = await import('node:child_process');
-    const output = await new Promise<string>((resolve, reject) => execFile(
-      join(root, 'node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--remote', '--json', '--command', inline(sql, values)],
-      { cwd: root, maxBuffer: 50_000_000 },
-      (error, stdout, stderr) => error ? reject(new Error('Wrangler kon de query niet uitvoeren: ' + (stderr || error.message).slice(0, 500))) : resolve(stdout)));
-    const body = JSON.parse(output) as { results: T[]; success: boolean }[];
+    const body = JSON.parse(await wrangler(root, ['--json', '--command', inline(sql, values)])) as { results: T[]; success: boolean }[];
     if (!body.every(part => part.success)) { throw new Error('D1 weigerde de query.'); }
     return body.at(-1)?.results ?? [];
-  });
+  }, write ? batch : undefined);
 }
