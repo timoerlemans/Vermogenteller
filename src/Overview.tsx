@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { chartSeriesKeys, chartSeriesOf, deriveOverview, milestones, monthStatement, thisMonth, type ChartSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, milestones, monthStatement, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
@@ -24,15 +24,20 @@ const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stro
   liquid: { short: 'Liquide', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
   direct: { short: 'Direct', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
 };
-const chartSeriesStorageKey = 'vermogenteller.grafiekreeks';
+const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
+  debt: { short: 'Beide', name: 'Schulden en hypotheek' },
+  loans: { short: 'Schulden', name: 'Schulden zonder hypotheek' },
+  mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
+};
 
-function useChartSeries() {
-  const [shownSeries, setShownSeries] = useState(() => chartSeriesOf(localStorage.getItem(chartSeriesStorageKey)));
-  const choose = (key: ChartSeries) => {
-    localStorage.setItem(chartSeriesStorageKey, key);
-    setShownSeries(key);
+/** A choice between chart series that is remembered in this browser. */
+function useStoredSeries<T extends string>(storageKey: string, parse: (value: string | null) => T) {
+  const [shown, setShown] = useState(() => parse(localStorage.getItem(storageKey)));
+  const choose = (key: T) => {
+    localStorage.setItem(storageKey, key);
+    setShown(key);
   };
-  return [shownSeries, choose] as const;
+  return [shown, choose] as const;
 }
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
@@ -124,12 +129,15 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 }) {
   const [range, setRange] = useState<OverviewRange>(12);
   const [trendAsset, setTrendAsset] = useState('');
-  const [shownSeries, setShownSeries] = useChartSeries();
+  const [shownSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
+  const [storedDebtSeries, setDebtSeries] = useStoredSeries('vermogenteller.schuldreeks', debtSeriesOf);
   const shownLabel = chartSeriesLabels[shownSeries];
   const view = deriveOverview(data, date, range, trendAsset);
   const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
   const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
+  const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
+  const debtLabel = debtSeriesLabels[debtSeries];
 
   if (!data.assets.length) { return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
     <Empty title="Je vermogen begint hier"
@@ -297,13 +305,18 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       {hasStand && <Statement statement={monthStatement(data, date)} />}
 
       {view.hasDebt && <article className="panel chart-panel">
-        <div className="card-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div></div>
-        {chart.length ? <><div className="secondary-chart"><ResponsiveContainer width="100%" height="100%">
+        <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
+          {view.hasLoansAndMortgage && <div className="chart-controls"><div className="segmented" aria-label="Schuldreeks">
+            {debtSeriesKeys.map(key =>
+              <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
+          </div></div>}
+        </div>
+        {chart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chart} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
-            <Area type="stepAfter" dataKey="debt" name="Schulden" stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
+            <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
+          {debtChange && <p className="chart-foot">{signed(debtChange[debtSeries])} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>

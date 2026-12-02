@@ -8,6 +8,12 @@ export type ChartSeries = (typeof chartSeriesKeys)[number];
 export function chartSeriesOf(value: string | null): ChartSeries {
   return chartSeriesKeys.find(key => key === value) ?? 'total';
 }
+export const debtSeriesKeys = ['debt', 'loans', 'mortgage'] as const;
+export type DebtSeries = (typeof debtSeriesKeys)[number];
+/** Reads a stored debt series choice back, falling back to all debts for anything unknown. */
+export function debtSeriesOf(value: string | null): DebtSeries {
+  return debtSeriesKeys.find(key => key === value) ?? 'debt';
+}
 type Month = { month: string; contribution: number | null; gain: number | null };
 
 function firstDate(date: string, range: OverviewRange, dates: string[]) {
@@ -79,13 +85,19 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
   const chart = dates.filter(point => point >= from).map(point => {
     const values = snapshot(data, point);
     const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct };
-    return { date: point, ...series, debt: values.debts };
+    const mortgage = values.rows.filter(row => row.kind === 'mortgage').reduce((sum, row) => sum + row.cents, 0);
+    const debts: Record<DebtSeries, number> = { debt: values.debts, loans: values.debts - mortgage, mortgage };
+    return { date: point, ...series, ...debts };
   });
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
     .filter(row => row.date >= from && row.date <= date)
     .map(row => ({ date: row.date, balance: row.cents })) : [];
-  const debtChange = chart.length > 1 ? { from: chart[0].date, cents: chart.at(-1)!.debt - chart[0].debt } : null;
+  const first = chart[0];
+  const last = chart.at(-1);
+  const debtChange = first && last && chart.length > 1 ? {
+    from: first.date, debt: last.debt - first.debt, loans: last.loans - first.loans, mortgage: last.mortgage - first.mortgage,
+  } : null;
 
   const goals = data.preferences.goals.map(goal => {
     const assets = data.assets.filter(row => goal.assetIds.includes(row.id));
@@ -110,6 +122,7 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     hasContributions: data.assets.some(row => row.kind === 'investment') || data.contributions.length > 0,
     note: data.notes.findLast(row => row.date <= date && row.date > boundary) ?? null,
     hasDebt: data.assets.some(row => isDebt(row.kind)),
+    hasLoansAndMortgage: data.assets.some(row => row.kind === 'debt') && data.assets.some(row => row.kind === 'mortgage'),
     monthly: monthlySeries(data, from, date),
     periodRows: returns(data, date).reverse(),
   };

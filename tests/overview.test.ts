@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartSeriesOf, deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts';
+import { chartSeriesOf, debtSeriesOf, deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -54,7 +54,7 @@ test('het overzicht vergelijkt peildata en berekent de voortgang van ieder spaar
   assert.equal(view.delta, 3_000);
   assert.equal(view.current.total, 20_000);
   assert.deepEqual(view.chart.map(row => row.debt), [2_000, 0, 0]);
-  assert.deepEqual(view.debtChange, { from: '2025-12-31', cents: -2_000 });
+  assert.deepEqual(view.debtChange, { from: '2025-12-31', debt: -2_000, loans: -2_000, mortgage: 0 });
   assert.deepEqual(view.assetChart.map(row => row.balance), [2_000, 0]);
   assert.deepEqual(view.goals.map(goal => [goal.value, goal.pct, goal.remaining]), [[5_000, 50, 5_000], [15_000, 150, 0]]);
   assert.equal(deriveOverview(data, '2026-02-15', 3, '').delta, null);
@@ -237,4 +237,25 @@ test('een opgeslagen grafiekreeks wordt teruggelezen en valt anders terug op tot
   assert.equal(chartSeriesOf('direct'), 'direct');
   assert.equal(chartSeriesOf(null), 'total');
   assert.equal(chartSeriesOf('debt'), 'total');
+});
+
+test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide samen', () => {
+  const withLoan = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-12-31', 3_000);
+  const both = addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-12-31', 100_000);
+  const data = applyRound(both, '2026-01-31', [{ assetId: 'loan', cents: 2_500 }, { assetId: 'mortgage', cents: 99_000 }]);
+  const view = deriveOverview(data, '2026-01-31', 3, '');
+  assert.deepEqual(view.chart.map(({ date, debt, loans, mortgage }) => ({ date, debt, loans, mortgage })), [
+    { date: '2025-12-31', debt: 103_000, loans: 3_000, mortgage: 100_000 },
+    { date: '2026-01-31', debt: 101_500, loans: 2_500, mortgage: 99_000 },
+  ]);
+  assert.deepEqual(view.debtChange, { from: '2025-12-31', debt: -1_500, loans: -500, mortgage: -1_000 });
+  assert.equal(view.hasLoansAndMortgage, true);
+  assert.equal(deriveOverview(withLoan, '2025-12-31', 3, '').hasLoansAndMortgage, false);
+});
+
+test('een opgeslagen schuldreeks wordt teruggelezen en valt anders terug op beide', () => {
+  assert.equal(debtSeriesOf('loans'), 'loans');
+  assert.equal(debtSeriesOf('mortgage'), 'mortgage');
+  assert.equal(debtSeriesOf(null), 'debt');
+  assert.equal(debtSeriesOf('total'), 'debt');
 });
