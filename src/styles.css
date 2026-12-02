@@ -266,6 +266,8 @@ dialog::backdrop { background: #26183978; }
   .summary-note { font-size: .73rem; }
   .card-heading h2 { font-size: 1rem; }
   .card-heading p { font-size: .76rem; }
+  .wealth-heading { flex-wrap: wrap; }
+  .wealth-heading .chart-controls { align-items: flex-start; }
   .main-chart { height: 230px; }
   .date-control input { max-width: 130px; }
   .heading-actions { gap: 6px; width: 100%; }

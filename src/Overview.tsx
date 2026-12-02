@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { deriveOverview, milestones, monthStatement, thisMonth, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartSeriesKeys, chartSeriesOf, deriveOverview, milestones, monthStatement, thisMonth, type ChartSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
@@ -18,12 +18,22 @@ const ranges = [
   { value: 12, label: '1 jaar', short: '1J' },
   { value: 'all', label: 'Alles', short: 'Alles' },
 ] as const;
-const series = [
-  { key: 'total', short: 'Totaal', name: 'Totaal vermogen', note: 'Totaal vermogen per peildatum', chart: 'Grafiek nettovermogen' },
-  { key: 'liquid', short: 'Liquide', name: 'Liquide middelen', note: 'Liquide middelen per peildatum', chart: 'Grafiek liquide middelen' },
-  { key: 'direct', short: 'Direct', name: 'Direct beschikbaar', note: 'Direct beschikbare middelen per peildatum', chart: 'Grafiek direct beschikbare middelen' },
-] as const;
-type Series = (typeof series)[number];
+// The names match the summary cards; the colors match their icons.
+const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stroke: string; fill: string }> = {
+  total: { short: 'Totaal', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
+  liquid: { short: 'Liquide', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
+  direct: { short: 'Direct', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
+};
+const chartSeriesStorageKey = 'vermogenteller.grafiekreeks';
+
+function useChartSeries() {
+  const [shownSeries, setShownSeries] = useState(() => chartSeriesOf(localStorage.getItem(chartSeriesStorageKey)));
+  const choose = (key: ChartSeries) => {
+    localStorage.setItem(chartSeriesStorageKey, key);
+    setShownSeries(key);
+  };
+  return [shownSeries, choose] as const;
+}
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
 const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
@@ -114,7 +124,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 }) {
   const [range, setRange] = useState<OverviewRange>(12);
   const [trendAsset, setTrendAsset] = useState('');
-  const [shown, setShown] = useState<Series>(series[0]);
+  const [shownSeries, setShownSeries] = useChartSeries();
+  const shownLabel = chartSeriesLabels[shownSeries];
   const view = deriveOverview(data, date, range, trendAsset);
   const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
@@ -166,35 +177,35 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
     <section className="dashboard-grid">
       <article className="panel chart-panel">
-        <div className="card-heading"><div><h2>Vermogen door de tijd</h2><p>{shown.note}</p></div>
+        <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
             <div className="segmented" aria-label="Grafiekperiode">
               {ranges.map(({ value, label, short }) =>
                 <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
             </div>
             <div className="segmented" aria-label="Grafiekreeks">
-              {series.map(option =>
-                <button key={option.key} type="button" aria-pressed={shown.key === option.key} aria-label={option.name} onClick={() => setShown(option)}>{option.short}</button>)}
+              {chartSeriesKeys.map(key =>
+                <button key={key} type="button" aria-pressed={shownSeries === key} aria-label={chartSeriesLabels[key].name} onClick={() => setShownSeries(key)}>{chartSeriesLabels[key].short}</button>)}
             </div>
           </div>
         </div>
-        {chart.length ? <div className="main-chart" role="group" aria-label={shown.chart}>
+        {chart.length ? <div className="main-chart" role="group" aria-label={'Grafiek ' + shownLabel.name.toLowerCase()}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chart} margin={{ left: 0, right: 12, top: 12, bottom: 4 }}>
               <defs><linearGradient id="wealth-gradient" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#9c85e3" stopOpacity=".28" /><stop offset="100%" stopColor="#9c85e3" stopOpacity=".025" />
+                <stop offset="0%" stopColor={shownLabel.fill} stopOpacity=".28" /><stop offset="100%" stopColor={shownLabel.fill} stopOpacity=".025" />
               </linearGradient></defs>
               {grid}{xAxis()}{yAxis}
               <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
               {data.preferences.chart === 'line'
-                ? <Area name={shown.name} dataKey={shown.key} type="monotone" stroke="#6950a9" strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
-                : <Bar name={shown.name} dataKey={shown.key} fill="#8c77d2" radius={[5, 5, 0, 0]} isAnimationActive={false} />}
+                ? <Area name={shownLabel.name} dataKey={shownSeries} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                : <Bar name={shownLabel.name} dataKey={shownSeries} fill={shownLabel.fill} radius={[5, 5, 0, 0]} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
         {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
         {chart.length > 0 && <details className="chart-data"><summary>Peildata en bedragen</summary>
-          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point[shown.key])}</strong></li>)}</ul>
+          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point[shownSeries])}</strong></li>)}</ul>
         </details>}
       </article>
 
