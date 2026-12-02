@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
-import { addAsset, applyRound, blank, noteOn, type Ledger } from '../src/ledger.ts';
+import { addAsset, applyRound, blank, inputCents, noteOn, type Ledger } from '../src/ledger.ts';
 
 const firstDate = '2026-01-31';
 const splitDate = '2026-02-28';
@@ -13,12 +13,16 @@ function withPeriod(contribution: number): Ledger {
   return applyRound(fund, lastDate, [{ assetId: 'fund', cents: 300_000, contribution }]);
 }
 
+function rowOf(plan: ReturnType<typeof planUpdate>, id: string) {
+  return plan.rows.find(row => row.asset.id === id);
+}
+
 test('Bijwerken toont geen resterende inleg buiten het bereik en weigert dezelfde splitsing bij opslaan', () => {
   const data = withPeriod(100_000_000_000_000);
   const plan = planUpdate(data, splitDate, {
     fund: { balance: '2500', contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  const field = plan.rows.find(row => row.asset.id === 'fund')?.contribution;
+  const field = rowOf(plan, 'fund')?.contribution;
   assert.equal(field?.kind, 'input');
   assert.equal(field.split?.remaining, undefined);
   assert.match(field.split?.error ?? '', /resterende inleg valt buiten/);
@@ -38,13 +42,13 @@ test('Bijwerken bewaart een hele inlegperiode bij onbekende inleg en splitst die
   }).apply();
   assert.deepEqual(unknown.contributions, data.contributions);
 
-  const end = planUpdate(unknown, lastDate, {}).rows.find(row => row.asset.id === 'fund');
+  const end = rowOf(planUpdate(unknown, lastDate, {}), 'fund');
   assert.deepEqual(end?.contribution, { kind: 'aggregate', from: firstDate });
 
   const zero = planUpdate(unknown, splitDate, {
     fund: { contribution: { mode: 'zero', amount: '' } },
   });
-  const field = zero.rows.find(row => row.asset.id === 'fund')?.contribution;
+  const field = rowOf(zero, 'fund')?.contribution;
   assert.equal(field?.kind, 'input');
   assert.equal(field.split?.remaining, 90_000);
   const split = zero.apply();
@@ -108,10 +112,10 @@ test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendemen
     { assetId: 'cash', cents: 120_000, contribution: 15_000 }, { assetId: 'loan', cents: 49_000, contribution: 1_000 },
   ]);
   const plan = planUpdate(data, lastDate, { cash: { balance: '1400' }, loan: { balance: '481,50' } });
-  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
+  const cash = rowOf(plan, 'cash')!;
   assert.equal(cash.contribution.kind === 'input' && cash.contribution.suggested, true);
   assert.deepEqual([cash.flow, cash.gain], [15_000, 5_000]);
-  const loan = plan.rows.find(row => row.asset.id === 'loan')!;
+  const loan = rowOf(plan, 'loan')!;
   assert.deepEqual([loan.flow, loan.gain], [1_000, -150]);
   assert.deepEqual(plan.totals, { contribution: 16_000, gain: 4_850, assets: 140_000, total: 91_850 });
   const saved = plan.apply();
@@ -120,16 +124,16 @@ test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendemen
   const without = { ...data, preferences: { ...data.preferences, includeDebtReturn: false } };
   assert.equal(planUpdate(without, lastDate, { loan: { balance: '481,50' } }).totals.gain, 0);
   const unknown = planUpdate(data, lastDate, { cash: { balance: '1400', contribution: { mode: 'unknown', amount: '' } } });
-  assert.equal(unknown.rows.find(row => row.asset.id === 'cash')?.gain, null);
+  assert.equal(rowOf(unknown, 'cash')?.gain, null);
 });
 
 test('Bijwerken berekent het rendement standaard automatisch als er geen eerdere inleg is', () => {
   const data = withPeriod(90_000);
   const plan = planUpdate(data, '2026-04-30', { cash: { balance: '1050' }, fund: { balance: '3100' } });
-  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
-  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'zero', amount: '' } });
+  const cash = rowOf(plan, 'cash')!;
+  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'zero', amount: '' }, automatic: true });
   assert.deepEqual([cash.flow, cash.gain], [0, 5_000]);
-  const fund = plan.rows.find(row => row.asset.id === 'fund')!;
+  const fund = rowOf(plan, 'fund')!;
   assert.equal(fund.contribution.kind === 'input' && fund.contribution.suggested, true);
   assert.deepEqual([fund.flow, fund.gain], [90_000, -80_000]);
   const saved = plan.apply().contributions.filter(row => row.to === '2026-04-30')
@@ -140,8 +144,8 @@ test('Bijwerken berekent het rendement standaard automatisch als er geen eerdere
 test('Bijwerken laat een bestaande stand met onbekende inleg onbekend', () => {
   const data = applyRound(withPeriod(90_000), '2026-04-30', [{ assetId: 'cash', cents: 105_000, contribution: null }]);
   const plan = planUpdate(data, '2026-04-30', { cash: { balance: '1060' } });
-  const cash = plan.rows.find(row => row.asset.id === 'cash')!;
-  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
+  const cash = rowOf(plan, 'cash')!;
+  assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' }, automatic: true });
   assert.equal(cash.gain, null);
   assert.deepEqual(plan.apply().contributions, data.contributions);
 });
@@ -149,9 +153,38 @@ test('Bijwerken laat een bestaande stand met onbekende inleg onbekend', () => {
 test('Bijwerken laat bij het splitsen van een inlegperiode de inleg standaard onbekend', () => {
   const data = withPeriod(90_000);
   const plan = planUpdate(data, splitDate, { fund: { balance: '2500' } });
-  const field = plan.rows.find(row => row.asset.id === 'fund')?.contribution;
+  const field = rowOf(plan, 'fund')?.contribution;
   assert.equal(field?.kind === 'input' && field.draft.mode, 'unknown');
   assert.deepEqual(plan.apply().contributions, data.contributions);
+});
+
+test('Bijwerken toont de opgeslagen inleg van een bestaande stand', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, lastDate, { fund: { balance: '3050' } });
+  const fund = rowOf(plan, 'fund')!;
+  assert.deepEqual(fund.contribution, { kind: 'input', draft: { mode: 'amount', amount: inputCents(90_000) }, automatic: true });
+  assert.deepEqual(plan.apply().contributions, data.contributions);
+});
+
+test('Bijwerken stelt een vorige inleg van nul voor', () => {
+  const plan = planUpdate(withPeriod(0), '2026-04-30', { fund: { balance: '3100' } });
+  const fund = rowOf(plan, 'fund')!;
+  assert.deepEqual(fund.contribution, { kind: 'input', draft: { mode: 'zero', amount: '' }, suggested: true, automatic: true });
+  assert.deepEqual([fund.flow, fund.gain], [0, 10_000]);
+});
+
+test('Bijwerken berekent het rendement van een schuld niet automatisch', () => {
+  const data = addAsset(withPeriod(90_000), { id: 'loan', name: 'Hypotheek', kind: 'mortgage' }, firstDate, 50_000);
+  const plan = planUpdate(data, '2026-04-30', { loan: { balance: '490' } });
+  const loan = rowOf(plan, 'loan')!;
+  assert.deepEqual(loan.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
+  assert.equal(loan.gain, null);
+  assert.equal(plan.apply().contributions.some(row => row.assetId === 'loan'), false);
+});
+
+test('Sluiten kiest geen automatische inleg en biedt nul aan als gewoon bedrag', () => {
+  const plan = planClosure(withPeriod(90_000), 'cash', '2026-04-30', { confirmed: true });
+  assert.deepEqual(plan.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
 });
 
 test('Bijwerken bewaart alleen een gewijzigde notitie', () => {
