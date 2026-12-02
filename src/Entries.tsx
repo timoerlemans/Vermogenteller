@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, parseRate, setLoan, signed, today, inputCents, type Asset, type InterestMethod, type Kind, type Ledger, type Loan, type Measurement } from './ledger.ts';
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
@@ -329,16 +329,64 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   </Dialog>;
 }
 
+type LoanDraft = { enabled: boolean; method: InterestMethod; debitDay: number; terms: { from: string; rate: string; payment: string }[] };
+
+function loanDraft(loan?: Loan): LoanDraft {
+  if (!loan) { return { enabled: false, method: 'nominal', debitDay: 0, terms: [{ from: today().slice(0, 8) + '01', rate: '', payment: '' }] }; }
+  return {
+    enabled: true, method: loan.method, debitDay: loan.debitDay,
+    terms: loan.terms.map(term => ({ from: term.from, rate: (term.rate / 1000).toString().replace('.', ','), payment: inputCents(term.payment) })),
+  };
+}
+
+function parseLoan(draft: LoanDraft): Loan | undefined {
+  if (!draft.enabled) { return undefined; }
+  return {
+    method: draft.method, debitDay: draft.debitDay,
+    terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate), payment: parseCents(term.payment) })),
+  };
+}
+
+function LoanFields({ value, onChange }: { value: LoanDraft; onChange: (value: LoanDraft) => void }) {
+  const terms = value.terms;
+  const setTerm = (index: number, change: Partial<LoanDraft['terms'][number]>) =>
+    onChange({ ...value, terms: terms.map((term, position) => position === index ? { ...term, ...change } : term) });
+  return <fieldset className="loan-fields">
+    <label className="checkbox"><input type="checkbox" checked={value.enabled} onChange={event => onChange({ ...value, enabled: event.target.checked })} /> Rente en maandbedrag bijhouden</label>
+    {value.enabled && <>
+      <label className="field">Rentemethode<select value={value.method} onChange={event => onChange({ ...value, method: event.target.value as InterestMethod })}>
+        <option value="nominal">Jaarrente / 12 (hypotheek, de meeste leningen)</option>
+        <option value="effective">Per maand samengesteld (DUO)</option>
+      </select></label>
+      <label className="field">Afschrijfdag<select value={value.debitDay} onChange={event => onChange({ ...value, debitDay: Number(event.target.value) })}>
+        <option value={0}>Laatste werkdag</option>
+        {Array.from({ length: 31 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+      </select></label>
+      {terms.map((term, index) => <div className="loan-term" key={index}>
+        <label className="field">Vanaf<input type="date" value={term.from} required onChange={event => setTerm(index, { from: event.target.value })} /></label>
+        <label className="field">Rente (%)<input inputMode="decimal" value={term.rate} placeholder="0,000" required onChange={event => setTerm(index, { rate: event.target.value })} /></label>
+        <Amount label="Maandbedrag" value={term.payment} onChange={payment => setTerm(index, { payment })} required />
+        <button type="button" className="icon-button" aria-label={'Verwijder periode vanaf ' + (term.from ? dateLabel(term.from) : 'onbekende datum')}
+          disabled={terms.length === 1} onClick={() => onChange({ ...value, terms: terms.filter((_, position) => position !== index) })}><Trash2 size={16} /></button>
+      </div>)}
+      <button type="button" className="text-button" onClick={() => onChange({ ...value, terms: [...terms, { from: today(), rate: terms.at(-1)!.rate, payment: terms.at(-1)!.payment }] })}>
+        <Plus size={16} /> Periode toevoegen</button>
+    </>}
+  </fieldset>;
+}
+
 function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledger; save: Save; onClose: () => void }) {
   const [name, setName] = useState(asset.name);
   const [color, setColor] = useState(asset.color);
   const [kind, setKind] = useState(asset.kind);
   const [availability, setAvailability] = useState(asset.availability);
+  const [loan, setLoanDraft] = useState(() => loanDraft(asset.loan));
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
-  const unchanged = sameCategory && name.trim() === asset.name && color === asset.color;
+  const sameLoan = JSON.stringify(loan) === JSON.stringify(loanDraft(asset.loan)) || (!loan.enabled && !asset.loan);
+  const unchanged = sameCategory && name.trim() === asset.name && color === asset.color && (sameLoan || !isDebt(kind));
 
   async function run(next: () => Ledger, message: string) {
     if (busy) { return; }
@@ -354,7 +402,10 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   function submit(event: FormEvent) {
     event.preventDefault();
     if (unchanged) { return; }
-    run(() => changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability), 'Post bijgewerkt.');
+    run(() => {
+      const next = changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability);
+      return isDebt(kind) && !sameLoan ? setLoan(next, asset.id, parseLoan(loan)) : next;
+    }, 'Post bijgewerkt.');
   }
 
   if (deleting) {
@@ -383,6 +434,8 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         {color && <button type="button" className="text-button" onClick={() => setColor(undefined)}>Standaardkleur</button>}</div>
       <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(value === asset.kind ? asset.availability : undefined); setError(''); }} />
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
+      {isDebt(kind) && <LoanFields value={loan} onChange={value => { setLoanDraft(value); setError(''); }} />}
+      {!isDebt(kind) && asset.loan && <p className="field-note">De rente en het maandbedrag vervallen als je deze post geen schuld meer laat zijn.</p>}
       {!sameCategory && <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions dialog-split">
