@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
+import { loanStart, parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
 import { addAsset, applyRound, blank, inputCents, noteOn, setLoan, type Ledger, type LoanTerm } from '../src/ledger.ts';
 
 const firstDate = '2026-01-31';
@@ -269,4 +269,14 @@ test('geen voorstel zonder afschrijving, vóór de eerste periode, bij een later
 test('Bijwerken bewaart zonder wijziging de voorgestelde stand van een lening', () => {
   const saved = planUpdate(withLoan(), '2026-03-01', {}).apply();
   assert.equal(saved.measurements.find(m => m.date === '2026-03-01')?.cents, 19_929_052);
+});
+
+test('een nieuwe lening geldt standaard vanaf de laatste stand, zodat het eerste voorstel meteen werkt', () => {
+  // The last stand is on the first of the month and the debit falls on the last working day of that month.
+  const data = addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-11-01', 20_000_000);
+  const from = loanStart(data, 'house', '2026-12-02');
+  assert.equal(from, '2026-11-01');
+  const withTerm = setLoan(data, 'house', { method: 'nominal', debitDay: 0, terms: [{ from, rate: 3875, payment: 100_000 }] });
+  assert.deepEqual(rowOf(planUpdate(withTerm, '2027-01-01', {}), 'house')?.calculated, { debits: 2, payment: 100_000 });
+  assert.equal(loanStart(blank(), 'onbekend', '2026-12-02'), '2026-12-01');
 });

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { loanStart, parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, parseRate, projectLoan, rateLabel, setLoan, signed, today, inputCents, type Asset, type InterestMethod, type Kind, type Ledger, type Loan, type Measurement } from './ledger.ts';
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
@@ -344,8 +344,8 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
 
 type LoanDraft = { enabled: boolean; method: InterestMethod; debitDay: number; terms: { from: string; rate: string; payment: string }[] };
 
-function loanDraft(loan?: Loan): LoanDraft {
-  if (!loan) { return { enabled: false, method: 'nominal', debitDay: 0, terms: [{ from: today().slice(0, 8) + '01', rate: '', payment: '' }] }; }
+function loanDraft(start: string, loan?: Loan): LoanDraft {
+  if (!loan) { return { enabled: false, method: 'nominal', debitDay: 0, terms: [{ from: start, rate: '', payment: '' }] }; }
   return {
     enabled: true, method: loan.method, debitDay: loan.debitDay,
     terms: loan.terms.map(term => ({ from: term.from, rate: (term.rate / 1000).toString().replace('.', ','), payment: inputCents(term.payment) })),
@@ -393,12 +393,13 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const [color, setColor] = useState(asset.color);
   const [kind, setKind] = useState(asset.kind);
   const [availability, setAvailability] = useState(asset.availability);
-  const [loan, setLoanDraft] = useState(() => loanDraft(asset.loan));
+  const start = loanStart(data, asset.id, today());
+  const [loan, setLoanDraft] = useState(() => loanDraft(start, asset.loan));
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
-  const sameLoan = JSON.stringify(loan) === JSON.stringify(loanDraft(asset.loan)) || (!loan.enabled && !asset.loan);
+  const sameLoan = JSON.stringify(loan) === JSON.stringify(loanDraft(start, asset.loan)) || (!loan.enabled && !asset.loan);
   const unchanged = sameCategory && name.trim() === asset.name && color === asset.color && (sameLoan || !isDebt(kind));
 
   async function run(next: () => Ledger, message: string) {

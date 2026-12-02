@@ -243,3 +243,8 @@ export function yearEndLines(first: number, last: number) {
   }
   return Array.from({ length: last - first + 1 }, (_, index) => '31-12-' + (first + index) + '\t').join('\n');
 }
+
+// Default start of a new loan: the asset's latest stand, so the first debit after it already has a term.
+export function loanStart(data: Ledger, assetId: string, date: string) {
+  return history(data, assetId).filter(row => row.date <= date).at(-1)?.date ?? date.slice(0, 8) + '01';
+}
