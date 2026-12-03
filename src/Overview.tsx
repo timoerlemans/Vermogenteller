@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { deriveOverview, milestones, monthStatement, thisMonth, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, milestones, monthStatement, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
@@ -18,6 +18,27 @@ const ranges = [
   { value: 12, label: '1 jaar', short: '1J' },
   { value: 'all', label: 'Alles', short: 'Alles' },
 ] as const;
+// The names match the summary cards; the colors match their icons.
+const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stroke: string; fill: string }> = {
+  total: { short: 'Totaal', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
+  liquid: { short: 'Liquide', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
+  direct: { short: 'Direct', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
+};
+const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
+  debt: { short: 'Beide', name: 'Schulden en hypotheek' },
+  loans: { short: 'Schulden', name: 'Schulden zonder hypotheek' },
+  mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
+};
+
+/** A choice between chart series that is remembered in this browser. */
+function useStoredSeries<T extends string>(storageKey: string, parse: (value: string | null) => T) {
+  const [shown, setShown] = useState(() => parse(localStorage.getItem(storageKey)));
+  const choose = (key: T) => {
+    localStorage.setItem(storageKey, key);
+    setShown(key);
+  };
+  return [shown, choose] as const;
+}
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
 const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
@@ -108,10 +129,15 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 }) {
   const [range, setRange] = useState<OverviewRange>(12);
   const [trendAsset, setTrendAsset] = useState('');
+  const [shownSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
+  const [storedDebtSeries, setDebtSeries] = useStoredSeries('vermogenteller.schuldreeks', debtSeriesOf);
+  const shownLabel = chartSeriesLabels[shownSeries];
   const view = deriveOverview(data, date, range, trendAsset);
   const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
   const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
+  const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
+  const debtLabel = debtSeriesLabels[debtSeries];
 
   if (!data.assets.length) { return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
     <Empty title="Je vermogen begint hier"
@@ -159,29 +185,35 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
     <section className="dashboard-grid">
       <article className="panel chart-panel">
-        <div className="card-heading"><div><h2>Vermogen door de tijd</h2><p>Totaal vermogen per peildatum</p></div>
-          <div className="segmented" aria-label="Grafiekperiode">
-            {ranges.map(({ value, label, short }) =>
-              <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
+        <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
+          <div className="chart-controls">
+            <div className="segmented" aria-label="Grafiekperiode">
+              {ranges.map(({ value, label, short }) =>
+                <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
+            </div>
+            <div className="segmented" aria-label="Grafiekreeks">
+              {chartSeriesKeys.map(key =>
+                <button key={key} type="button" aria-pressed={shownSeries === key} aria-label={chartSeriesLabels[key].name} onClick={() => setShownSeries(key)}>{chartSeriesLabels[key].short}</button>)}
+            </div>
           </div>
         </div>
-        {chart.length ? <div className="main-chart" role="group" aria-label="Grafiek nettovermogen">
+        {chart.length ? <div className="main-chart" role="group" aria-label={'Grafiek ' + shownLabel.name.toLowerCase()}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chart} margin={{ left: 0, right: 12, top: 12, bottom: 4 }}>
               <defs><linearGradient id="wealth-gradient" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#9c85e3" stopOpacity=".28" /><stop offset="100%" stopColor="#9c85e3" stopOpacity=".025" />
+                <stop offset="0%" stopColor={shownLabel.fill} stopOpacity=".28" /><stop offset="100%" stopColor={shownLabel.fill} stopOpacity=".025" />
               </linearGradient></defs>
               {grid}{xAxis()}{yAxis}
               <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
               {data.preferences.chart === 'line'
-                ? <Area name="Totaal vermogen" dataKey="total" type="monotone" stroke="#6950a9" strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
-                : <Bar name="Totaal vermogen" dataKey="total" fill="#8c77d2" radius={[5, 5, 0, 0]} isAnimationActive={false} />}
+                ? <Area name={shownLabel.name} dataKey={shownSeries} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                : <Bar name={shownLabel.name} dataKey={shownSeries} fill={shownLabel.fill} radius={[5, 5, 0, 0]} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
         {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
         {chart.length > 0 && <details className="chart-data"><summary>Peildata en bedragen</summary>
-          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point.total)}</strong></li>)}</ul>
+          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point[shownSeries])}</strong></li>)}</ul>
         </details>}
       </article>
 
@@ -223,11 +255,12 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                   : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
               {goal.pct !== null && <>
                 <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
-                <div className="goal-meta"><b>{goal.pct}% afgelost</b><span>Hoogste schuldstand {euros(goal.peak)}</span></div>
+                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({goal.pct.toLocaleString('nl-NL')}%)</b>
+                  <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
               </>}</>
             : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
               <progress max={100} value={Math.min(100, Math.max(goal.pct, 0))} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
-              <div className="goal-meta"><b>{goal.pct}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
+              <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
           <p>{goal.assetNames.join(', ')}</p>
         </section>)}
         {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
@@ -272,13 +305,18 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       {hasStand && <Statement statement={monthStatement(data, date)} />}
 
       {view.hasDebt && <article className="panel chart-panel">
-        <div className="card-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div></div>
-        {chart.length ? <><div className="secondary-chart"><ResponsiveContainer width="100%" height="100%">
+        <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
+          {view.hasLoansAndMortgage && <div className="chart-controls"><div className="segmented" aria-label="Schuldreeks">
+            {debtSeriesKeys.map(key =>
+              <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
+          </div></div>}
+        </div>
+        {chart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chart} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
-            <Area type="stepAfter" dataKey="debt" name="Schulden" stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
+            <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
+          {debtChange && <p className="chart-foot">{signed(debtChange[debtSeries])} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
