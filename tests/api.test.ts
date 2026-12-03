@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { blank } from '../src/ledger.ts';
+import { blank, setLoan } from '../src/ledger.ts';
 import { api, type ApiEnv } from '../worker/api.ts';
 import { authenticate } from '../worker/auth.ts';
 import { memoryDatabase } from './d1.ts';
@@ -66,6 +66,17 @@ test('de API laadt en bewaart de administratie van de ingelogde gebruiker', asyn
 
   const other = await (await api(request('GET', await token({ email: 'bob@example.nl' })), settings, keys)).json();
   assert.deepEqual(other.data, blank());
+});
+
+test('de API bewaart rente en maandbedrag van een schuld', async () => {
+  const settings = env();
+  const jwt = await token();
+  const debt = sample().assets.find(row => row.kind === 'debt' || row.kind === 'mortgage')!;
+  const data = setLoan(sample(), debt.id, { method: 'effective', debitDay: 15, terms: [{ from: '2026-01-01', rate: 2500, payment: 50_000 }] });
+  const saved = await api(request('PUT', jwt, { expected: 0, data }), settings, keys);
+  assert.equal(saved.status, 200);
+  const loaded = await (await api(request('GET', jwt), settings, keys)).json();
+  assert.deepEqual(loaded.data.assets.find((row: { id: string }) => row.id === debt.id).loan, data.assets.find(row => row.id === debt.id)!.loan);
 });
 
 test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', async () => {

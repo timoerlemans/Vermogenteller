@@ -63,9 +63,15 @@ export function changes(before: Ledger, after: Ledger) {
     }
     for (const [key, row] of newer) { if (!older.has(key)) { result.push(label(row) + ' wordt toegevoegd'); } }
   }
-  compare(before.assets, after.assets, row => row.id, row => row.name + ' (' + kinds[row.kind] +
+  const withoutLoan = before.assets.map(({ loan: _loan, ...row }) => row);
+  const nextWithoutLoan = after.assets.map(({ loan: _loan, ...row }) => row);
+  compare(withoutLoan, nextWithoutLoan, row => row.id, row => row.name + ' (' + kinds[row.kind] +
     (isDebt(row.kind) ? '' : ', ' + availabilityLabels[row.availability ?? defaultAvailability(row.kind)]) + (row.closedOn ? ', gesloten op ' + dateLabel(row.closedOn) : '') +
     (row.color ? ', kleur ' + row.color : '') + ')');
+  for (const asset of after.assets) {
+    const old = before.assets.find(row => row.id === asset.id);
+    if (old && JSON.stringify(old.loan) !== JSON.stringify(asset.loan)) { result.push('Rente en maandbedrag van ' + asset.name + ' wijzigen'); }
+  }
   const order = (data: Ledger, other: Ledger) => data.assets.map(row => row.id).filter(id => other.assets.some(row => row.id === id));
   if (JSON.stringify(order(before, after)) !== JSON.stringify(order(after, before))) { result.push('De volgorde van de posten wijzigt'); }
   const identity = (id: string, ...dates: string[]) => JSON.stringify([id, ...dates]);
@@ -177,7 +183,11 @@ export function parseCsv(text: string, current: Ledger): Ledger {
       contributions.push({ assetId: id, from, to: date, cents: amount(contribution) });
     }
   }
-  const assetList = [...assets.values()];
+  // The CSV has no loan columns; keep the loan of the same debt in the current ledger.
+  const assetList = [...assets.values()].map(asset => {
+    const loan = current.assets.find(row => row.id === asset.id)?.loan;
+    return loan && isDebt(asset.kind) ? { ...asset, loan } : asset;
+  });
   const goals = current.preferences.goals
     .map(goal => ({ ...goal, assetIds: goal.assetIds.filter(id => assets.has(id)) }))
     .filter(goal => goal.assetIds.length && (goal.cents > 0 || allowsZeroGoal(assetList, goal.assetIds)));

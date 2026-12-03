@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, deleteAsset, deleteImpact, editAsset, moveAsset, validate } from '../src/ledger.ts';
 import { changes } from '../src/backup.ts';
+import { setLoan } from '../src/ledger.ts';
+import { sample } from './fixtures.ts';
 
 function fixture() {
   let data = blank();
@@ -56,4 +58,11 @@ test('verwijderen ruimt standen, inleg en doelen op', () => {
   const debtFree = validate(deleteAsset(data, 'loan')).preferences.goals.find(goal => goal.id === 'free');
   assert.deepEqual(debtFree?.assetIds, ['home']);
   assert.throws(() => deleteAsset(data, 'weg'), /bestaat niet/);
+});
+
+test('changes meldt gewijzigde rente en maandbedrag', () => {
+  const before = sample();
+  const after = setLoan(before, 'loan', { method: 'nominal', debitDay: 15, terms: [{ from: '2026-01-01', rate: 2_000, payment: 9_000 }] });
+  assert.deepEqual(changes(before, after), ['Rente en maandbedrag van =Studieschuld wijzigen']);
+  assert.deepEqual(changes(before, setLoan(before, 'loan', undefined)), ['Rente en maandbedrag van =Studieschuld wijzigen']);
 });

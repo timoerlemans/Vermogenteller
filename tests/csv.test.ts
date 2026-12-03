@@ -34,7 +34,13 @@ test('de CSV-import neemt voorkeuren en notities over uit de huidige administrat
   assert.equal(restored.preferences.milestoneStep, 0);
   assert.deepEqual(restored.preferences.goals, []);
   assert.deepEqual(restored.notes, []);
-  assert.deepEqual(restored.assets, data.assets);
+  assert.deepEqual(restored.assets, data.assets.map(({ loan: _loan, ...asset }) => asset));
+});
+
+test('de CSV-import neemt leninggegevens over uit de huidige administratie', () => {
+  const data = sample();
+  assert.deepEqual(parseCsv(csv(data), data).assets.find(row => row.id === 'loan')?.loan, data.assets.find(row => row.id === 'loan')?.loan);
+  assert.equal(parseCsv(csv(data), blank()).assets.find(row => row.id === 'loan')?.loan, undefined);
 });
 
 test('doelen met verdwenen posten vervallen of worden ingekort bij een CSV-import', () => {

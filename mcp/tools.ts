@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { addMeasurements, history, lifetimeReturn, monthlyReturns, planMeasurements, returns, snapshot, today, validate,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
@@ -7,7 +7,7 @@ import { inline, type Source } from './sources.ts';
 export const maxRows = 500;
 
 /** Every table with a user_id column; the SQL tool only sees the rows of the current user in these. */
-export const userTables = ['ledgers', 'assets', 'measurements', 'contributions', 'notes', 'goals', 'goal_assets', 'revision_guard'];
+export const userTables = ['ledgers', 'assets', 'measurements', 'contributions', 'loan_terms', 'notes', 'goals', 'goal_assets', 'revision_guard'];
 
 /** The one user whose data the MCP server may read. */
 export type Account = { db: Source; userId: string; email: string };
@@ -18,8 +18,12 @@ export async function openAccount(db: Source, email: string): Promise<Account> {
   return { db, userId, email: normalizeEmail(email) };
 }
 
+const migrations = new URL('../migrations/', import.meta.url);
+
+/** All migrations in name order, which together describe the current schema. */
 export function schema() {
-  return readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
+  return readdirSync(migrations).filter(name => name.endsWith('.sql')).sort()
+    .map(name => readFileSync(new URL(name, migrations), 'utf8')).join('\n');
 }
 
 /** The email address, revision and number of assets of the current user's ledger. */
