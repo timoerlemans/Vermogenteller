@@ -187,7 +187,7 @@ export function Assets({ data, add, edit, save, preview }: {
       const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
       const position = group.indexOf(asset);
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);
-      const projection = asset.loan && !asset.closedOn ? projectLoan(asset.loan, points[0], today()) : null;
+      const projection = asset.loan && !asset.closedOn ? projectLoan(asset.loan, points[0]) : null;
       const rate = asset.loan?.terms.findLast(term => term.from <= today())?.rate;
       return <details className="panel asset-details" key={asset.id}>
         <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
@@ -199,7 +199,7 @@ export function Assets({ data, add, edit, save, preview }: {
           <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
         </summary>
         <div className="asset-content">
-          {projection && <><h3>Verwacht</h3>
+          {projection && <><h3>Verwacht vanaf {dateLabel(points[0].date)}</h3>
             <ul className="holdings">{projection.at.map(row => <li key={row.years}><div><b>over {row.years} jaar</b></div><strong>{euros(row.cents)}</strong></li>)}</ul>
             <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthLabel(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
               : 'niet binnen 50 jaar afgelost'}{rate !== undefined && ' · rente ' + rateLabel(rate)}</p></>}

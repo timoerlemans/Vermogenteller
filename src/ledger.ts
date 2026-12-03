@@ -232,12 +232,12 @@ function addYears(date: string, years: number) {
   return year + date.slice(4, 8) + String(day).padStart(2, '0');
 }
 
-/** The expected balance 1, 5 and 10 years after from, continuing the last term, and the payoff date within 50 years. */
-export function projectLoan(loan: Loan, start: { date: string; cents: number }, from: string): LoanProjection | null {
+/** The expected balance 1, 5 and 10 years after the start, continuing the last term, and the payoff date within 50 years. */
+export function projectLoan(loan: Loan, start: { date: string; cents: number }): LoanProjection | null {
   const first = debitDates(loan, start.date, addYears(start.date, 1))[0];
   if (start.cents === 0 || !first || !loan.terms.some(row => row.from <= first)) { return null; }
-  const at = ([1, 5, 10] as const).map(years => ({ years, cents: amortize(loan, start, addYears(from, years)).cents }));
-  const paidOffOn = amortize(loan, start, addYears(from, projectionYears)).paidOffOn;
+  const at = ([1, 5, 10] as const).map(years => ({ years, cents: amortize(loan, start, addYears(start.date, years)).cents }));
+  const paidOffOn = amortize(loan, start, addYears(start.date, projectionYears)).paidOffOn;
   return { at, ...(paidOffOn ? { paidOffOn } : {}) };
 }
 

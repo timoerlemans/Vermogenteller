@@ -104,18 +104,18 @@ test('een maandbedrag lager dan de rente laat de schuld groeien', () => {
   const loan: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 6000, payment: 100 }] };
   const from = { date: '2026-01-15', cents: 1_000_000 };
   assert.equal(amortize(loan, from, '2026-02-01').cents, 1_004_900);
-  const projection = projectLoan(loan, from, '2026-01-15');
+  const projection = projectLoan(loan, from);
   assert.equal(projection?.paidOffOn, undefined);
   assert.ok(projection!.at.find(row => row.years === 10)!.cents > 1_000_000);
 });
 
-test('de projectie geeft de stand na 1, 5 en 10 jaar en de aflosmaand', () => {
-  const projection = projectLoan(monthly, start, '2026-03-01');
+test('de projectie geeft de stand 1, 5 en 10 jaar na de laatste stand en de aflosmaand', () => {
+  const projection = projectLoan(monthly, start);
   assert.deepEqual(projection?.at.map(row => row.years), [1, 5, 10]);
   for (const row of projection!.at) {
-    assert.equal(row.cents, amortize(monthly, start, (2026 + row.years) + '-03-01').cents);
+    assert.equal(row.cents, amortize(monthly, start, (2026 + row.years) + '-01-15').cents);
   }
   assert.match(projection!.paidOffOn ?? '', /^\d{4}-\d{2}-01$/);
-  assert.equal(projectLoan(monthly, { ...start, cents: 0 }, '2026-03-01'), null);
-  assert.equal(projectLoan({ ...monthly, terms: [{ from: '2027-01-01', rate: 3875, payment: 100_000 }] }, start, '2026-03-01'), null);
+  assert.equal(projectLoan(monthly, { ...start, cents: 0 }), null);
+  assert.equal(projectLoan({ ...monthly, terms: [{ from: '2027-01-01', rate: 3875, payment: 100_000 }] }, start), null);
 });
