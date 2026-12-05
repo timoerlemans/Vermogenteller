@@ -25,7 +25,7 @@ const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stro
 };
 const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
   debt: { short: 'Beide', name: 'Schulden en hypotheek' },
-  loans: { short: 'Schulden', name: 'Schulden zonder hypotheek' },
+  loans: { short: 'Zonder hypotheek', name: 'Schulden zonder hypotheek' },
   mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
 };
 
