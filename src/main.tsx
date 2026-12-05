@@ -8,6 +8,7 @@ import { example, exampleDate } from './example.ts';
 import { today } from './ledger.ts';
 import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
+import { canLogout } from './logout.ts';
 import { needsOwnLedger, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
@@ -58,6 +59,8 @@ function App() {
   const [updateDate, setUpdateDate] = useState(today);
   const [add, setAdd] = useState(false);
   const [toast, showToast] = useToast();
+  // Leaving the page through the logout link warns about unsaved work like any other way of leaving.
+  const showLogout = canLogout({ own, email, hostname: location.hostname });
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   function startOwn() {
@@ -123,7 +126,7 @@ function App() {
 
   return <UnsavedReport.Provider value={session.reportInput}><div className="shell">
     <a className="skip-link" href="#inhoud" onClick={event => { event.preventDefault(); document.getElementById('inhoud')?.focus(); }}>Naar inhoud</a>
-    <Sidebar route={route} email={email} status={status} intercept={intercept} />
+    <Sidebar route={route} email={email} status={status} intercept={intercept} showLogout={showLogout} />
 
     <div className="workspace">
       <header className="topbar">
@@ -150,7 +153,7 @@ function App() {
             save={(change, notice) => save(current => ({ ...current, preferences: change(current.preferences) }), notice)}
             // A restore replaces the ledger on purpose, so it goes on top of the newest version.
             restore={async next => { await save(() => next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
-            email={email} />}
+            email={email} showLogout={showLogout} />}
       </main>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}

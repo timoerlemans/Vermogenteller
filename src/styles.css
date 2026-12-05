@@ -55,6 +55,8 @@ svg { flex-shrink: 0; }
 .side-status { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; }
 .side-status div { display: grid; font-size: .77rem; }
 .side-status div span { color: var(--muted); overflow-wrap: anywhere; }
+.side-logout { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 11px; border-radius: 10px; color: var(--muted); font-size: .8rem; font-weight: 700; text-decoration: none; }
+.side-logout:hover { background: #f3eff7; color: var(--ink); }
 .side-lock { width: 32px; height: 32px; border-radius: 8px; background: #eee9f5; display: grid; place-items: center; color: var(--purple); }
 .workspace { min-width: 0; }
 .topbar {
@@ -258,7 +260,7 @@ dialog::backdrop { background: #26183978; }
     position: fixed; inset: auto 0 0; height: auto; z-index: 2; padding: 3px 8px max(3px, env(safe-area-inset-bottom));
     background: #fcfbfd; border: 0; border-top: 1px solid var(--line);
   }
-  .sidebar .brand, .side-status, .breadcrumb { display: none; }
+  .sidebar .brand, .side-status, .side-logout, .breadcrumb { display: none; }
   .sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
   .nav-link { justify-content: center; flex-direction: column; gap: 3px; min-height: 50px; padding: 4px 2px; font-size: .70rem; }
   .mobile-brand { display: inline-flex; }
