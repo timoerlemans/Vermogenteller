@@ -45,6 +45,12 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Er is iets misgegaan.';
 }
 
+/** Tells the app whether a form holds unsaved changes, and that it no longer does once the form goes away. */
+export function useReportUnsaved(unsaved: boolean, report: (unsaved: boolean) => void) {
+  useEffect(() => { report(unsaved); }, [unsaved, report]);
+  useEffect(() => () => report(false), [report]);
+}
+
 /** A short-lived status message that disappears by itself. */
 export function useToast(duration = 3500) {
   const [message, setMessage] = useState('');

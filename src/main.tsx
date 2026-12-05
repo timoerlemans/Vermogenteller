@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical } from 'lucide-react';
 import { Overview } from './Overview.tsx';
@@ -13,8 +13,22 @@ import { useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import './styles.css';
 
+const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+
 function App() {
-  const [route, navigate] = useRoute();
+  // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
+  const unsaved = useRef(false);
+  const reportUnsaved = useCallback((value: boolean) => { unsaved.current = value; }, []);
+  const [route, navigate] = useRoute(() => !unsaved.current || window.confirm(leaveQuestion));
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (unsaved.current) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
   const ledger = useLedger({ onLoaded: stored => {
@@ -52,6 +66,7 @@ function App() {
 
   async function save(data: Ledger, notice: string) {
     await ledger.save(data);
+    unsaved.current = false;
     setMessage(notice);
   }
 
@@ -91,8 +106,8 @@ function App() {
           : route === 'bezittingen' ? <Assets data={own ? state.data : example} add={begin}
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
-            save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
-          : <Settings key={settingsVersion} data={state.data}
+            save={save} add={begin} reportUnsaved={reportUnsaved} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
+          : <Settings key={settingsVersion} data={state.data} reportUnsaved={reportUnsaved}
             save={preferences => save({ ...state.data, preferences }, 'Voorkeuren opgeslagen.')}
             restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
             email={email} />}

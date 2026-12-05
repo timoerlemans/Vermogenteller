@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
-import { load, removeOfflineCache, store } from './storage.ts';
+import { ConflictError, load, removeOfflineCache, store } from './storage.ts';
 import { errorText } from './ui.tsx';
 
 const modeKey = 'vermogenteller-mode';
+export const conflictMessage = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
 
 /** Whether the app shows the user's own ledger or the example data; remembered per browser. */
 export function useMode() {
@@ -48,7 +49,17 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   }, []);
 
   async function save(data: Ledger) {
-    setState(await store(state.revision, data));
+    try {
+      setState(await store(state.revision, data));
+    } catch (failure) {
+      if (!(failure instanceof ConflictError)) {
+        throw failure;
+      }
+      // Load the newer version but keep the page as it is, so the user does not lose what they typed.
+      const { email: _, ...latest } = await load();
+      setState(latest);
+      throw new Error(conflictMessage);
+    }
   }
 
   async function migrate() {

@@ -2,9 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
-import { Dialog, errorText } from './ui.tsx';
+import { Dialog, errorText, useReportUnsaved } from './ui.tsx';
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
+
+function goalDrafts(goals: Goal[]): GoalDraft[] {
+  return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));
+}
 
 function download(contents: string, filename: string, mimeType: string) {
   const url = URL.createObjectURL(new Blob([contents], { type: mimeType }));
@@ -15,19 +19,21 @@ function download(contents: string, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function Settings({ data, save, restore, email }: {
+export function Settings({ data, save, restore, email, reportUnsaved }: {
   data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
+  reportUnsaved: (unsaved: boolean) => void;
 }) {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm);
   const [chart, setChart] = useState(data.preferences.chart);
   const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn);
   const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep);
-  const [goals, setGoals] = useState<GoalDraft[]>(() => data.preferences.goals.map(({ cents, ...goal }) => ({
-    ...goal, amount: inputCents(cents),
-  })));
+  const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(data.preferences.goals));
   const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const saved = data.preferences;
+  useReportUnsaved(rhythm !== saved.rhythm || chart !== saved.chart || includeDebtReturn !== saved.includeDebtReturn
+    || milestoneStep !== saved.milestoneStep || JSON.stringify(goals) !== JSON.stringify(goalDrafts(saved.goals)), reportUnsaved);
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
     setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));

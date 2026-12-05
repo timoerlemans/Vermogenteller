@@ -2,6 +2,9 @@ import type { Ledger, Stored } from './ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
 
+/** The ledger changed elsewhere since it was loaded, so the save was refused. */
+export class ConflictError extends Error {}
+
 async function call<T>(init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -15,6 +18,7 @@ async function call<T>(init?: RequestInit): Promise<T> {
     throw new Error(response.ok ? expired : 'De server is niet bereikbaar. Probeer het later opnieuw.');
   }
   const body = await response.json();
+  if (response.status === 409) { throw new ConflictError(typeof body?.error === 'string' ? body.error : 'De administratie is elders gewijzigd.'); }
   if (!response.ok) { throw new Error(typeof body?.error === 'string' ? body.error : 'Opslaan is mislukt. Je kunt het opnieuw proberen.'); }
   return body as T;
 }
