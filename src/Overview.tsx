@@ -300,6 +300,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
       </article>
 
+      {/* Right after the current state and before the detailed charts, so on a phone it is not at the bottom of a long page. */}
+      {statement.rows.length > 0 && <Statement statement={statement} />}
+
       {view.hasContributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
         {monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
@@ -342,8 +345,6 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           <ChartData summary="Peildata en standen" rows={dateRows(assetChart, point => point.balance)} />
         </> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
-
-      {statement.rows.length > 0 && <Statement statement={statement} />}
 
       {view.hasDebt && <article className="panel chart-panel">
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
