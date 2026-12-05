@@ -369,6 +369,7 @@ dialog::backdrop { background: #26183978; }
 .statement-totals dt { color: var(--muted); font-size: .8rem; }
 .statement-totals dd { margin: 2px 0 0; font-weight: 750; }
 .insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 19px; margin-bottom: 19px; }
+@media (max-width: 650px) { .insight-grid { gap: 12px; margin-bottom: 12px; } }
 .insight-sub { color: var(--muted); font-size: .8rem; margin-top: 2px; }
 .insight-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; }
 .insight-card dt { color: var(--muted); font-size: .8rem; }
