@@ -362,7 +362,6 @@ test('een reeks historische standen voor één post wordt in één keer opgeslag
   ];
   const plan = planMeasurements(data, 'cash', rows, false, '2026-12-01');
   assert.deepEqual(plan.checks.map(check => check.status), ['new', 'new', 'new']);
-  assert.equal(plan.count, 3);
   assert.equal(plan.checks[2].status === 'new' && plan.checks[2].contributionFrom, '2024-12-31');
   const next = addMeasurements(data, 'cash', rows, false, '2026-12-01');
   assert.deepEqual(history(next, 'cash').map(row => [row.date, row.cents]), [

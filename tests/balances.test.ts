@@ -50,6 +50,17 @@ test('een stand met inleg vóór de eerste meting telt niet mee voor opslaan', (
   assert.throws(() => saveBalances(proposal), /eerste stand.*geen netto-inleg/);
 });
 
+test('opslaan weigert een geldige nieuwe stand als een andere post een dubbele meting heeft', () => {
+  const data = ledger();
+  const duplicate = data.measurements.find(row => row.assetId === 'debt');
+  assert.ok(duplicate);
+  const invalidLedger = { ...data, measurements: [...data.measurements, duplicate] };
+  const proposal = proposeBalances(invalidLedger, 'cash', [{ date: '2026-02-28', cents: 1_050_000 }], false, now);
+  assert.equal(proposal.applied, 1);
+  assert.deepEqual(proposal.errors, []);
+  assert.throws(() => saveBalances(proposal), /administratie.*ongeldig/);
+});
+
 test('geplakte regels houden hun regelnummer en tellen leesfouten als ongeldig', () => {
   const data = ledger();
   const proposal = proposeBalanceText(data, 'cash', 'Datum;Saldo\n31-12-2025;9.000\n\nkapot;1\n28-02-2026;10.500;200', false, now);

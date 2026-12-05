@@ -503,7 +503,7 @@ export function planMeasurements(data: Ledger, assetId: string, rows: readonly B
     } catch (error) { invalid(index, error instanceof Error ? error.message : String(error)); }
   }
   const valid = checks.every(check => check.status !== 'invalid');
-  return { checks, result: valid ? result : null, count: order.length };
+  return { checks, result: valid ? result : null };
 }
 
 // Investments always show their return; other assets only after their first recorded contribution.
