@@ -2,14 +2,12 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, milestones, monthStatement, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, milestones, monthStatement, rangeOf, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
-const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' });
 const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const shortDate = (date: string) => monthLabel.format(new Date(date)).replace('.', '');
 const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100);
 const chartTip = (value: number, name: string) => [euros(value), name];
 const ranges = [
@@ -31,10 +29,11 @@ const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
 };
 
 /** A choice between chart series that is remembered in this browser. */
-function useStoredSeries<T extends string>(storageKey: string, parse: (value: string | null) => T) {
+/** A chart choice that this browser remembers between visits. */
+function useStoredSeries<T extends string | number>(storageKey: string, parse: (value: string | null) => T) {
   const [shown, setShown] = useState(() => parse(localStorage.getItem(storageKey)));
   const choose = (key: T) => {
-    localStorage.setItem(storageKey, key);
+    localStorage.setItem(storageKey, String(key));
     setShown(key);
   };
   return [shown, choose] as const;
@@ -44,6 +43,13 @@ const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4
 const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
 const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
+
+function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
+  return <div className="segmented" aria-label={label}>
+    {ranges.map(({ value, label, short }) =>
+      <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
+  </div>;
+}
 
 function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current']['rows'] }) {
   return <details className="balance-details"><summary>Meetellende posten ({rows.length})</summary>
@@ -127,15 +133,18 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   data: Ledger; date: string; setDate: (date: string) => void; max: string;
   start: () => void; update: () => void; settings: () => void; assets: () => void;
 }) {
-  const [range, setRange] = useState<OverviewRange>(12);
+  const [range, setRange] = useStoredSeries<OverviewRange>('vermogenteller.grafiekperiode', value => rangeOf(value, 12));
+  const [debtRange, setDebtRange] = useStoredSeries<OverviewRange>('vermogenteller.schuldperiode', value => rangeOf(value, 'all'));
   const [trendAsset, setTrendAsset] = useState('');
   const [shownSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
   const [storedDebtSeries, setDebtSeries] = useStoredSeries('vermogenteller.schuldreeks', debtSeriesOf);
   const shownLabel = chartSeriesLabels[shownSeries];
-  const view = deriveOverview(data, date, range, trendAsset);
+  const view = deriveOverview(data, date, range, trendAsset, debtRange);
+  const shortDate = (date: string) => chartLabel(date, range);
   const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
   const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
+  const debtChart = view.debtChart.map(row => ({ ...row, label: chartLabel(row.date, debtRange) }));
   const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
   const debtLabel = debtSeriesLabels[debtSeries];
 
@@ -187,10 +196,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       <article className="panel chart-panel">
         <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
-            <div className="segmented" aria-label="Grafiekperiode">
-              {ranges.map(({ value, label, short }) =>
-                <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
-            </div>
+            <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
             <div className="segmented" aria-label="Grafiekreeks">
               {chartSeriesKeys.map(key =>
                 <button key={key} type="button" aria-pressed={shownSeries === key} aria-label={chartSeriesLabels[key].name} onClick={() => setShownSeries(key)}>{chartSeriesLabels[key].short}</button>)}
@@ -306,13 +312,16 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
       {view.hasDebt && <article className="panel chart-panel">
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
-          {view.hasLoansAndMortgage && <div className="chart-controls"><div className="segmented" aria-label="Schuldreeks">
-            {debtSeriesKeys.map(key =>
-              <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
-          </div></div>}
+          <div className="chart-controls">
+            <RangePicker label="Periode schuldverloop" range={debtRange} setRange={setDebtRange} />
+            {view.hasLoansAndMortgage && <div className="segmented" aria-label="Schuldreeks">
+              {debtSeriesKeys.map(key =>
+                <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
+            </div>}
+          </div>
         </div>
-        {chart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chart} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
+        {debtChart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={debtChart} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
             <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>

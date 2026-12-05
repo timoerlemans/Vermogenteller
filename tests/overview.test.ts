@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartSeriesOf, debtSeriesOf, deriveOverview, milestones, monthStatement, thisMonth } from '../src/overviewData.ts';
+import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, milestones, monthStatement, rangeOf, thisMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -53,7 +53,7 @@ test('het overzicht vergelijkt peildata en berekent de voortgang van ieder spaar
   const view = deriveOverview(data, '2026-01-31', 3, 'debt');
   assert.equal(view.delta, 3_000);
   assert.equal(view.current.total, 20_000);
-  assert.deepEqual(view.chart.map(row => row.debt), [2_000, 0, 0]);
+  assert.deepEqual(view.debtChart.map(row => row.debt), [2_000, 0, 0]);
   assert.deepEqual(view.debtChange, { from: '2025-12-31', debt: -2_000, loans: -2_000, mortgage: 0 });
   assert.deepEqual(view.assetChart.map(row => row.balance), [2_000, 0]);
   assert.deepEqual(view.goals.map(goal => [goal.value, goal.pct, goal.remaining]), [[5_000, 50, 5_000], [15_000, 150, 0]]);
@@ -244,7 +244,7 @@ test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide 
   const both = addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-12-31', 100_000);
   const data = applyRound(both, '2026-01-31', [{ assetId: 'loan', cents: 2_500 }, { assetId: 'mortgage', cents: 99_000 }]);
   const view = deriveOverview(data, '2026-01-31', 3, '');
-  assert.deepEqual(view.chart.map(({ date, debt, loans, mortgage }) => ({ date, debt, loans, mortgage })), [
+  assert.deepEqual(view.debtChart, [
     { date: '2025-12-31', debt: 103_000, loans: 3_000, mortgage: 100_000 },
     { date: '2026-01-31', debt: 101_500, loans: 2_500, mortgage: 99_000 },
   ]);
@@ -258,4 +258,29 @@ test('een opgeslagen schuldreeks wordt teruggelezen en valt anders terug op beid
   assert.equal(debtSeriesOf('mortgage'), 'mortgage');
   assert.equal(debtSeriesOf(null), 'debt');
   assert.equal(debtSeriesOf('total'), 'debt');
+});
+
+test('de schuldgrafiek heeft een eigen periode, los van de vermogensgrafiek', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2024-01-31', 5_000);
+  const data = applyRound(applyRound(start, '2025-06-30', [{ assetId: 'loan', cents: 4_000 }]), '2026-01-31', [{ assetId: 'loan', cents: 3_000 }]);
+  const view = deriveOverview(data, '2026-01-31', 3, '', 'all');
+  assert.deepEqual(view.chart.map(row => row.date), ['2026-01-31']);
+  assert.deepEqual(view.debtChart.map(row => [row.date, row.debt]), [['2024-01-31', 5_000], ['2025-06-30', 4_000], ['2026-01-31', 3_000]]);
+  assert.deepEqual(view.debtChange, { from: '2024-01-31', debt: -2_000, loans: -2_000, mortgage: 0 });
+  // Without a period of its own the debt chart follows the other charts.
+  assert.deepEqual(deriveOverview(data, '2026-01-31', 12, '').debtChart.map(row => row.date), ['2025-06-30', '2026-01-31']);
+});
+
+test('een opgeslagen grafiekperiode wordt teruggelezen en valt anders terug op de standaard', () => {
+  assert.equal(rangeOf('3', 12), 3);
+  assert.equal(rangeOf('all', 12), 'all');
+  assert.equal(rangeOf(null, 12), 12);
+  assert.equal(rangeOf('24', 'all'), 'all');
+});
+
+test('de as toont het jaar bij een periode van een jaar of langer', () => {
+  assert.equal(chartLabel('2024-01-31', 3), 'jan');
+  assert.equal(chartLabel('2024-01-31', 6), 'jan');
+  assert.equal(chartLabel('2024-01-31', 12), "jan '24");
+  assert.equal(chartLabel('2018-12', 'all'), "dec '18");
 });

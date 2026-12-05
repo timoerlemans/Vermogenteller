@@ -1,6 +1,17 @@
 import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts';
 
-export type OverviewRange = 3 | 6 | 12 | 'all';
+export const overviewRanges = [3, 6, 12, 'all'] as const;
+export type OverviewRange = (typeof overviewRanges)[number];
+/** Reads a stored chart period back, falling back to the given period for anything unknown. */
+export function rangeOf(value: string | null, fallback: OverviewRange): OverviewRange {
+  return overviewRanges.find(range => String(range) === value) ?? fallback;
+}
+const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' });
+/** The axis label of a date or month: the short month, with the year for periods of a year or longer, like "jan '24". */
+export function chartLabel(date: string, range: OverviewRange) {
+  const month = monthLabel.format(new Date(date.slice(0, 7) + '-01T00:00:00Z')).replace('.', '');
+  return range === 12 || range === 'all' ? month + " '" + date.slice(2, 4) : month;
+}
 /** The values the wealth chart can show; each is a field of every point in `deriveOverview(...).chart`. */
 export const chartSeriesKeys = ['total', 'liquid', 'direct'] as const;
 export type ChartSeries = (typeof chartSeriesKeys)[number];
@@ -66,9 +77,11 @@ function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string
   return peak;
 }
 
-export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string) {
+/** Everything the overview shows; the debt chart has its own period, which defaults to the period of the other charts. */
+export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string, debtRange: OverviewRange = range) {
   const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
   const from = firstDate(date, range, dates);
+  const debtFrom = firstDate(date, debtRange, dates);
   const current = snapshot(data, date);
   const boundary = previousMonth(date);
   const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary);
@@ -85,17 +98,21 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
   const chart = dates.filter(point => point >= from).map(point => {
     const values = snapshot(data, point);
     const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct };
+    return { date: point, ...series };
+  });
+  const debtChart = dates.filter(point => point >= debtFrom).map(point => {
+    const values = snapshot(data, point);
     const mortgage = values.rows.filter(row => row.kind === 'mortgage').reduce((sum, row) => sum + row.cents, 0);
     const debts: Record<DebtSeries, number> = { debt: values.debts, loans: values.debts - mortgage, mortgage };
-    return { date: point, ...series, ...debts };
+    return { date: point, ...debts };
   });
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
     .filter(row => row.date >= from && row.date <= date)
     .map(row => ({ date: row.date, balance: row.cents })) : [];
-  const first = chart[0];
-  const last = chart.at(-1);
-  const debtChange = first && last && chart.length > 1 ? {
+  const first = debtChart[0];
+  const last = debtChart.at(-1);
+  const debtChange = first && last && debtChart.length > 1 ? {
     from: first.date, debt: last.debt - first.debt, loans: last.loans - first.loans, mortgage: last.mortgage - first.mortgage,
   } : null;
 
@@ -118,7 +135,7 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
   });
 
   return {
-    current, hasStand: dates.length > 0, delta, grouped, splitTotal, goals, chart, debtChange, selectedAsset, assetChart,
+    current, hasStand: dates.length > 0, delta, grouped, splitTotal, goals, chart, debtChart, debtChange, selectedAsset, assetChart,
     hasContributions: data.assets.some(row => row.kind === 'investment') || data.contributions.length > 0,
     note: data.notes.findLast(row => row.date <= date && row.date > boundary) ?? null,
     hasDebt: data.assets.some(row => isDebt(row.kind)),
