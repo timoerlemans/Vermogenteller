@@ -38,8 +38,22 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 
 1. `npx wrangler login` en `npx wrangler d1 create vermogenteller`; zet het `database_id` in `wrangler.jsonc`.
 2. `npm run deploy` bouwt de app, past de migraties toe en publiceert de Worker.
-3. Zet in het dashboard Cloudflare Access aan voor de Worker en beperk de policy tot de gewenste e-mailadressen.
+3. Zet in het dashboard Cloudflare Access aan voor de Worker (bij **Settings → Domains & Routes** kan dat ook voor de `workers.dev`-URL) en beperk de policy tot de gewenste e-mailadressen. Zie [Inlogmethodes](#inlogmethodes) om in te loggen zonder Cloudflare-account.
 4. Zet in het dashboard onder **Settings → Variables and Secrets** van de Worker de variabelen `ACCESS_TEAM_DOMAIN` (bijvoorbeeld `jouwteam.cloudflareaccess.com`) en `ACCESS_AUD` (de Application Audience-tag van de Access-applicatie). Ze staan bewust niet in `wrangler.jsonc`; dankzij `keep_vars` blijven ze bij elke deploy staan. Zonder deze waarden weigert de API elk verzoek.
+
+### Inlogmethodes
+
+Nieuwe Zero Trust-organisaties laten standaard alleen inloggen met een Cloudflare-account. Je gebruikers hebben dat niet nodig als je in Access andere inlogmethodes aanzet:
+
+1. Voeg onder **Zero Trust → Integrations → Identity providers** de methodes toe die je wilt aanbieden:
+   - **One-time PIN**: Access mailt een inlogcode. Hier hoef je verder niets voor in te stellen.
+   - **Google**: maak in Google Cloud een OAuth-client aan en vul de client-id en het secret in.
+   - **GitHub**: maak op GitHub een OAuth-app aan en vul de client-id en het secret in.
+2. Kies in de Access-applicatie van Vermogenteller onder **Login methods** deze methodes en zet de Cloudflare-login uit.
+
+De app hoeft hiervoor niet aangepast te worden: de Worker controleert alleen het Access-token en haalt daar het e-mailadres uit. Een administratie hoort bij een e-mailadres, ongeacht hoofdletters. Wie eerst met een code inlogt en later met Google op hetzelfde adres, komt dus in dezelfde administratie.
+
+Laat de policy alleen de e-mailadressen toe die de app mogen gebruiken. Bij de eerste keer inloggen maakt de Worker voor elk toegelaten adres automatisch een account aan. Met een policy voor iedereen kan dus elke bezoeker een account aanmaken en opslag gebruiken.
 
 ## MCP-server
 
