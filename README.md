@@ -39,7 +39,7 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 1. `npx wrangler login` en `npx wrangler d1 create vermogenteller`; zet het `database_id` in `wrangler.jsonc`.
 2. `npm run deploy` bouwt de app, past de migraties toe en publiceert de Worker.
 3. Zet in het dashboard Cloudflare Access aan voor de Worker en beperk de policy tot de gewenste e-mailadressen.
-4. Vul `ACCESS_TEAM_DOMAIN` en `ACCESS_AUD` in `wrangler.jsonc` in en draai `npm run deploy` opnieuw. Zonder deze waarden weigert de API elk verzoek.
+4. Zet in het dashboard onder **Settings → Variables and Secrets** van de Worker de variabelen `ACCESS_TEAM_DOMAIN` (bijvoorbeeld `jouwteam.cloudflareaccess.com`) en `ACCESS_AUD` (de Application Audience-tag van de Access-applicatie). Ze staan bewust niet in `wrangler.jsonc`; dankzij `keep_vars` blijven ze bij elke deploy staan. Zonder deze waarden weigert de API elk verzoek.
 
 ## MCP-server
 
