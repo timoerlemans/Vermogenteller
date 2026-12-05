@@ -3,7 +3,7 @@ import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, storeOrReload } from './storage.ts';
 import { noSaves, saveFinished, saveStarted, saveStatus, type SaveProgress } from './saveStatus.ts';
-import { errorText } from './ui.tsx';
+import { startLoad, type LoadFailure } from './loadFailure.ts';
 
 const modeKey = 'vermogenteller-mode';
 
@@ -28,27 +28,41 @@ export function useMode() {
 export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: Stored): void }) {
   const [state, setState] = useState<Stored>({ revision: 0, data: blank() });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null);
   const [email, setEmail] = useState('');
   const [legacy, setLegacy] = useState<Ledger | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(noSaves);
   const saveCount = useRef(0);
-  const status = saveStatus({ loading, loadError: Boolean(error), own, saving: progress.running > 0, saveFailed: progress.failed });
+  // Whether a load is running; startLoad sets it synchronously to ignore a second click on retry.
+  const loadRunning = useRef(false);
+  const status = saveStatus({ loading, loadError: loadError !== null, own, saving: progress.running > 0, saveFailed: progress.failed });
+
+  function loadLedger() {
+    startLoad(loadRunning, load, {
+      begin() {
+        setLoading(true);
+        setLoadError(null);
+      },
+      loaded({ email, ...stored }) {
+        setState(stored);
+        setEmail(email);
+        onLoaded(stored);
+        loadLegacy().then(local => {
+          const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
+          if (local && shouldOfferMigration(stored.revision, local, marker)) {
+            setLegacy(local.data);
+          }
+        }).catch(() => {});
+      },
+      failed: setLoadError,
+      ended: () => setLoading(false),
+    });
+  }
 
   useEffect(() => {
-    load().then(({ email, ...stored }) => {
-      setState(stored);
-      setEmail(email);
-      onLoaded(stored);
-      loadLegacy().then(local => {
-        const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
-        if (local && shouldOfferMigration(stored.revision, local, marker)) {
-          setLegacy(local.data);
-        }
-      }).catch(() => {});
-    }).catch(failure => setError(errorText(failure))).finally(() => setLoading(false));
+    loadLedger();
     removeOfflineCache().catch(() => {});
-    // Load once on mount; onLoaded only needs the first render's version.
+    // Run on mount only; a retry calls loadLedger again from a later render, with that render's onLoaded.
   }, []);
 
   async function save(data: Ledger) {
@@ -79,5 +93,5 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     setLegacy(null);
   }
 
-  return { state, loading, error, email, legacy, status, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
+  return { state, loading, loadError, retry: loadLedger, email, legacy, status, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
 }

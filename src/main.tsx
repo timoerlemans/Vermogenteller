@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, FlaskConical } from 'lucide-react';
+import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
 import { Overview } from './Overview.tsx';
 import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
@@ -12,9 +12,20 @@ import { Brand, Sidebar } from './Sidebar.tsx';
 import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
+import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+
+/** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
+function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
+  return <div className="load-error"><p role="alert" className="error">{failure.message}</p>
+    {failure.sessionExpired
+      // Reloading the page lets Access show its login page, since the page itself sits behind Access.
+      ? <button className="button primary" onClick={() => location.reload()}>Opnieuw inloggen</button>
+      : <button className="button primary" onClick={retry}><RotateCw size={17} /> Opnieuw proberen</button>}
+  </div>;
+}
 
 function App() {
   // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
@@ -37,7 +48,7 @@ function App() {
       makeOwn();
     }
   } });
-  const { state, loading, error, email, legacy, status } = ledger;
+  const { state, loading, loadError, email, legacy, status } = ledger;
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -99,7 +110,7 @@ function App() {
         {own && !loading && !state.data.assets.length && route === 'overzicht' && <button className="text-button example-switch" onClick={showExample}>
           <FlaskConical size={17} /> Bekijk voorbeeldgegevens</button>}
         {loading ? <p role="status" className="loading">Administratie openen…</p>
-          : error ? <p role="alert" className="error">{error}</p>
+          : loadError ? <LoadError failure={loadError} retry={ledger.retry} />
           : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
             setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
             start={begin} update={() => update()} settings={() => personal('instellingen')} assets={() => navigate('bezittingen')} />

@@ -217,6 +217,7 @@ dialog.wide { width: min(94vw, 760px); }
 dialog::backdrop { background: #26183978; }
 .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 14px; }
 .dialog-header h2 { font-size: 1.21rem; }
+.load-error { display: grid; justify-items: start; gap: 12px; }
 .error { background: #fff0f1; color: #9c3044 !important; padding: 10px 12px; border-radius: 8px; margin-top: 5px; font-size: .85rem; }
 .restore-diff { font-size: .84rem; padding: 8px 8px 8px 25px; max-height: 215px; overflow: auto; border-radius: 9px; background: #f7f4fa; }
 .restore-diff li { padding: 3px 0; overflow-wrap: anywhere; }

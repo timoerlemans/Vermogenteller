@@ -2,6 +2,13 @@ import type { Ledger, Stored } from './ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
 
+/** The Access session ended; only a page reload leads to the login page. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super(expired);
+  }
+}
+
 const conflict = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
 const conflictNotReloaded = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd, maar de nieuwste versie kon niet worden geladen. Je invoer staat er nog: probeer het zo opnieuw.';
 
@@ -14,11 +21,18 @@ async function call<T>(init?: RequestInit): Promise<T> {
     // An expired Access session redirects to the login page; we do not follow that redirect.
     response = await fetch('api/ledger', { ...init, redirect: 'manual', cache: 'no-store', credentials: 'same-origin' });
   } catch {
-    throw new Error(init?.method === 'PUT' ? 'Geen verbinding. Je wijziging is niet opgeslagen.' : 'Geen verbinding. Controleer je internet en vernieuw de pagina.');
+    throw new Error(init?.method === 'PUT' ? 'Geen verbinding. Je wijziging is niet opgeslagen.' : 'Geen verbinding. Controleer je internet en probeer het opnieuw.');
   }
-  if (response.type === 'opaqueredirect' || response.status === 401) { throw new Error(expired); }
+  // Access answers an invalid or expired token with 403; the Worker itself never sends a 403.
+  if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+    throw new SessionExpiredError();
+  }
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    throw new Error(response.ok ? expired : 'De server is niet bereikbaar. Probeer het later opnieuw.');
+    // A successful answer that is not JSON is the Access login page, served in place of the API.
+    if (response.ok) {
+      throw new SessionExpiredError();
+    }
+    throw new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
   }
   const body = await response.json();
   if (response.status === 409) { throw new ConflictError(typeof body?.error === 'string' ? body.error : 'De administratie is elders gewijzigd.'); }
