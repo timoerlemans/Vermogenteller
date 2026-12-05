@@ -119,7 +119,7 @@ function App() {
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
             save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
           : <Settings key={settingsVersion} data={state.data}
-            save={preferences => save({ ...state.data, preferences }, 'Voorkeuren opgeslagen.')}
+            save={(preferences, notice) => save({ ...state.data, preferences }, notice)}
             restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
             email={email} />}
       </main></UnsavedReport.Provider>

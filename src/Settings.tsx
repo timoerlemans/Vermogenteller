@@ -25,20 +25,44 @@ function download(contents: string, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+type Choices = Pick<Preferences, 'rhythm' | 'chart' | 'includeDebtReturn' | 'milestoneStep'>;
+const choiceKeys = ['rhythm', 'chart', 'includeDebtReturn', 'milestoneStep'] as const;
+
 export function Settings({ data, save, restore, email }: {
-  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
+  data: Ledger; save: (preferences: Preferences, notice: string) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
 }) {
-  const [rhythm, setRhythm] = useState(data.preferences.rhythm);
-  const [chart, setChart] = useState(data.preferences.chart);
-  const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn);
-  const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep);
-  const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(data.preferences.goals));
+  const saved = data.preferences;
+  // Choices the user made that are not saved yet; each one is saved right away, one save at a time.
+  const [draft, setDraft] = useState<Partial<Choices>>({});
+  const choices: Choices = { ...saved, ...draft };
+  const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(saved.goals));
   const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null);
+  const [choiceError, setChoiceError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const saved = data.preferences;
-  useReportUnsaved(rhythm !== saved.rhythm || chart !== saved.chart || includeDebtReturn !== saved.includeDebtReturn
-    || milestoneStep !== saved.milestoneStep || !sameGoals(goals, goalDrafts(saved.goals)));
+  useReportUnsaved(!sameGoals(goals, goalDrafts(saved.goals)));
+
+  const pending = choiceKeys.some(key => key in draft && draft[key] !== saved[key]);
+  useEffect(() => {
+    if (busy) {
+      return;
+    }
+    if (!pending) {
+      if (Object.keys(draft).length) {
+        setDraft({});
+      }
+      return;
+    }
+    setBusy(true);
+    setChoiceError('');
+    save({ ...saved, ...draft }, 'Voorkeur opgeslagen.')
+      .catch(failure => { setChoiceError(errorText(failure)); setDraft({}); })
+      .finally(() => setBusy(false));
+  }, [busy, pending, draft, saved, save]);
+
+  function choose(patch: Partial<Choices>) {
+    setDraft(current => ({ ...current, ...patch }));
+  }
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
     setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));
@@ -59,7 +83,7 @@ export function Settings({ data, save, restore, email }: {
         }
         return { id, name: name.trim(), cents, assetIds };
       });
-      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep });
+      await save({ ...saved, goals: savedGoals }, 'Spaardoelen opgeslagen.');
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -67,21 +91,25 @@ export function Settings({ data, save, restore, email }: {
   return <>
     <div className="section-heading"><div><h1>Instellingen</h1><p>Pas je meetritme aan en beheer je administratie.</p></div></div>
     <div className="settings-grid">
-      <form className="panel settings-card form-stack" onSubmit={submit}>
-        <h2>Voorkeuren</h2>
-        <label className="field">Meetritme<select value={rhythm} onChange={event => setRhythm(event.target.value === 'week' ? 'week' : 'month')}>
+      <div className="settings-column">
+      <section className="panel settings-card form-stack" aria-labelledby="voorkeuren">
+        <h2 id="voorkeuren">Voorkeuren</h2>
+        <p className="field-note">Een keuze wordt direct opgeslagen.</p>
+        <label className="field">Meetritme<select value={choices.rhythm} onChange={event => choose({ rhythm: event.target.value === 'week' ? 'week' : 'month' })}>
           <option value="month">Per maand</option><option value="week">Per week</option>
         </select></label>
-        <label className="field">Vermogensgrafiek<select value={chart} onChange={event => setChart(event.target.value === 'bar' ? 'bar' : 'line')}>
+        <label className="field">Vermogensgrafiek<select value={choices.chart} onChange={event => choose({ chart: event.target.value === 'bar' ? 'bar' : 'line' })}>
           <option value="line">Lijn</option><option value="bar">Staafjes</option>
         </select></label>
-        <label className="field">Mijlpalen<select value={milestoneStep} onChange={event => setMilestoneStep(Number(event.target.value))}>
+        <label className="field">Mijlpalen<select value={choices.milestoneStep} onChange={event => choose({ milestoneStep: Number(event.target.value) })}>
           {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + euros(step).replace(',00', '') : 'Geen mijlpalen'}</option>)}
         </select></label>
-        <label className="checkbox"><input type="checkbox" checked={includeDebtReturn}
-          onChange={event => setIncludeDebtReturn(event.target.checked)} />Rente op schulden meetellen als verlies</label>
+        <label className="checkbox"><input type="checkbox" checked={choices.includeDebtReturn}
+          onChange={event => choose({ includeDebtReturn: event.target.checked })} />Rente op schulden meetellen als verlies</label>
         <p className="field-note">Bij een schuld is de inleg je aflossing. Daalt de schuld minder dan je aflost, dan is het verschil rente.</p>
-        <hr />
+        {choiceError && <p className="error" role="alert">{choiceError}</p>}
+      </section>
+      <form className="panel settings-card form-stack" onSubmit={submit}>
         <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
         {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>
           <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
@@ -111,8 +139,9 @@ export function Settings({ data, save, restore, email }: {
           }}><Plus size={17} /> Spaardoel toevoegen</button>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">
-          <button className="button primary" disabled={busy}><Check size={17} /> Opslaan</button></div>
+          <button className="button primary" disabled={busy}><Check size={17} /> Spaardoelen opslaan</button></div>
       </form>
+      </div>
       <section className="panel settings-card form-stack">
         <div className="entry-heading"><span className="summary-icon purple"><ShieldCheck size={19} /></span><h2>Back-up en herstel</h2></div>
         <p>Je administratie staat online in je eigen account{email ? ' (' + email + ')' : ''} en is op elk apparaat te openen waar je inlogt. Een versleutelde back-up of CSV is een eigen kopie voor als je die ergens anders wilt bewaren.</p>
