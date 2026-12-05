@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
+import { closeOnBack } from './dialogHistory.ts';
 import { dateLabel, type Asset, type Kind } from './ledger.ts';
 
 export const colors: Record<Kind, string> = {
@@ -60,6 +61,7 @@ export function Empty({ title, children, action }: { title: string; children: Re
 /**
  * A modal dialog. While `busy` is true it cannot be closed, so the outcome of a save
  * still reaches the form that started it. On unmount, focus returns to the element that opened it.
+ * The back button closes it as well, see closeOnBack.
  */
 export function Dialog({ title, onClose, children, wide = false, busy = false }: {
   title: string; onClose: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
@@ -80,6 +82,16 @@ export function Dialog({ title, onClose, children, wide = false, busy = false }:
       }
     };
   }, []);
+  // The latest props for the back button, which is set up once while the dialog is open.
+  const latest = useRef({ onClose, busy });
+  latest.current = { onClose, busy };
+  useEffect(() => closeOnBack(() => {
+    if (latest.current.busy) {
+      return false;
+    }
+    latest.current.onClose();
+    return true;
+  }), []);
   // A button that turns disabled while saving drops the focus to the body; keep it inside the dialog.
   useEffect(() => {
     const current = dialog.current;
