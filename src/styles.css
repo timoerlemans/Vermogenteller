@@ -173,6 +173,8 @@ progress::-moz-progress-bar { background: #8c77d2; border-radius: 99px; }
 .amount-input:focus-within { outline: 2px solid #9978e2; }
 .amount-input input:focus { outline: 0; }
 .field-note { color: var(--muted); font-size: .82rem; }
+.field-error { color: #9c3044; font-size: .82rem; font-weight: 600; }
+.amount-input.invalid { border-color: #c4485e; }
 .field textarea {
   width: 100%; min-width: 0; border: 1px solid #ded7e7; background: #fff; color: var(--ink); border-radius: 9px;
   padding: 9px 11px; font-weight: 450; resize: vertical;

@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
@@ -9,12 +9,18 @@ type Save = (next: Ledger, message: string) => Promise<void>;
 
 const monthLabel = (date: string) => new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
 
-function Amount({ label, value, onChange, required = false, calculated = false }: {
-  label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean;
+function Amount({ label, value, onChange, required = false, calculated = false, error }: {
+  label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean; error?: string;
 }) {
-  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '')}><span aria-hidden="true">€</span>
-    <input inputMode="decimal" value={value} onChange={event => onChange(event.target.value)} placeholder="0,00" required={required} />
-  </div></label>;
+  const errorId = useId();
+  // Only show the error once the user leaves the field, not halfway through typing an amount.
+  const [typing, setTyping] = useState(false);
+  const shown = error && !typing ? error : undefined;
+  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
+    <input inputMode="decimal" value={value} onChange={event => { setTyping(true); onChange(event.target.value); }}
+      onBlur={() => setTyping(false)} placeholder="0,00" required={required}
+      aria-invalid={shown ? true : undefined} aria-describedby={shown ? errorId : undefined} />
+  </div>{shown && <span className="field-error" id={errorId}>{shown}</span>}</label>;
 }
 
 function CategoryField({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
@@ -137,14 +143,15 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   if (!plan.rows.length) { return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>; }
   return <form onSubmit={submit}>
     <div className="entry-grid">
-      {plan.rows.map(({ asset, previous, balance, contribution, gain, calculated, debitDay }) => (
+      {plan.rows.map(({ asset, previous, balance, balanceError, contribution, gain, calculated, debitDay }) => (
         <article key={asset.id} className="panel entry-card">
           <div className="entry-heading"><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2><p>{kinds[asset.kind]}</p></div></div>
           <p className="entry-last">{previous
             ? <>Vorige stand <strong>{euros(previous.cents)}</strong> op {dateLabel(previous.date)}</>
             : 'Geen eerdere stand op deze peildatum.'}</p>
           <Amount label={isDebt(asset.kind) ? 'Openstaande schuld' : 'Saldo op de peildatum'} value={balance}
-            calculated={!!calculated && drafts[asset.id]?.balance === undefined} onChange={value => changeDraft(asset.id, { balance: value })} />
+            calculated={!!calculated && drafts[asset.id]?.balance === undefined} error={balanceError}
+            onChange={value => changeDraft(asset.id, { balance: value })} />
           {calculated && drafts[asset.id]?.balance === undefined && <p className="field-note">{'Berekend: ' + calculated.debits +
             (calculated.debits === 1 ? ' afschrijving' : ' afschrijvingen') + ' van ' + euros(calculated.payment) + ' sinds de vorige stand.'}</p>}
           {debitDay && <p className="field-note">Op deze dag wordt het maandbedrag afgeschreven. Vul de stand ná de afschrijving in.</p>}

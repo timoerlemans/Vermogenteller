@@ -280,3 +280,14 @@ test('een nieuwe lening geldt standaard vanaf de laatste stand, zodat het eerste
   const withTerm = setLoan(data, 'house', { method: 'nominal', debitDay: 0, terms: [{ from, rate: 3875, payment: 100_000 }] });
   assert.deepEqual(rowOf(planUpdate(withTerm, '2027-01-01', {}), 'house')?.calculated, { debits: 2, payment: 100_000 });
 });
+
+test('Bijwerken meldt een ongeldig saldo bij het veld en noemt de post bij opslaan', () => {
+  const data = withPeriod(0);
+  const plan = planUpdate(data, splitDate, { fund: { balance: '12,5,0' } });
+  assert.match(rowOf(plan, 'fund')?.balanceError ?? '', /Vul een bedrag in/);
+  assert.equal(rowOf(plan, 'cash')?.balanceError, undefined);
+  assert.throws(() => plan.apply(), /Controleer het saldo van Fonds\. Vul een bedrag in/);
+  const pasted = planUpdate(data, splitDate, { fund: { balance: '€ 2 500,00' } });
+  assert.equal(rowOf(pasted, 'fund')?.balanceError, undefined);
+  assert.equal(history(pasted.apply(), 'fund').find(row => row.date === splitDate)?.cents, 250_000);
+});

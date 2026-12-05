@@ -87,6 +87,16 @@ function attempt<T>(run: () => T) {
   try { return run(); } catch { return undefined; }
 }
 
+/** The message of the error that run throws, if any. */
+function failure(run: () => unknown) {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Ongeldige invoer.';
+  }
+}
+
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
   const entries = data.assets.filter(asset => activeOn(asset, date)).map(asset => {
     const points = history(data, asset.id);
@@ -99,13 +109,14 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
       { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
     const field = contribution.field;
     const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
+    const balanceError = balance.trim() && cents === undefined ? failure(() => parseCents(balance)) : undefined;
     const flow = attempt(contribution.read);
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
       ? netChange(asset, previous.cents, cents) - flow : null;
     return {
       row: {
-        asset, previous, balance, contribution: field, gain, flow: typeof flow === 'number' ? flow : null,
+        asset, previous, balance, balanceError, contribution: field, gain, flow: typeof flow === 'number' ? flow : null,
         ...(proposal ? { calculated: { debits: proposal.debits, payment: proposal.payment } } : {}),
         debitDay: isDebitDay(asset, date),
       },
@@ -115,6 +126,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
           if (draft?.contribution !== undefined) { throw new Error('Vul ook het saldo in voor ' + asset.name + '.'); }
           return;
         }
+        if (balanceError) { throw new Error('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
         return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
       },
     };
