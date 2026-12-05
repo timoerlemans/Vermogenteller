@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, blank, changeCategory, inputCents, setLoan, validate, type Asset, type Ledger, type Measurement } from '../src/ledger.ts';
+import { addAsset, assetUnchanged, blank, changeCategory, defaultAvailability, inputCents, setLoan, updateAsset, validate, type Asset, type Ledger, type Measurement } from '../src/ledger.ts';
 import { draftErrors, isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft, type Loan } from '../src/loan.ts';
 
 function ledger(): Ledger {
@@ -188,4 +188,52 @@ test('het leningformulier geeft per periode een melding bij het veld en noemt ve
   assert.throws(() => readDraft({ ...draft, terms: [term, { from: '', rate: '4', payment: '1' }] }),
     /^Error: Controleer de ingangsdatum van periode 2\./);
   assert.throws(() => readDraft({ ...draft, terms: [{ ...term, payment: '-1' }] }), /^Error: Controleer het maandbedrag van de periode vanaf 1 januari 2026\./);
+});
+
+const termLoan: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2024-01-01', rate: 4000, payment: 90_000 }] };
+const edit = (asset: Asset) => ({ name: asset.name, color: asset.color, kind: asset.kind, availability: asset.availability });
+const debtOf = (data: Ledger) => data.assets.find(row => row.id === 'debt')!;
+
+test('Post wijzigen: geeft dezelfde administratie terug als er niets verandert', () => {
+  const data = setLoan(ledger(), 'debt', termLoan);
+  const asset = debtOf(data);
+  assert.equal(updateAsset(data, 'debt', edit(asset)), data);
+  assert.equal(updateAsset(data, 'debt', { ...edit(asset), name: ' ' + asset.name + ' ' }), data);
+  assert.equal(updateAsset(data, 'debt', { ...edit(asset), loan: asset.loan }), data);
+  const plain = ledger();
+  assert.equal(updateAsset(plain, 'debt', { ...edit(debtOf(plain)), loan: null }), plain);
+});
+
+test('Post wijzigen: de standaardbeschikbaarheid van een categorie telt als ongewijzigd', () => {
+  const cash = ledger().assets.find(row => row.id === 'cash')!;
+  assert.ok(assetUnchanged(cash, { ...edit(cash), availability: defaultAvailability(cash.kind) }));
+  assert.ok(!assetUnchanged(cash, { ...edit(cash), color: '#123456' }));
+  assert.ok(!assetUnchanged(cash, { ...edit(cash), availability: 'locked' }));
+});
+
+test('Post wijzigen: naam, categorie en lening veranderen in één keer', () => {
+  const data = ledger();
+  const asset = debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Woning', kind: 'mortgage', loan: termLoan }));
+  assert.equal(asset.name, 'Woning');
+  assert.equal(asset.kind, 'mortgage');
+  assert.deepEqual(asset.loan, termLoan);
+});
+
+test('Post wijzigen: de lening vervalt als de post geen schuld meer is, ook als er een lening wordt meegegeven', () => {
+  const data = setLoan(ledger(), 'debt', termLoan);
+  const asset = debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), kind: 'other', loan: termLoan }));
+  assert.equal(asset.kind, 'other');
+  assert.equal(asset.loan, undefined);
+});
+
+test('Post wijzigen: zonder loan blijft de lening, met null vervalt hij', () => {
+  const data = setLoan(ledger(), 'debt', termLoan);
+  assert.deepEqual(debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Lening 2' })).loan, termLoan);
+  assert.equal(debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), loan: null })).loan, undefined);
+});
+
+test('Post wijzigen: een ongeldige naam of kleur wordt geweigerd', () => {
+  const data = ledger();
+  assert.throws(() => updateAsset(data, 'debt', { ...edit(debtOf(data)), name: '' }));
+  assert.throws(() => updateAsset(data, 'debt', { ...edit(debtOf(data)), color: 'rood' }));
 });

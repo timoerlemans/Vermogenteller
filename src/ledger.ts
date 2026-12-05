@@ -265,6 +265,31 @@ export function editAsset(data: Ledger, assetId: string, { name, color }: { name
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
 }
 
+/** Everything the edit form can change about an asset at once. Leave loan out to keep the current one; null switches it off. */
+export type AssetChange = { name: string; color?: string; kind: Kind; availability?: Availability; loan?: Loan | null };
+
+/** Whether a change leaves the asset as it is. An availability equal to the default of its category counts as unset, and a loan only counts for a debt. */
+export function assetUnchanged(asset: Asset, change: AssetChange): boolean {
+  const sameCategory = change.kind === asset.kind &&
+    (change.availability ?? defaultAvailability(change.kind)) === (asset.availability ?? defaultAvailability(asset.kind));
+  const sameLoan = change.loan === undefined || !isDebt(change.kind) ||
+    (change.loan === null ? !asset.loan : JSON.stringify(change.loan) === JSON.stringify(asset.loan));
+  return sameCategory && change.name.trim() === asset.name && change.color?.toLowerCase() === asset.color && sameLoan;
+}
+
+/**
+ * Applies a whole edit of an asset and returns the same ledger when nothing changes.
+ * A new category first drops a loan that no longer fits; only then is the given loan set, and only on a debt.
+ */
+export function updateAsset(data: Ledger, assetId: string, change: AssetChange): Ledger {
+  const asset = find(data, assetId);
+  if (assetUnchanged(asset, change)) { return data; }
+  let next = editAsset(data, assetId, { name: change.name, color: change.color });
+  next = changeCategory(next, assetId, change.kind, change.availability);
+  if (change.loan !== undefined && isDebt(change.kind)) { next = setLoan(next, assetId, change.loan ?? undefined); }
+  return next;
+}
+
 // Moves an asset past its neighbours within its own group: assets or debts.
 export function moveAsset(data: Ledger, assetId: string, step: -1 | 1): Ledger {
   const asset = find(data, assetId);
