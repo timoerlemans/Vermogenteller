@@ -43,7 +43,7 @@ function App() {
   ownNow.current = own;
   // Saves keep running on another page, so only input that is not submitted yet makes leaving a page lose something.
   const [route, navigate] = useRoute(next => (!session.hasUnsavedInput() || window.confirm(leaveQuestion))
-    && (!needsOwnLedger(next) || confirmLeaveExample()));
+    && (!needsOwnLedger(next) || confirmLeaveExample()), !loading && !loadError);
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
       if (session.hasUnsavedWork()) {
@@ -88,7 +88,8 @@ function App() {
   // A screen that needs a personal ledger, opened by its address in the example mode, falls back to the overview.
   useEffect(() => {
     if (!loading && !own && needsOwnLedger(route)) {
-      navigate('overzicht');
+      // The user opened this address and did not ask to move, so the focus stays where it is.
+      navigate('overzicht', { focus: false });
     }
   }, [loading, own, route, navigate]);
 

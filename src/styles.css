@@ -68,7 +68,7 @@ svg { flex-shrink: 0; }
 .status-pill i { width: 7px; height: 7px; background: #56a37c; border-radius: 50%; }
 .mobile-brand { display: none; }
 main { max-width: 1510px; margin: auto; padding: 25px clamp(18px, 3vw, 42px) 60px; }
-main:focus { outline: 0; }
+main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .example-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 15px;
   border-radius: 12px; background: #f0ebf9; color: #503974; border: 1px solid #e8e0f4; margin-bottom: 27px;
