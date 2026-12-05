@@ -337,3 +337,6 @@ dialog::backdrop { background: #26183978; }
 .asset-return .negative { color: #b04a2f; }
 .status-pill.offline { background: #fbeee8; color: #9a4a2c; }
 .status-pill.offline i { background: #d0785a; }
+.status-pill.neutral { background: #eee9f5; color: var(--purple); }
+.status-pill.neutral i { background: currentColor; }
+.side-status.problem .side-lock { background: #fbeee8; color: #9a4a2c; }

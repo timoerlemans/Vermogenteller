@@ -11,6 +11,7 @@ import { routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
+import { isSaveProblem, saveStatus, saveStatusLabels } from './saveStatus.ts';
 import './styles.css';
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
     }
   } });
   const { state, loading, error, email, legacy } = ledger;
+  const status = saveStatus({ loading, loadError: Boolean(error), own, saving: ledger.saving, saveFailed: ledger.saveFailed });
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -69,13 +71,13 @@ function App() {
 
   return <div className="shell">
     <a className="skip-link" href="#inhoud" onClick={event => { event.preventDefault(); document.getElementById('inhoud')?.focus(); }}>Naar inhoud</a>
-    <Sidebar route={route} email={email} intercept={intercept} />
+    <Sidebar route={route} email={email} status={status} intercept={intercept} />
 
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb"><span>Mijn vermogen</span><span className="crumb-divider">/</span><b>{routeTitle(route)}</b></div>
         <Brand size={20} className="brand mobile-brand" />
-        <span className={error ? 'status-pill offline' : 'status-pill'}><i />{error ? 'Niet verbonden' : 'Online opgeslagen'}</span>
+        <span className={isSaveProblem(status) ? 'status-pill offline' : status === 'saved' ? 'status-pill' : 'status-pill neutral'}><i />{saveStatusLabels[status]}</span>
       </header>
       <main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>

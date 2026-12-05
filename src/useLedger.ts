@@ -30,6 +30,8 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [legacy, setLegacy] = useState<Ledger | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     load().then(({ email, ...stored }) => {
@@ -48,7 +50,16 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   }, []);
 
   async function save(data: Ledger) {
-    setState(await store(state.revision, data));
+    setSaving(true);
+    try {
+      setState(await store(state.revision, data));
+      setSaveFailed(false);
+    } catch (failure) {
+      setSaveFailed(true);
+      throw failure;
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function migrate() {
@@ -66,5 +77,5 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
     setLegacy(null);
   }
 
-  return { state, loading, error, email, legacy, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
+  return { state, loading, error, email, legacy, saving, saveFailed, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
 }

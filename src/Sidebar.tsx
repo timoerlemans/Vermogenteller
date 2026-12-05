@@ -1,5 +1,6 @@
-import { ChartNoAxesCombined, Cloud, LayoutDashboard, PencilLine, Settings2, Wallet, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesCombined, Cloud, CloudAlert, LayoutDashboard, PencilLine, Settings2, Wallet, type LucideIcon } from 'lucide-react';
 import { routes, type Route } from './routes.ts';
+import { isSaveProblem, saveStatusLabels, type SaveStatus } from './saveStatus.ts';
 
 const icons: Record<Route, LucideIcon> = {
   overzicht: LayoutDashboard,
@@ -13,7 +14,10 @@ export function Brand({ size, className = 'brand' }: { size: number; className?:
 }
 
 /** The main navigation. intercept returns true when it handled a click itself instead of following the link. */
-export function Sidebar({ route, email, intercept }: { route: Route; email: string; intercept(route: Route): boolean }) {
+export function Sidebar({ route, email, status, intercept }: {
+  route: Route; email: string; status: SaveStatus; intercept(route: Route): boolean;
+}) {
+  const StatusIcon = isSaveProblem(status) ? CloudAlert : Cloud;
   return <aside className="sidebar">
     <Brand size={23} />
     <nav aria-label="Hoofdnavigatie">{routes.map(({ route: item, title }) => {
@@ -26,8 +30,9 @@ export function Sidebar({ route, email, intercept }: { route: Route; email: stri
           }
         }}><Icon size={20} strokeWidth={1.8} /><span>{title}</span></a>;
     })}</nav>
-    <div className="side-status"><span className="side-lock"><Cloud size={16} strokeWidth={1.8} /></span>
-      <div><b>Online opgeslagen</b><span>{email || 'Niet verbonden'}</span></div>
+    <div className={isSaveProblem(status) ? 'side-status problem' : 'side-status'}>
+      <span className="side-lock"><StatusIcon size={16} strokeWidth={1.8} /></span>
+      <div><b>{saveStatusLabels[status]}</b><span>{email || 'Niet ingelogd'}</span></div>
     </div>
   </aside>;
 }
