@@ -10,7 +10,7 @@ import { history, snapshot } from '../src/ledger.ts';
 import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
 import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
-import { addBalances, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
+import { addBalances, assertReadOnly, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample } from './fixtures.ts';
 
@@ -81,6 +81,19 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
     await assert.rejects(sql(ann, escape), /zonder schema/, escape);
   }
   assert.ok((await sql(ann, 'SELECT a.name, m.cents FROM assets a JOIN measurements m ON m.asset_id = a.id')).rows.length);
+});
+
+test('SQLite zelf weigert een schrijvende query, ook als de denylist hem zou missen', () => {
+  for (const write of ["INSERT INTO notes (user_id, text) VALUES ('x', 'y')", 'UPDATE assets SET name = 1', 'DELETE FROM measurements',
+    "REPLACE INTO notes (user_id, text) VALUES ('x', 'y')", 'WITH x AS (SELECT 1) DELETE FROM assets', 'DROP TABLE assets',
+    'CREATE TABLE t (a)', 'PRAGMA user_version = 3', 'VACUUM']) {
+    assert.throws(() => assertReadOnly(write), /alleen lezen/, write);
+  }
+  for (const read of ['SELECT * FROM assets', 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT * FROM n',
+    'SELECT name FROM assets ORDER BY name LIMIT 3', 'SELECT kind, COUNT(*) FROM assets GROUP BY kind']) {
+    assert.doesNotThrow(() => assertReadOnly(read), read);
+  }
+  assert.throws(() => assertReadOnly('SELECT * FROM bestaat_niet'), /bestaat_niet/);
 });
 
 test('elke tabel met gebruikersgegevens is afgeschermd in de SQL-tool', async () => {

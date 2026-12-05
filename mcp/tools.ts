@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { addMeasurements, history, lifetimeReturn, monthlyReturns, planMeasurements, returns, snapshot, today, validate,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
@@ -75,6 +76,28 @@ function scope(userId: string) {
     ...userTables.map(table => `${table} AS (SELECT * FROM main.${table} WHERE user_id = ${id})`)].join(', ');
 }
 
+// Opcodes that change a database file; a read transaction has p2 = 0 on its Transaction opcode.
+// Insert and Delete are left out: a recursive CTE or DISTINCT also uses them, on a temporary table.
+const writeOpcodes = new Set(['OpenWrite', 'Clear', 'Destroy', 'CreateBtree',
+  'DropTable', 'DropIndex', 'DropTrigger', 'ParseSchema', 'SetCookie', 'Vacuum', 'IncrVacuum', 'JournalMode', 'VUpdate', 'VCreate', 'VDestroy']);
+let shadow: DatabaseSync | undefined;
+
+/**
+ * Lets SQLite itself compile the query against an empty copy of the schema and rejects it if the program writes.
+ * This backs up the denylist, which is the only barrier on the remote D1 that Wrangler opens with full rights.
+ */
+export function assertReadOnly(query: string) {
+  if (!shadow) {
+    shadow = new DatabaseSync(':memory:');
+    shadow.exec(schema());
+    shadow.exec('PRAGMA query_only = 1');
+  }
+  const program = shadow.prepare('EXPLAIN ' + query).all() as { opcode: string; p2: number }[];
+  if (program.some(step => writeOpcodes.has(step.opcode) || (step.opcode === 'Transaction' && step.p2 !== 0))) {
+    throw new Error('De SQL-tool mag alleen lezen.');
+  }
+}
+
 /** Runs a single read-only query that only sees the data of the current user. */
 export async function sql({ db, userId }: Account, text: string) {
   const query = text.trim().replace(/;\s*$/, '');
@@ -89,6 +112,7 @@ export async function sql({ db, userId }: Account, text: string) {
   const scoped = lead
     ? `WITH ${lead[1] ? 'RECURSIVE ' : ''}${scope(userId)}, ${query.slice(lead[0].length)}`
     : `WITH ${scope(userId)}\n${query}`;
+  assertReadOnly(scoped);
   const rows = await db.query(scoped);
   return { rows: rows.slice(0, maxRows), truncated: rows.length > maxRows };
 }
