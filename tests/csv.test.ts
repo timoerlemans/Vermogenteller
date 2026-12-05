@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { csv, encrypt, parseCsv } from '../src/backup.ts';
-import { blank } from '../src/ledger.ts';
+import { addAsset, blank } from '../src/ledger.ts';
 import { sample, sorted } from './fixtures.ts';
 
 
@@ -75,6 +75,25 @@ test('een naam die met een formuleteken begint, blijft na export en import gelij
   const data = sample();
   assert.match(csv(data), /"'=Studieschuld"/);
   assert.equal(parseCsv(csv(data), data).assets.find(asset => asset.id === 'loan')!.name, '=Studieschuld');
+});
+
+test('een id die met een formuleteken begint, wordt in de CSV geëscaped en blijft na import gelijk', () => {
+  const data = addAsset(blank(), { id: '=loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 100_000);
+  const text = csv(data);
+  assert.match(text, /"'=loan"/);
+  const restored = parseCsv(text, data);
+  assert.deepEqual(restored.assets.map(asset => asset.id), ['=loan']);
+  assert.deepEqual(restored.measurements.map(row => row.assetId), ['=loan']);
+});
+
+test('een naam die al met een apostrof en formuleteken begint, blijft na export en import gelijk', () => {
+  const data = addAsset(blank(), { id: 'cash', name: "'=Sparen", kind: 'savings' }, '2026-01-31', 100_000);
+  assert.equal(parseCsv(csv(data), data).assets[0].name, "'=Sparen");
+});
+
+test('een id die al met een apostrof en formuleteken begint, blijft na export en import gelijk', () => {
+  const data = addAsset(blank(), { id: "'=loan", name: 'Lening', kind: 'debt' }, '2026-01-31', 100_000);
+  assert.deepEqual(parseCsv(csv(data), data).assets.map(asset => asset.id), ["'=loan"]);
 });
 
 test('een kapotte CSV geeft een Nederlandse foutmelding met het regelnummer', () => {
