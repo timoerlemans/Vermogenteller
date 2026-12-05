@@ -11,9 +11,21 @@ import { routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
+import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
+import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+
+/** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
+function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
+  return <div className="load-error"><p role="alert" className="error">{failure.message}</p>
+    {failure.sessionExpired
+      // Reloading the page lets Access show its login page, since the page itself sits behind Access.
+      ? <button className="button primary" onClick={() => location.reload()}>Opnieuw inloggen</button>
+      : <button className="button primary" onClick={retry}><RotateCw size={17} /> Opnieuw proberen</button>}
+  </div>;
+}
 
 function App() {
   // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
@@ -31,12 +43,12 @@ function App() {
   }, []);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
-  const ledger = useLedger({ onLoaded: stored => {
+  const ledger = useLedger({ own, onLoaded: stored => {
     if (stored.revision > 0) {
       makeOwn();
     }
   } });
-  const { state, loading, error, email, legacy } = ledger;
+  const { state, loading, loadError, email, legacy, status } = ledger;
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -83,13 +95,13 @@ function App() {
 
   return <div className="shell">
     <a className="skip-link" href="#inhoud" onClick={event => { event.preventDefault(); document.getElementById('inhoud')?.focus(); }}>Naar inhoud</a>
-    <Sidebar route={route} email={email} intercept={intercept} />
+    <Sidebar route={route} email={email} status={status} intercept={intercept} />
 
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb"><span>Mijn vermogen</span><span className="crumb-divider">/</span><b>{routeTitle(route)}</b></div>
         <Brand size={20} className="brand mobile-brand" />
-        <span className={error ? 'status-pill offline' : 'status-pill'}><i />{error ? 'Niet verbonden' : 'Online opgeslagen'}</span>
+        <span className={'status-pill ' + saveStatusTone[status]}><i />{saveStatusLabels[status]}</span>
       </header>
       <UnsavedReport.Provider value={reportUnsaved}><main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
@@ -98,10 +110,7 @@ function App() {
         {own && !loading && !state.data.assets.length && route === 'overzicht' && <button className="text-button example-switch" onClick={showExample}>
           <FlaskConical size={17} /> Bekijk voorbeeldgegevens</button>}
         {loading ? <p role="status" className="loading">Administratie openen…</p>
-          : error ? <div className="load-error"><p role="alert" className="error">{error}</p>
-            {ledger.expired ? <button className="button primary" onClick={() => location.reload()}>Opnieuw inloggen</button>
-              : <button className="button primary" onClick={ledger.retry}><RotateCw size={17} /> Opnieuw proberen</button>}
-          </div>
+          : loadError ? <LoadError failure={loadError} retry={ledger.retry} />
           : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
             setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
             start={begin} update={() => update()} settings={() => personal('instellingen')} assets={() => navigate('bezittingen')} />

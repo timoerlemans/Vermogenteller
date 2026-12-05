@@ -21,11 +21,18 @@ async function call<T>(init?: RequestInit): Promise<T> {
     // An expired Access session redirects to the login page; we do not follow that redirect.
     response = await fetch('api/ledger', { ...init, redirect: 'manual', cache: 'no-store', credentials: 'same-origin' });
   } catch {
-    throw new Error(init?.method === 'PUT' ? 'Geen verbinding. Je wijziging is niet opgeslagen.' : 'Geen verbinding. Controleer je internet en vernieuw de pagina.');
+    throw new Error(init?.method === 'PUT' ? 'Geen verbinding. Je wijziging is niet opgeslagen.' : 'Geen verbinding. Controleer je internet en probeer het opnieuw.');
   }
-  if (response.type === 'opaqueredirect' || response.status === 401) { throw new SessionExpiredError(); }
+  // Access answers an invalid or expired token with 403; the Worker itself never sends a 403.
+  if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+    throw new SessionExpiredError();
+  }
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    throw response.ok ? new SessionExpiredError() : new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
+    // A successful answer that is not JSON is the Access login page, served in place of the API.
+    if (response.ok) {
+      throw new SessionExpiredError();
+    }
+    throw new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
   }
   const body = await response.json();
   if (response.status === 409) { throw new ConflictError(typeof body?.error === 'string' ? body.error : 'De administratie is elders gewijzigd.'); }
