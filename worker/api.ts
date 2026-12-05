@@ -14,6 +14,7 @@ export const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   // Browsers ignore this header over plain HTTP, so local development is not affected.
+  // includeSubDomains is harmless on workers.dev; revisit it before serving from an own apex domain (#63).
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
