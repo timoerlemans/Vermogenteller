@@ -195,11 +195,15 @@ progress::-moz-progress-bar { background: #8c77d2; border-radius: 99px; }
 .save-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 20px; color: var(--muted); font-size: .85rem; }
 .asset-list { display: grid; gap: 11px; }
 .asset-details { padding: 0; }
-.asset-details > summary { display: flex; align-items: center; gap: 11px; padding: 17px; list-style: none; }
-.asset-details > summary::-webkit-details-marker { display: none; }
-.asset-details > summary > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.asset-details > summary p { color: var(--muted); font-size: .8rem; }
-.asset-details[open] > summary > svg { transform: rotate(180deg); }
+.asset-summary { position: relative; display: flex; align-items: center; gap: 11px; padding: 17px; cursor: pointer; }
+.asset-summary > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.asset-summary p { color: var(--muted); font-size: .8rem; }
+.asset-details.open > .asset-summary > svg { transform: rotate(180deg); }
+/* The button is only the name, but its click area covers the whole row, as the summary did. */
+.asset-toggle { all: unset; cursor: pointer; }
+.asset-toggle::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
+.asset-toggle:focus-visible { outline: 0; }
+.asset-toggle:focus-visible::after { outline: 3px solid #9978e2; outline-offset: 3px; }
 .asset-content { padding: 0 17px 15px; }
 .asset-content h3 { color: var(--muted); }
 .projection-note { margin-bottom: 14px; }
@@ -299,7 +303,7 @@ dialog::backdrop { background: #26183978; }
   .status-pill { font-size: .65rem; padding-inline: 6px; }
   .mobile-brand .brand-mark { width: 33px; height: 33px; }
   .mobile-brand b { font-size: .94rem; }
-  .asset-details > summary { padding: 12px; }
+  .asset-summary { padding: 12px; }
   .heading-actions .button { padding-inline: 9px; }
   .segmented button { padding-inline: 4px; }
 }
@@ -348,7 +352,7 @@ dialog::backdrop { background: #26183978; }
 .milestones li { display: flex; align-items: center; gap: 8px; }
 .milestones svg { color: #df9c7e; }
 .milestones span { color: var(--muted); margin-left: auto; }
-.asset-details > summary p.asset-return { color: var(--ink); margin-top: 2px; }
+.asset-summary p.asset-return { color: var(--ink); margin-top: 2px; }
 .asset-return .positive { color: #2f7d55; }
 .asset-return .negative { color: #b04a2f; }
 .status-pill.problem { background: var(--problem-bg); color: var(--problem-text); }

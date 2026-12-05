@@ -187,6 +187,12 @@ export function Assets({ data, add, edit, save, preview }: {
   const [closing, setClosing] = useState<Asset | null>(null);
   const [editing, setEditing] = useState<Asset | null>(null);
   const [error, setError] = useState('');
+  // Which assets show their details; a heading with a disclosure button instead of a summary keeps the heading a heading.
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const listId = useId();
+  function toggle(id: string) {
+    setExpanded(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]);
+  }
   async function move(asset: Asset, step: -1 | 1) {
     setError('');
     try { await save(moveAsset(data, asset.id, step), 'Volgorde aangepast.'); }
@@ -205,16 +211,20 @@ export function Assets({ data, add, edit, save, preview }: {
       const position = group.indexOf(asset);
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);
       const projection = loanOutlook(asset, history(data, asset.id));
-      return <details className="panel asset-details" key={asset.id}>
-        <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
+      const open = expanded.includes(asset.id);
+      const contentId = listId + asset.id;
+      return <section className={'panel asset-details' + (open ? ' open' : '')} key={asset.id}>
+        <div className="asset-summary"><AssetIcon kind={asset.kind} /><div><h2><button type="button" className="asset-toggle"
+          aria-expanded={open} aria-controls={contentId} onClick={() => toggle(asset.id)}>
+          <i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</button></h2>
           <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
           {lifetime && <p className="asset-return">{isDebt(asset.kind)
             ? <>Betaald {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
             : <>Ingelegd {signed(lifetime.contribution)} · Rendement <span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}
               {lifetime.pct !== null && ' (' + lifetime.pct.toLocaleString('nl-NL') + '%)'}</span></>}</p>}</div>
-          <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
-        </summary>
-        <div className="asset-content">
+          <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} aria-hidden="true" />
+        </div>
+        <div className="asset-content" id={contentId} hidden={!open}>
           {projection && <><h3>Verwacht vanaf {dateLabel(projection.from)}</h3>
             <ul className="holdings">{projection.at.map(row => <li key={row.years}><div><b>over {row.years} jaar</b></div><strong>{euros(row.cents)}</strong></li>)}</ul>
             <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthLabel(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
@@ -238,7 +248,7 @@ export function Assets({ data, add, edit, save, preview }: {
             {!asset.closedOn && <button type="button" className="text-button" onClick={() => setClosing(asset)}>Post sluiten <ArrowRight size={16} /></button>}
           </div>}
         </div>
-      </details>;
+      </section>;
     })}</div> : <Empty title="Je hebt nog geen bezittingen of schulden"
       action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
       Begin met een rekening, belegging, woning, hypotheek of andere schuld.
