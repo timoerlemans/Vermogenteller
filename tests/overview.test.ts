@@ -237,6 +237,7 @@ test('een opgeslagen grafiekreeks wordt teruggelezen en valt anders terug op tot
   assert.equal(chartSeriesOf('direct'), 'direct');
   assert.equal(chartSeriesOf(null), 'total');
   assert.equal(chartSeriesOf('debt'), 'total');
+  assert.equal(chartSeriesOf('investments'), 'investments');
 });
 
 test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide samen', () => {
@@ -283,4 +284,13 @@ test('de as toont het jaar bij een periode van een jaar of langer', () => {
   assert.equal(chartLabel('2024-01-31', 6), 'jan');
   assert.equal(chartLabel('2024-01-31', 12), "jan '24");
   assert.equal(chartLabel('2018-12', 'all'), "dec '18");
+});
+
+test('de vermogensgrafiek kan alleen de beleggingen tonen', () => {
+  const fund = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 10_000);
+  const second = addAsset(fund, { id: 'etf', name: 'ETF', kind: 'investment' }, '2026-01-31', 5_000);
+  const cash = addAsset(second, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 7_000);
+  const data = applyRound(cash, '2026-02-28', [{ assetId: 'fund', cents: 11_000 }, { assetId: 'cash', cents: 8_000 }]);
+  const view = deriveOverview(data, '2026-02-28', 3, '');
+  assert.deepEqual(view.chart.map(row => [row.date, row.investments, row.total]), [['2026-01-31', 15_000, 22_000], ['2026-02-28', 16_000, 24_000]]);
 });

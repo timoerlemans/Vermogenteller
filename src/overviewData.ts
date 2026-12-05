@@ -13,7 +13,7 @@ export function chartLabel(date: string, range: OverviewRange) {
   return range === 12 || range === 'all' ? month + " '" + date.slice(2, 4) : month;
 }
 /** The values the wealth chart can show; each is a field of every point in `deriveOverview(...).chart`. */
-export const chartSeriesKeys = ['total', 'liquid', 'direct'] as const;
+export const chartSeriesKeys = ['total', 'liquid', 'direct', 'investments'] as const;
 export type ChartSeries = (typeof chartSeriesKeys)[number];
 /** Reads a stored series choice back, falling back to total wealth for anything unknown. */
 export function chartSeriesOf(value: string | null): ChartSeries {
@@ -97,7 +97,8 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
 
   const chart = dates.filter(point => point >= from).map(point => {
     const values = snapshot(data, point);
-    const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct };
+    const investments = values.rows.filter(row => row.kind === 'investment').reduce((sum, row) => sum + row.cents, 0);
+    const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct, investments };
     return { date: point, ...series };
   });
   const debtChart = dates.filter(point => point >= debtFrom).map(point => {

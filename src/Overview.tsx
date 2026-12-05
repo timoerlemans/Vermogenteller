@@ -21,6 +21,7 @@ const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stro
   total: { short: 'Totaal', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
   liquid: { short: 'Liquide', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
   direct: { short: 'Direct', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
+  investments: { short: 'Beleggingen', name: 'Beleggingen', stroke: '#5c4695', fill: '#9b88d6' },
 };
 const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
   debt: { short: 'Beide', name: 'Schulden en hypotheek' },
