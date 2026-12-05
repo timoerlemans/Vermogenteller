@@ -14,7 +14,7 @@ export type LoanOutlook = { from: string; rate: number; at: { years: 1 | 5 | 10;
 
 const maxRate = 30_000;
 const horizonYears = 50;
-const rateError = 'Vul de rente in als percentage tot 30, bijvoorbeeld 3,875.';
+const rateError = 'Vul de rente in als percentage tot 30 met hoogstens drie decimalen, bijvoorbeeld 3,875.';
 
 /** A clean copy of a stored loan, or null when it is invalid. Terms must be in ascending order. */
 export function readLoan(value: unknown): Loan | null {
@@ -50,7 +50,6 @@ export function loanDraft(asset: Asset, points: readonly Measurement[], today: s
   };
 }
 
-/** The loan in a filled-in form, or undefined when it is switched off. Throws on an unreadable rate or payment. */
 /** The errors of the fields of one term in the loan form. */
 export type TermErrors = { from?: string; rate?: string; payment?: string };
 
@@ -71,7 +70,7 @@ export function draftErrors(draft: LoanDraft): TermErrors[] {
   });
 }
 
-/** The loan from the form; throws the first error in screen order, naming the field and the term. */
+/** The loan in a filled-in form, or undefined when it is switched off; throws the first error in screen order, naming the field and the term. */
 export function readDraft(draft: LoanDraft): Loan | undefined {
   if (!draft.enabled) { return undefined; }
   draftErrors(draft).forEach((errors, index) => {

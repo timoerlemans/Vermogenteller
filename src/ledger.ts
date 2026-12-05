@@ -178,7 +178,9 @@ export function failure(run: () => unknown) {
 }
 
 export function addAsset(data: Ledger, asset: Asset, date: string, cents: number): Ledger {
-  if (nameError(asset.name) || data.assets.some(row => row.id === asset.id)) { throw new Error('Geef de post een naam.'); }
+  const error = nameError(asset.name);
+  if (error) { throw new Error(error); }
+  if (data.assets.some(row => row.id === asset.id)) { throw new Error('Deze post bestaat al.'); }
   const next = { ...data, assets: [...data.assets, asset] };
   return applyRound(next, date, [{ assetId: asset.id, cents }]);
 }

@@ -93,8 +93,6 @@ function attempt<T>(run: () => T) {
   try { return run(); } catch { return undefined; }
 }
 
-/** The message of the error that run throws, if any. */
-
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
   const entries = data.assets.filter(asset => activeOn(asset, date)).map(asset => {
     const points = history(data, asset.id);
