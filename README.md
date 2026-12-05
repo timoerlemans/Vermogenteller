@@ -39,7 +39,7 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 1. `npx wrangler login` en `npx wrangler d1 create vermogenteller`; zet het `database_id` in `wrangler.jsonc`.
 2. `npm run deploy` bouwt de app, past de migraties toe en publiceert de Worker.
 3. Zet in het dashboard Cloudflare Access aan voor de Worker en beperk de policy tot de gewenste e-mailadressen.
-4. Vul `ACCESS_TEAM_DOMAIN` en `ACCESS_AUD` in `wrangler.jsonc` in en draai `npm run deploy` opnieuw. Zonder deze waarden weigert de API elk verzoek.
+4. Zet in het dashboard onder **Settings → Variables and Secrets** van de Worker de variabelen `ACCESS_TEAM_DOMAIN` (bijvoorbeeld `jouwteam.cloudflareaccess.com`) en `ACCESS_AUD` (de Application Audience-tag van de Access-applicatie). Ze staan bewust niet in `wrangler.jsonc`; dankzij `keep_vars` blijven ze bij elke deploy staan. Zonder deze waarden weigert de API elk verzoek.
 
 ## MCP-server
 
@@ -69,3 +69,11 @@ Standaard is de server alleen-lezen. Alleen met `VERMOGENTELLER_WRITE=1` (andere
 ```sh
 claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -e VERMOGENTELLER_WRITE=1 -- node /pad/naar/vermogenteller/mcp/server.ts
 ```
+
+## Licentie
+
+Vermogenteller valt onder de [PolyForm Noncommercial License 1.0.0](LICENSE.md). Je mag de code lezen, aanpassen en gebruiken voor niet-commerciële doeleinden, zoals je eigen administratie. Voor commercieel gebruik heb je aparte toestemming nodig; open daarvoor een issue. Dit is source-available software, geen open source in de zin van de OSI-definitie.
+
+Door een bijdrage in te sturen (bijvoorbeeld een pull request) geef je de eigenaar toestemming die bijdrage onder elke licentie te verspreiden, ook een commerciële.
+
+Beveiligingsproblemen meld je volgens [SECURITY.md](SECURITY.md).

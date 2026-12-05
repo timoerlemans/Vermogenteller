@@ -2,3 +2,9 @@ node_modules/
 dist/
 .wrangler/
 .dev.vars
+
+# Personal exports and bank statements never belong in the repository.
+*.csv
+
+# Local session notes from the remember plugin.
+.remember/
