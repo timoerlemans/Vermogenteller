@@ -86,6 +86,18 @@ export function changes(before: Ledger, after: Ledger) {
 
 const csvHeader = ['Post', 'Type', 'Peildatum', 'Saldo', 'Inleg vanaf', 'Netto-inleg', 'Id', 'Beschikbaarheid', 'Gesloten op', 'Kleur'];
 
+/**
+ * Prevents a spreadsheet from reading user-supplied text as a formula; unescapeFormula reverses it.
+ * Text that already looks escaped gets a second quote, so every value survives export and import unchanged.
+ */
+function escapeFormula(value: string) {
+  return /^'*\s*[=+@-]/.test(value) ? "'" + value : value;
+}
+
+function unescapeFormula(value: string) {
+  return /^'+\s*[=+@-]/.test(value) ? value.slice(1) : value;
+}
+
 export function csv(data: Ledger) {
   const cell = (value: string) => '"' + value.replace(/"/g, '""') + '"';
   const rows = [csvHeader];
@@ -95,10 +107,8 @@ export function csv(data: Ledger) {
   for (const measurement of measurements) {
     const asset = data.assets.find(row => row.id === measurement.assetId)!;
     const period = data.contributions.find(row => row.assetId === asset.id && row.to === measurement.date);
-    // Prevent spreadsheet formula interpretation of user-supplied names.
-    const name = /^[\s]*[=+@-]/.test(asset.name) ? "'" + asset.name : asset.name;
-    rows.push([name, kinds[asset.kind], measurement.date, inputCents(measurement.cents), period?.from ?? '', period ? inputCents(period.cents) : '',
-      asset.id, asset.availability ? availabilityLabels[asset.availability] : '', asset.closedOn ?? '', asset.color ?? '']);
+    rows.push([escapeFormula(asset.name), kinds[asset.kind], measurement.date, inputCents(measurement.cents), period?.from ?? '', period ? inputCents(period.cents) : '',
+      escapeFormula(asset.id), asset.availability ? availabilityLabels[asset.availability] : '', asset.closedOn ?? '', asset.color ?? '']);
   }
   return '﻿' + rows.map(row => row.map(cell).join(';')).join('\r\n');
 }
@@ -165,12 +175,12 @@ export function parseCsv(text: string, current: Ledger): Ledger {
     const fail = (message: string): never => { throw new Error(`Regel ${line}: ${message}`); };
     if (cells.length !== width) { fail(`verwacht ${width} kolommen, maar vond er ${cells.length}.`); }
     const [rawName, kindLabel, date, balance, from, contribution, rawId = '', availabilityLabel = '', closedOn = '', color = ''] = cells.map(cell => cell.trim());
-    const name = /^'\s*[=+@-]/.test(rawName) ? rawName.slice(1) : rawName;
+    const name = unescapeFormula(rawName);
     if (!name) { fail('de naam van de post ontbreekt.'); }
     const kind = kindByLabel.get(kindLabel) ?? fail(`onbekende soort „${kindLabel}”.`);
     if (!isDate(date)) { fail(`ongeldige datum „${date}”, gebruik JJJJ-MM-DD.`); }
     const amount = (raw: string) => { try { return parseCents(raw); } catch { return fail(`ongeldig bedrag „${raw}”.`); } };
-    const id = rawId || (idByName.get(name) ?? 'csv-' + (idByName.size + 1));
+    const id = unescapeFormula(rawId) || (idByName.get(name) ?? 'csv-' + (idByName.size + 1));
     idByName.set(name, id);
     if (!assets.has(id)) {
       const availability = availabilityLabel ? availabilityByLabel.get(availabilityLabel) ?? fail(`onbekende beschikbaarheid „${availabilityLabel}”.`) : undefined;
