@@ -1,7 +1,7 @@
 import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, planMeasurements, assetUnchanged, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, today, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { availabilityLabels, defaultAvailability, type Availability, planMeasurements, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, today, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
 import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
@@ -452,7 +452,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
-  const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
+  const categoryKept = sameCategory(asset, kind, availability);
   // The draft is compared as typed, so an unfinished loan still enables saving and then shows its error.
   const loanEdited = isDebt(kind) && JSON.stringify(loan) !== JSON.stringify(initialLoan) && (loan.enabled || !!asset.loan);
   const unchanged = !loanEdited && assetUnchanged(asset, { name, color, kind, availability });
@@ -510,7 +510,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
       {isDebt(kind) && <LoanFields value={loan} onChange={value => { setLoanDraft(value); setError(''); }} />}
       {!isDebt(kind) && asset.loan && <p className="field-note">De rente en het maandbedrag vervallen als je deze post geen schuld meer laat zijn.</p>}
-      {!sameCategory && <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>}
+      {!categoryKept && <p className="field-note">De nieuwe indeling geldt ook voor eerdere peildata.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions dialog-split">
         <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError(''); }}><Trash2 size={16} /> Verwijderen</button>

@@ -268,13 +268,17 @@ export function editAsset(data: Ledger, assetId: string, { name, color }: { name
 /** Everything the edit form can change about an asset at once. Leave loan out to keep the current one; null switches it off. */
 export type AssetChange = { name: string; color?: string; kind: Kind; availability?: Availability; loan?: Loan | null };
 
-/** Whether a change leaves the asset as it is. An availability equal to the default of its category counts as unset, and a loan only counts for a debt. */
+/** Whether a category and availability match the asset; an availability equal to the default of its category counts as unset. */
+export function sameCategory(asset: Asset, kind: Kind, availability?: Availability) {
+  return kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
+}
+
+/** Whether a change leaves the asset as it is. Colours compare without case, and a loan only counts for a debt. */
 export function assetUnchanged(asset: Asset, change: AssetChange): boolean {
-  const sameCategory = change.kind === asset.kind &&
-    (change.availability ?? defaultAvailability(change.kind)) === (asset.availability ?? defaultAvailability(asset.kind));
   const sameLoan = change.loan === undefined || !isDebt(change.kind) ||
     (change.loan === null ? !asset.loan : JSON.stringify(change.loan) === JSON.stringify(asset.loan));
-  return sameCategory && change.name.trim() === asset.name && change.color?.toLowerCase() === asset.color && sameLoan;
+  return sameCategory(asset, change.kind, change.availability) && change.name.trim() === asset.name &&
+    change.color?.toLowerCase() === asset.color?.toLowerCase() && sameLoan;
 }
 
 /**

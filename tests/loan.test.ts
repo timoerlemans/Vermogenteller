@@ -232,6 +232,28 @@ test('Post wijzigen: zonder loan blijft de lening, met null vervalt hij', () => 
   assert.equal(debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), loan: null })).loan, undefined);
 });
 
+test('Post wijzigen: een kleur met hoofdletters uit een back-up telt als ongewijzigd', () => {
+  const data = ledger();
+  const upper = { ...data, assets: data.assets.map(row => row.id === 'cash' ? { ...row, color: '#AABBCC' } : row) };
+  const cash = upper.assets.find(row => row.id === 'cash')!;
+  assert.ok(assetUnchanged(cash, { ...edit(cash), color: '#aabbcc' }));
+  assert.equal(updateAsset(upper, 'cash', { ...edit(cash), color: '#aabbcc' }), upper);
+});
+
+test('Post wijzigen: een lening of null bij een post die geen schuld is, telt niet', () => {
+  const data = ledger();
+  const cash = data.assets.find(row => row.id === 'cash')!;
+  assert.ok(assetUnchanged(cash, { ...edit(cash), loan: termLoan }));
+  assert.equal(updateAsset(data, 'cash', { ...edit(cash), loan: termLoan }), data);
+  assert.equal(updateAsset(data, 'cash', { ...edit(cash), loan: null }), data);
+  assert.equal(updateAsset(data, 'cash', { ...edit(cash), name: 'Buffer', loan: termLoan }).assets.find(row => row.id === 'cash')?.loan, undefined);
+});
+
+test('Post wijzigen: een onbekende post wordt geweigerd', () => {
+  const data = ledger();
+  assert.throws(() => updateAsset(data, 'weg', edit(debtOf(data))), /bestaat niet/);
+});
+
 test('Post wijzigen: een ongeldige naam of kleur wordt geweigerd', () => {
   const data = ledger();
   assert.throws(() => updateAsset(data, 'debt', { ...edit(debtOf(data)), name: '' }));
