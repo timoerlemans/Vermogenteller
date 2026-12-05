@@ -3,7 +3,7 @@ import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, minPasswordLength, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
 import { hasPendingChoice, withoutAttempt, type Choices } from './choices.ts';
-import { Dialog, errorText, useReportUnsaved } from './ui.tsx';
+import { BusyButton, Dialog, errorText, useReportUnsaved } from './ui.tsx';
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
 
@@ -141,7 +141,7 @@ export function Settings({ data, save, restore, email }: {
             }}><Plus size={17} /> Spaardoel toevoegen</button>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="form-actions">
-            <button className="button primary" disabled={busy}><Check size={17} /> Spaardoelen opslaan</button></div>
+            <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…"><Check size={17} /> Spaardoelen opslaan</BusyButton></div>
         </form>
       </div>
       <section className="panel settings-card form-stack">
@@ -196,7 +196,7 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
     <label className="field">Herhaal je back-upwachtwoord<input type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required /></label>
     {error && <p className="error" role="alert">{error}</p>}
     {done && <p role="status">De back-up is gedownload.</p>}
-    <button className="button primary left" disabled={busy}><Download size={17} /> {busy ? 'Versleutelen…' : 'Back-up downloaden'}</button>
+    <BusyButton className="button primary left" busy={busy} busyLabel="Versleutelen…"><Download size={17} /> Back-up downloaden</BusyButton>
   </form>;
 }
 
@@ -245,7 +245,8 @@ function RestoreDialog({ data, restore, csvImport, close }: {
         <BackupForm data={data} onBusy={setBackupBusy} />
       </section>
       <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy || backupBusy}>Annuleren</button>
-        <button type="button" className="button danger" onClick={confirm} disabled={busy || backupBusy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
+        <BusyButton type="button" className="button danger" onClick={confirm} busy={busy} busyLabel={csvImport ? 'Importeren…' : 'Herstellen…'}
+          disabled={backupBusy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</BusyButton></div>
     </div> : <form className="form-stack" onSubmit={check}>
       {csvImport ? <>
         <p className="field-note">Kies een CSV die je eerder met „Download als CSV” hebt gemaakt. Je ziet eerst wat er verandert.</p>
@@ -254,7 +255,7 @@ function RestoreDialog({ data, restore, csvImport, close }: {
         <label className="field">Back-upbestand<input type="file" accept=".json,application/json" onChange={event => setFile(event.target.files?.[0])} required /></label>
         <label className="field">Back-upwachtwoord<input type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} required /></label>
       </>}
-      <button className="button primary left" disabled={busy}>{busy ? 'Controleren…' : 'Bestand controleren'}</button>
+      <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;

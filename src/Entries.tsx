@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListP
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
+import { AssetIcon, assetColor, BusyButton, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -66,7 +66,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
       <Amount label={isDebt(kind) ? 'Openstaande schuld' : 'Beginstand'} value={balance} onChange={setBalance} required />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <button className="button primary" disabled={busy}><Plus size={17} /> Toevoegen</button></div>
+        <BusyButton className="button primary" busy={busy} busyLabel="Toevoegen…"><Plus size={17} /> Toevoegen</BusyButton></div>
     </form>
   </Dialog>;
 }
@@ -174,7 +174,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
     </div>
     <div className="save-row">
       {plan.nextDate && <p>Volgende bijwerkdatum volgens je meetritme {dateLabel(plan.nextDate)}</p>}
-      <button className="button primary" disabled={busy || plan.hasSplitError}><Check size={18} /> Standen opslaan</button>
+      <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={plan.hasSplitError}><Check size={18} /> Standen opslaan</BusyButton>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
   </form>;
@@ -320,8 +320,8 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
       {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <button className="button primary" disabled={busy || problems > 0 || !plan.count}><Check size={17} />
-          {plan.count ? (plan.count === 1 ? '1 stand opslaan' : plan.count + ' standen opslaan') : 'Opslaan'}</button></div>
+        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={problems > 0 || !plan.count}><Check size={17} />
+          {plan.count ? (plan.count === 1 ? '1 stand opslaan' : plan.count + ' standen opslaan') : 'Opslaan'}</BusyButton></div>
     </form>
   </Dialog>;
 }
@@ -352,7 +352,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
         onChange={event => { setDate(event.target.value); setError(''); }} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <button className="button primary" disabled={busy || !date || date === point.date}><Check size={17} /> Opslaan</button></div>
+        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={!date || date === point.date}><Check size={17} /> Opslaan</BusyButton></div>
     </form>
   </Dialog>;
 }
@@ -431,8 +431,8 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         <p className="field-note">Wil je de historie bewaren? Sluit de post dan in plaats van hem te verwijderen.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="button secondary" onClick={() => setDeleting(false)} disabled={busy}>Terug</button>
-          <button type="button" className="button danger" disabled={busy} onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
-            <Trash2 size={17} /> Definitief verwijderen</button></div>
+          <BusyButton type="button" className="button danger" busy={busy} busyLabel="Verwijderen…" onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
+            <Trash2 size={17} /> Definitief verwijderen</BusyButton></div>
       </div>
     </Dialog>;
   }
@@ -452,7 +452,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       <div className="form-actions dialog-split">
         <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError(''); }}><Trash2 size={16} /> Verwijderen</button>
         <span><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-          <button className="button primary" disabled={busy || unchanged}><Check size={17} /> Opslaan</button></span></div>
+          <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={unchanged}><Check size={17} /> Opslaan</BusyButton></span></div>
     </form>
   </Dialog>;
 }
@@ -504,7 +504,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         <ContributionField field={recipient.contribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <button className="button primary" disabled={busy || plan.hasSplitError}>Post sluiten</button></div>
+        <BusyButton className="button primary" busy={busy} busyLabel="Sluiten…" disabled={plan.hasSplitError}>Post sluiten</BusyButton></div>
     </form>
   </Dialog>;
 }

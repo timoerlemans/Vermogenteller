@@ -19,7 +19,12 @@
 body { margin: 0; min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: wait; opacity: .63; }
+button:disabled { cursor: not-allowed; opacity: .63; }
+/* Only a button or a region that is really working shows the wait cursor. */
+button[aria-busy="true"], [aria-busy="true"] button:disabled { cursor: wait; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: 3px solid #9978e2; outline-offset: 3px; }
 h1, h2, h3, p, ul { margin: 0; }
