@@ -1,4 +1,4 @@
-import { inputCents, isDate, parseCents, validCents, type Asset, type Measurement } from './ledger.ts';
+import { dateLabel, inputCents, isDate, parseCents, readField, validCents, type Asset, type Measurement } from './ledger.ts';
 
 export type InterestMethod = 'nominal' | 'effective';
 /** One period of a loan: from this date on, the annual rate in thousandths of a percent and the monthly payment in cents. */
@@ -55,7 +55,10 @@ export function readDraft(draft: LoanDraft): Loan | undefined {
   if (!draft.enabled) { return undefined; }
   return {
     method: draft.method, debitDay: draft.debitDay,
-    terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate), payment: parseCents(term.payment) })),
+    terms: draft.terms.map(term => {
+      const period = term.from && isDate(term.from) ? ' vanaf ' + dateLabel(term.from) : '';
+      return { from: term.from, rate: parseRate(term.rate), payment: readField('het maandbedrag' + period, () => parseCents(term.payment)) };
+    }),
   };
 }
 

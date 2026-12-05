@@ -1,27 +1,13 @@
-import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, readField, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
+import { Amount, AssetIcon, assetColor, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
 const monthLabel = (date: string) => new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
-
-function Amount({ label, value, onChange, required = false, calculated = false, error }: {
-  label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean; error?: string;
-}) {
-  const errorId = useId();
-  // Only show the error once the user leaves the field, not halfway through typing an amount.
-  const [typing, setTyping] = useState(false);
-  const shown = error && !typing ? error : undefined;
-  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
-    <input inputMode="decimal" value={value} onChange={event => { setTyping(true); onChange(event.target.value); }}
-      onBlur={() => setTyping(false)} placeholder="0,00" required={required}
-      aria-invalid={shown ? true : undefined} aria-describedby={shown ? errorId : undefined} />
-  </div>{shown && <span className="field-error" id={errorId}>{shown}</span>}</label>;
-}
 
 function CategoryField({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
   return <label className="field">Categorie<select value={kind} onChange={event => onChange(event.target.value as Kind)}>
@@ -50,7 +36,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
     setBusy(true);
     setError('');
     try {
-      await save(addAsset(data, { id: crypto.randomUUID(), name: name.trim(), kind, ...(availability ? { availability } : {}) }, date, parseCents(balance)), 'Post toegevoegd.');
+      await save(addAsset(data, { id: crypto.randomUUID(), name: name.trim(), kind, ...(availability ? { availability } : {}) }, date, readField(isDebt(kind) ? 'de openstaande schuld' : 'de beginstand', () => parseCents(balance))), 'Post toegevoegd.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -84,7 +70,7 @@ function ContributionField({ field, debt = false, onChange }: {
       <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option><option value="amount">Bedrag invoeren</option>
     </select></label>
     {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
-      calculated={field.calculated} />}
+      calculated={field.calculated} error={field.amountError} />}
     <p className="field-note">{debt ? 'Wat je in deze periode hebt betaald. Daalt de schuld minder, dan is het verschil rente.'
       : 'Ingelegd min opgenomen. Een negatief bedrag betekent dat je meer hebt opgenomen.'}
       {field.suggested && ' Voorgesteld op basis van de vorige periode.'}

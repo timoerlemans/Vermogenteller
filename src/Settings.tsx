@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
-import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
-import { Dialog, errorText, useReportUnsaved } from './ui.tsx';
+import { allowsZeroGoal, euros, inputCents, milestoneSteps, readGoalCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
+import { Amount, Dialog, errorText, useReportUnsaved } from './ui.tsx';
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
+
+function goalError(read: ReturnType<typeof readGoalCents>) {
+  return 'error' in read ? read.error : undefined;
+}
 
 function goalDrafts(goals: Goal[]): GoalDraft[] {
   return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));
@@ -52,12 +56,9 @@ export function Settings({ data, save, restore, email }: {
     try {
       const savedGoals = goals.map(({ id, name, amount, assetIds }) => {
         if (!name.trim() || !assetIds.length) { throw new Error('Vul voor elk spaardoel een naam in en kies minstens één post.'); }
-        const cents = parseCents(amount);
-        if (cents < 0) { throw new Error('Vul een streefbedrag van € 0 of hoger in.'); }
-        if (cents === 0 && !allowsZeroGoal(data.assets, assetIds)) {
-          throw new Error('Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.');
-        }
-        return { id, name: name.trim(), cents, assetIds };
+        const read = readGoalCents(data.assets, amount, assetIds);
+        if ('error' in read) { throw new Error('Controleer het streefbedrag van ' + name.trim() + '. ' + read.error); }
+        return { id, name: name.trim(), cents: read.cents, assetIds };
       });
       await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep });
     } catch (error) { setError(errorText(error)); }
@@ -88,8 +89,8 @@ export function Settings({ data, save, restore, email }: {
           <div className="form-stack">
             <label className="field">Naam van het doel<input value={name} maxLength={80}
               onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
-            <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
-              onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" required /></label>
+            <Amount label="Streefbedrag" value={amount} onChange={value => changeGoal(id, { amount: value })} required
+              error={amount.trim() ? goalError(readGoalCents(data.assets, amount, assetIds)) : undefined} />
             <fieldset><legend>Meetellende posten</legend>
               {data.assets.map(asset => <label className="checkbox" key={asset.id}>
                 <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {

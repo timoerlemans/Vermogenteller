@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
+import { errorAttributes, shownAmountError } from './amountField.ts';
 import { type Asset, type Kind } from './ledger.ts';
 
 export const colors: Record<Kind, string> = {
@@ -39,6 +40,22 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
     </div>
     {children}
   </dialog>;
+}
+
+/** An amount in euros that shows below itself why it cannot be read, once the user leaves the field or presses Enter. */
+export function Amount({ label, value, onChange, required = false, calculated = false, error }: {
+  label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean;
+  /** An error from elsewhere, such as a rule for this amount; by default the field only checks that it is an amount. */
+  error?: string;
+}) {
+  const errorId = useId();
+  const [typed, setTyped] = useState<string>();
+  const shown = shownAmountError(value, typed, error);
+  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
+    <input inputMode="decimal" value={value} onChange={event => { setTyped(event.target.value); onChange(event.target.value); }}
+      onBlur={() => setTyped(undefined)} onKeyDown={event => { if (event.key === 'Enter') { setTyped(undefined); } }}
+      placeholder="0,00" required={required} {...errorAttributes(shown, errorId)} />
+  </div>{shown && <span className="field-error" id={errorId}>{shown}</span>}</label>;
 }
 
 export function errorText(error: unknown) {

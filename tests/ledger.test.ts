@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, readCents, readField, readGoalCents, amountError, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
 import { encrypt, decrypt, changes, csv } from '../src/backup.ts';
 
 function fixture() {
@@ -190,6 +190,31 @@ test('bedragen uit een bank-app met euroteken en spaties als duizendtalscheiding
   assert.throws(() => parseCents('12 50'));
   assert.throws(() => parseCents('€'));
   assert.throws(() => parseCents('1 2,50'));
+  assert.equal(parseCents('€12'), 1200);
+  assert.equal(parseCents('1\u202f250,00'), 125_000);
+  assert.equal(parseCents('12 €'), 1200);
+  assert.equal(parseCents('-12,50 €'), -1250);
+  assert.equal(parseCents('\u221250,10'), -5010);
+  assert.equal(parseCents('€ \u221250,10'), -5010);
+});
+
+test('een bedrag lezen geeft de centen of de reden waarom het geen bedrag is', () => {
+  assert.deepEqual(readCents('€ 12'), { cents: 1200 });
+  assert.deepEqual(readCents('12 50'), { error: 'Vul een bedrag in, bijvoorbeeld 1.250,50.' });
+  assert.equal(amountError(''), undefined);
+  assert.equal(amountError('1.250,50'), undefined);
+  assert.equal(amountError('12,5,0'), 'Vul een bedrag in, bijvoorbeeld 1.250,50.');
+  assert.throws(() => readField('het saldo van Fonds', () => parseCents('veel')), {
+    message: 'Controleer het saldo van Fonds. Vul een bedrag in, bijvoorbeeld 1.250,50.',
+  });
+});
+
+test('een streefbedrag is € 0 of meer, en € 0 alleen bij schulden', () => {
+  const data = addAsset(fixture(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, '2026-01-31', 500_000);
+  assert.deepEqual(readGoalCents(data.assets, '1.000', ['fund']), { cents: 100_000 });
+  assert.deepEqual(readGoalCents(data.assets, '-1', ['fund']), { error: 'Vul een streefbedrag van € 0 of hoger in.' });
+  assert.deepEqual(readGoalCents(data.assets, '0', ['fund']), { error: 'Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.' });
+  assert.deepEqual(readGoalCents(data.assets, '0', ['loan']), { cents: 0 });
 });
 
 test('een onvolledige maand levert geen totaal voor alle beleggingen op', () => {

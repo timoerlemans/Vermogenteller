@@ -206,6 +206,8 @@ test('geplakte standen uit een spreadsheet worden per regel ingelezen', () => {
     '30-02-2025\t100',
     '31-12-2022\t1\t2\t3',
     '31.12.2021\tveel',
+    '31-12-2020\t12 50',
+    '31-12-2019\t1 250,00 €',
   ].join('\n'));
   assert.deepEqual(lines, [
     { line: 2, text: '31-12-2023\t€ 12.500,00', entry: { date: '2023-12-31', cents: 1_250_000 } },
@@ -214,6 +216,9 @@ test('geplakte standen uit een spreadsheet worden per regel ingelezen', () => {
     { line: 6, text: '30-02-2025\t100', error: 'Vul een datum in, bijvoorbeeld 31-12-2024.' },
     { line: 7, text: '31-12-2022\t1\t2\t3', error: 'Gebruik hoogstens drie kolommen: datum, saldo en netto-inleg.' },
     { line: 8, text: '31.12.2021\tveel', error: 'Vul een bedrag in, bijvoorbeeld 1.250,50.' },
+    // Like the form, the import only reads spaces between groups of three as thousands separators.
+    { line: 9, text: '31-12-2020\t12 50', error: 'Vul een bedrag in, bijvoorbeeld 1.250,50.' },
+    { line: 10, text: '31-12-2019\t1 250,00 €', entry: { date: '2019-12-31', cents: 125_000 } },
   ]);
   assert.equal(parseDate('1-2-2024'), '2024-02-01');
 });
@@ -290,4 +295,27 @@ test('Bijwerken meldt een ongeldig saldo bij het veld en noemt de post bij opsla
   const pasted = planUpdate(data, splitDate, { fund: { balance: '€ 2 500,00' } });
   assert.equal(rowOf(pasted, 'fund')?.balanceError, undefined);
   assert.equal(history(pasted.apply(), 'fund').find(row => row.date === splitDate)?.cents, 250_000);
+  const negative = planUpdate(data, splitDate, { fund: { balance: '€ \u2212250,00' } });
+  assert.equal(rowOf(negative, 'fund')?.balanceError, undefined);
+  assert.equal(history(negative.apply(), 'fund').find(row => row.date === splitDate)?.cents, -25_000);
+});
+
+test('Bijwerken meldt een ongeldige inleg bij het veld en noemt de post bij opslaan', () => {
+  const data = withPeriod(0);
+  const plan = planUpdate(data, lastDate, { cash: { balance: '1000', contribution: { mode: 'amount', amount: '12 50' } } });
+  const field = rowOf(plan, 'cash')?.contribution;
+  assert.equal(field?.kind, 'input');
+  assert.match(field.amountError ?? '', /Vul een bedrag in/);
+  assert.throws(() => plan.apply(), /Controleer de netto-inleg van Spaarrekening\. Vul een bedrag in/);
+  const valid = rowOf(planUpdate(data, lastDate, { cash: { balance: '1000', contribution: { mode: 'amount', amount: '€ 50' } } }), 'cash');
+  assert.equal(valid?.contribution.kind === 'input' ? valid.contribution.amountError : 'geen invoer', undefined);
+});
+
+test('Post sluiten noemt de post bij een ongeldig saldo of een ongeldige inleg', () => {
+  const data = withPeriod(90_000);
+  const balance = planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: 'veel' } });
+  assert.throws(() => balance.apply(), /Controleer het nieuwe saldo van Fonds\. Vul een bedrag in/);
+  const source = planClosure(data, 'cash', lastDate, { confirmed: true, contribution: { mode: 'amount', amount: '1,2,3' } });
+  assert.equal(source.contribution?.kind === 'input' ? source.contribution.amountError : undefined, 'Vul een bedrag in, bijvoorbeeld 1.250,50.');
+  assert.throws(() => source.apply(), /Controleer de netto-inleg van Spaarrekening\. Vul een bedrag in/);
 });

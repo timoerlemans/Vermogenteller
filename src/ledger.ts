@@ -51,6 +51,15 @@ export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly stri
   return assetIds.length > 0 && assetIds.every(id => assets.some(asset => asset.id === id && isDebt(asset.kind)));
 }
 
+/** Reads the target amount of a savings goal: € 0 or more, and € 0 only for a goal of debts. */
+export function readGoalCents(assets: readonly Asset[], amount: string, assetIds: readonly string[]): { cents: number } | { error: string } {
+  const read = readCents(amount);
+  if ('error' in read) { return read; }
+  if (read.cents < 0) { return { error: 'Vul een streefbedrag van € 0 of hoger in.' }; }
+  if (read.cents === 0 && !allowsZeroGoal(assets, assetIds)) { return { error: 'Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.' }; }
+  return read;
+}
+
 export function blank(): Ledger {
   return {
     assets: [], measurements: [], contributions: [], notes: [],
@@ -106,16 +115,57 @@ export function dateLabel(date: string) {
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date));
 }
 export function inputCents(cents: number) { return (cents / 100).toFixed(2).replace('.', ','); }
+const spaces = /[ \u00a0\u202f]/g;
+
+/**
+ * Removes a euro sign before or after the amount, as pasted from a banking app, and turns a Unicode minus sign
+ * into a hyphen. The minus sign may stand on either side of a leading euro sign: -€ 50,10 and € -50,10.
+ */
+function stripCurrency(raw: string) {
+  const value = raw.trim().replace(/[\u2212\u2013]/g, '-');
+  return value.replace(/^(-?)\s*€\s*/, '$1').replace(/\s*€$/, '');
+}
+
+/** Drops spaces (also non-breaking and narrow ones) used as thousands separators, but only between groups of three. */
+function joinSpacedThousands(value: string) {
+  return /^-?\d{1,3}([ \u00a0\u202f]\d{3})+(,\d{1,2})?$/.test(value) ? value.replace(spaces, '') : value;
+}
+
+/** Turns the Dutch notation with a decimal comma and dots as thousands separators into 1234.56. */
+function toDecimalPoint(value: string) {
+  if (/^-?(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(value)) { return value.replace(/\./g, '').replace(',', '.'); }
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(value)) { return value.replace(/\./g, ''); }
+  return value;
+}
+
 export function parseCents(raw: string) {
-  // Accept a leading euro sign and spaces as thousands separators, as pasted from a banking app.
-  let value = raw.trim().replace(/^(-?)\s*€\s*/, '$1').replace(/^€\s*-/, '-');
-  if (/^-?\d{1,3}([ \u00a0\u202f]\d{3})+(,\d{1,2})?$/.test(value)) { value = value.replace(/[ \u00a0\u202f]/g, ''); }
-  if (/^-?(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(value)) { value = value.replace(/\./g, '').replace(',', '.'); }
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(value)) { value = value.replace(/\./g, ''); }
+  const value = toDecimalPoint(joinSpacedThousands(stripCurrency(raw)));
   if (!/^-?\d+(\.\d{1,2})?$/.test(value)) { throw new Error('Vul een bedrag in, bijvoorbeeld 1.250,50.'); }
   const cents = Math.round(Number(value) * 100);
   if (!validCents(cents)) { throw new Error('Dit bedrag valt buiten het ondersteunde bereik.'); }
   return cents || 0;
+}
+
+/** The message of a thrown error, for showing it to the user. */
+export function errorMessageOf(error: unknown, fallback = 'Ongeldige invoer.') {
+  return error instanceof Error ? error.message : fallback;
+}
+
+/** Runs read and names the field before any error, so a summary above the form says where to look. */
+export function readField<T>(field: string, read: () => T) {
+  try { return read(); } catch (error) { throw new Error('Controleer ' + field + '. ' + errorMessageOf(error)); }
+}
+
+/** Reads an amount without throwing: the cents, or the message that explains why the input is not an amount. */
+export function readCents(raw: string): { cents: number } | { error: string } {
+  try { return { cents: parseCents(raw) }; } catch (error) { return { error: errorMessageOf(error) }; }
+}
+
+/** Why a filled-in amount cannot be read, or undefined for an empty or valid amount. */
+export function amountError(raw: string) {
+  if (!raw.trim()) { return undefined; }
+  const read = readCents(raw);
+  return 'error' in read ? read.error : undefined;
 }
 
 export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): Ledger {

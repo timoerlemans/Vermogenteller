@@ -1,4 +1,4 @@
-import { activeOn, applyRound, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { activeOn, amountError, errorMessageOf, applyRound, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, readCents, readField, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
@@ -15,6 +15,8 @@ export type ContributionField = { kind: 'hidden' } | { kind: 'aggregate'; from: 
   /** The 'zero' choice is offered as calculating the return automatically. */
   automatic?: boolean;
   split?: { from: string; to: string; cents: number; remaining?: number; error?: string };
+  /** Why the entered amount cannot be read. */
+  amountError?: string;
 };
 
 function initialContribution(saved?: number): ContributionDraft {
@@ -65,8 +67,9 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   }
 
   const draft = input ?? initialContribution(entry.saved ?? fallback.cents);
+  const invalid = draft.mode === 'amount' ? amountError(draft.amount) : undefined;
   const labels = { ...(!input && fallback.suggested ? { suggested: true } : {}), ...(!input && 'calculated' in fallback ? { calculated: true } : {}),
-    ...(automatic ? { automatic } : {}) };
+    ...(automatic ? { automatic } : {}), ...(invalid ? { amountError: invalid } : {}) };
   if (!entry.split) { return { field: { kind: 'input', draft, ...labels }, read }; }
 
   const { from, to, cents, preview } = entry.split;
@@ -87,14 +90,8 @@ function attempt<T>(run: () => T) {
   try { return run(); } catch { return undefined; }
 }
 
-/** The message of the error that run throws, if any. */
-function failure(run: () => unknown) {
-  try {
-    run();
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : 'Ongeldige invoer.';
-  }
+function contributionName(asset: Asset) {
+  return (isDebt(asset.kind) ? 'het betaalde bedrag van ' : 'de netto-inleg van ') + asset.name;
 }
 
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
@@ -108,8 +105,9 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const contribution = planContribution(data, asset, date, draft?.contribution,
       { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
     const field = contribution.field;
-    const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
-    const balanceError = balance.trim() && cents === undefined ? failure(() => parseCents(balance)) : undefined;
+    const read = balance.trim() ? readCents(balance) : undefined;
+    const cents = read && 'cents' in read ? read.cents : undefined;
+    const balanceError = read && 'error' in read ? read.error : undefined;
     const flow = attempt(contribution.read);
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
@@ -126,8 +124,11 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
           if (draft?.contribution !== undefined) { throw new Error('Vul ook het saldo in voor ' + asset.name + '.'); }
           return;
         }
-        if (balanceError) { throw new Error('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
-        return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
+        return {
+          assetId: asset.id,
+          cents: readField('het saldo van ' + asset.name, () => parseCents(balance)),
+          contribution: readField(contributionName(asset), contribution.read),
+        };
       },
     };
   });
@@ -180,10 +181,11 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
       if (draft.recipientId && !target) { throw new Error('Kies een actieve tegenrekening.'); }
       const recipient = target && {
         assetId: target.id,
-        cents: parseCents(draft.recipient?.balance ?? ''),
-        contribution: targetContribution?.read(),
+        cents: readField('het nieuwe saldo van ' + target.name, () => parseCents(draft.recipient?.balance ?? '')),
+        contribution: targetContribution && readField(contributionName(target), targetContribution.read),
       };
-      return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
+      const contribution = asset && sourceContribution && readField(contributionName(asset), sourceContribution.read);
+      return closeAsset(data, assetId, date, recipient, contribution);
     },
   };
 }
@@ -198,10 +200,6 @@ export function parseDate(raw: string) {
   if (!match) { return null; }
   const date = [match[3], match[2].padStart(2, '0'), match[1].padStart(2, '0')].join('-');
   return isDate(date) ? date : null;
-}
-
-function parseAmount(raw: string) {
-  return parseCents(raw.replace(/€/g, '').replace(/\s/g, ''));
 }
 
 /**
@@ -224,10 +222,10 @@ export function parseBalanceLines(text: string): ParsedLine[] {
     if (!balance) { return fail('Vul een saldo in.'); }
     if (rest.some(Boolean)) { return fail('Gebruik hoogstens drie kolommen: datum, saldo en netto-inleg.'); }
     try {
-      const entry: BalanceEntry = { date: day, cents: parseAmount(balance) };
-      if (contribution) { entry.contribution = parseAmount(contribution); }
+      const entry: BalanceEntry = { date: day, cents: parseCents(balance) };
+      if (contribution) { entry.contribution = parseCents(contribution); }
       parsed.push({ line, text, entry });
-    } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
+    } catch (error) { fail(errorMessageOf(error)); }
   });
   return parsed;
 }
