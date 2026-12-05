@@ -2,6 +2,13 @@ import type { Ledger, Stored } from './ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
 
+/** The Access session ended; only a page reload leads to the login page. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super(expired);
+  }
+}
+
 async function call<T>(init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -10,9 +17,9 @@ async function call<T>(init?: RequestInit): Promise<T> {
   } catch {
     throw new Error(init?.method === 'PUT' ? 'Geen verbinding. Je wijziging is niet opgeslagen.' : 'Geen verbinding. Controleer je internet en vernieuw de pagina.');
   }
-  if (response.type === 'opaqueredirect' || response.status === 401) { throw new Error(expired); }
+  if (response.type === 'opaqueredirect' || response.status === 401) { throw new SessionExpiredError(); }
   if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    throw new Error(response.ok ? expired : 'De server is niet bereikbaar. Probeer het later opnieuw.');
+    throw response.ok ? new SessionExpiredError() : new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
   }
   const body = await response.json();
   if (!response.ok) { throw new Error(typeof body?.error === 'string' ? body.error : 'Opslaan is mislukt. Je kunt het opnieuw proberen.'); }

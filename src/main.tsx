@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, FlaskConical } from 'lucide-react';
+import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
 import { Overview } from './Overview.tsx';
 import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
@@ -84,7 +84,10 @@ function App() {
         {own && !loading && !state.data.assets.length && route === 'overzicht' && <button className="text-button example-switch" onClick={showExample}>
           <FlaskConical size={17} /> Bekijk voorbeeldgegevens</button>}
         {loading ? <p role="status" className="loading">Administratie openen…</p>
-          : error ? <p role="alert" className="error">{error}</p>
+          : error ? <div className="load-error"><p role="alert" className="error">{error}</p>
+            {ledger.expired ? <button className="button primary" onClick={() => location.reload()}>Opnieuw inloggen</button>
+              : <button className="button primary" onClick={ledger.retry}><RotateCw size={17} /> Opnieuw proberen</button>}
+          </div>
           : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
             setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
             start={begin} update={() => update()} settings={() => personal('instellingen')} assets={() => navigate('bezittingen')} />

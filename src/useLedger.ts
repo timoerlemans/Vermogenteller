@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
-import { load, removeOfflineCache, store } from './storage.ts';
+import { load, removeOfflineCache, SessionExpiredError, store } from './storage.ts';
 import { errorText } from './ui.tsx';
 
 const modeKey = 'vermogenteller-mode';
@@ -30,8 +30,11 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [legacy, setLegacy] = useState<Ledger | null>(null);
+  const [expired, setExpired] = useState(false);
 
-  useEffect(() => {
+  function open() {
+    setLoading(true);
+    setError('');
     load().then(({ email, ...stored }) => {
       setState(stored);
       setEmail(email);
@@ -42,7 +45,14 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
           setLegacy(local.data);
         }
       }).catch(() => {});
-    }).catch(failure => setError(errorText(failure))).finally(() => setLoading(false));
+    }).catch(failure => {
+      setExpired(failure instanceof SessionExpiredError);
+      setError(errorText(failure));
+    }).finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    open();
     removeOfflineCache().catch(() => {});
     // Load once on mount; onLoaded only needs the first render's version.
   }, []);
@@ -66,5 +76,5 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
     setLegacy(null);
   }
 
-  return { state, loading, error, email, legacy, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
+  return { state, loading, error, expired, retry: open, email, legacy, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
 }
