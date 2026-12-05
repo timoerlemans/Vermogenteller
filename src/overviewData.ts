@@ -166,6 +166,13 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
 const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null;
 
 /** Month-end close: per asset the balance on the reference date, the change from the previous month, and this month's contributions and return. */
+/** The last day of the most recent month that has fully passed on the given date. */
+export function lastCompleteMonthEnd(date: string) {
+  const next = new Date(date + 'T00:00:00Z');
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.getUTCMonth() === new Date(date + 'T00:00:00Z').getUTCMonth() ? previousMonth(date) : date;
+}
+
 export function monthStatement(data: Ledger, date: string) {
   const month = date.slice(0, 7);
   const now = snapshot(data, date);
@@ -226,7 +233,9 @@ export function milestones(data: Ledger, date: string) {
 }
 
 /** Contributions and return for the month of the reference date, next to those of the previous month. */
-export function thisMonth(data: Ledger, date: string) {
+/** Contribution and return of the most recent complete month, compared with the month before. */
+export function lastCompleteMonth(data: Ledger, date: string) {
+  date = lastCompleteMonthEnd(date);
   const rows = monthlyReturns(data, date);
   const month = date.slice(0, 7);
   const current = rows.find(row => row.month === month);

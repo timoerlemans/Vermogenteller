@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, milestones, monthStatement, rangeOf, thisMonth } from '../src/overviewData.ts';
+import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -153,6 +153,14 @@ test('zonder vorige stand of inleg blijven verschil en totalen leeg', () => {
   assert.deepEqual([statement.totals.change, statement.totals.contribution, statement.totals.gain, statement.totals.repaid], [null, null, null, null]);
 });
 
+test('het maandoverzicht gebruikt de laatste volledige maand', () => {
+  assert.equal(lastCompleteMonthEnd('2026-12-05'), '2026-11-30');
+  assert.equal(lastCompleteMonthEnd('2026-03-01'), '2026-02-28');
+  assert.equal(lastCompleteMonthEnd('2026-11-30'), '2026-11-30');
+  assert.equal(lastCompleteMonthEnd('2024-02-29'), '2024-02-29');
+  assert.equal(monthStatement(statementLedger(), lastCompleteMonthEnd('2026-03-10')).month, '2026-02');
+});
+
 function cashSeries(values: [string, number][], step = 1_000_000): Ledger {
   let data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, values[0][0], values[0][1]);
   for (const [date, cents] of values.slice(1)) { data = applyRound(data, date, [{ assetId: 'cash', cents }]); }
@@ -202,7 +210,10 @@ test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur'
   assert.deepEqual(lifetimeReturn(without, '2026-04-30'), { contribution: 12_000, gain: 14_000, pct: 12.5 });
   assert.equal(lifetimeReturn(blank(), '2026-04-30'), null);
 
-  assert.deepEqual(thisMonth(data, '2026-04-30'), {
+  assert.deepEqual(lastCompleteMonth(data, '2026-04-30'), {
+    month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
+  });
+  assert.deepEqual(lastCompleteMonth(data, '2026-05-12'), {
     month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
   });
 });
