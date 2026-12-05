@@ -203,7 +203,7 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   const diff = preview ? changes(data, preview) : [];
   return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy || backupBusy}>
     {preview ? <div className="form-stack">
-      <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Bevestigen vervangt je hele huidige administratie: {csvImport ? 'alle posten en metingen' : 'posten, metingen, voorkeuren, spaardoelen en notities'}. Dit kun je alleen ongedaan maken met een back-up.</p>
+      <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. {csvImport ? 'Bevestigen vervangt al je posten, metingen en inleg.' : 'Bevestigen vervangt je hele administratie: posten, metingen, inleg, leningen, voorkeuren met spaardoelen en notities.'} Dit kun je alleen ongedaan maken met een back-up van je huidige administratie.</p>
       {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
         : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
       {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
@@ -211,8 +211,8 @@ function RestoreDialog({ data, restore, csvImport, close }: {
         <h3 id={backupId}>Maak eerst een back-up van je huidige administratie</h3>
         <BackupForm data={data} onBusy={setBackupBusy} />
       </section>
-      <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy}>Annuleren</button>
-        <button type="button" className="button danger" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy || backupBusy}>Annuleren</button>
+        <button type="button" className="button danger" onClick={confirm} disabled={busy || backupBusy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
     </div> : <form className="form-stack" onSubmit={check}>
       {csvImport ? <>
         <p className="field-note">Kies een CSV die je eerder met „Download als CSV” hebt gemaakt. Je ziet eerst wat er verandert.</p>
