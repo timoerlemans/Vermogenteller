@@ -233,7 +233,9 @@ export function milestones(data: Ledger, date: string) {
 }
 
 /** Contributions and return for the month of the reference date, next to those of the previous month. */
-export function thisMonth(data: Ledger, date: string) {
+/** Contribution and return of the most recent complete month, compared with the month before. */
+export function lastCompleteMonth(data: Ledger, date: string) {
+  date = lastCompleteMonthEnd(date);
   const rows = monthlyReturns(data, date);
   const month = date.slice(0, 7);
   const current = rows.find(row => row.month === month);

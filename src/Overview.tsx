@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
@@ -63,7 +63,7 @@ function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current'
 }
 
 function Insights({ data, date }: { data: Ledger; date: string }) {
-  const month = thisMonth(data, date);
+  const month = lastCompleteMonth(data, date);
   const lifetime = lifetimeReturn(data, date);
   const marks = milestones(data, date);
   const label = (value: string) => monthYear.format(new Date(value + '-01'));
@@ -71,8 +71,8 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
     now === null || before === undefined || before === null ? null : now - before;
   if (month.contribution === null && !lifetime && !marks) { return null; }
   return <section className="insight-grid" aria-label="Voortgang">
-    <article className="panel insight-card"><h2>Deze maand</h2><p className="insight-sub">{label(month.month)}</p>
-      {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor deze maand.</p> : <dl>
+    <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
+      {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
         <div><dt>Inleg</dt><dd>{signed(month.contribution)}</dd>
           {compare(month.contribution, month.previous?.contribution) !== null &&
             <small>{signed(compare(month.contribution, month.previous?.contribution)!)} t.o.v. {label(month.previous!.month)}</small>}</div>

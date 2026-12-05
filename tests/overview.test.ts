@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, thisMonth } from '../src/overviewData.ts';
+import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -210,7 +210,10 @@ test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur'
   assert.deepEqual(lifetimeReturn(without, '2026-04-30'), { contribution: 12_000, gain: 14_000, pct: 12.5 });
   assert.equal(lifetimeReturn(blank(), '2026-04-30'), null);
 
-  assert.deepEqual(thisMonth(data, '2026-04-30'), {
+  assert.deepEqual(lastCompleteMonth(data, '2026-04-30'), {
+    month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
+  });
+  assert.deepEqual(lastCompleteMonth(data, '2026-05-12'), {
     month: '2026-04', contribution: 7_000, gain: 3_800, previous: { month: '2026-03', contribution: 5_000, gain: 4_700 },
   });
 });
