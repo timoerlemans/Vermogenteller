@@ -37,19 +37,3 @@ export function saveStatus({ loading, loadError, own, saving, saveFailed }: {
   }
   return saveFailed ? 'failed' : 'saved';
 }
-
-/**
- * Saves that may overlap: how many still run, which one started last, and whether that one failed.
- * Only the last save started decides about failure, because its data is what the server ends up with.
- */
-export type SaveProgress = { running: number; latest: number; failed: boolean };
-
-export const noSaves: SaveProgress = { running: 0, latest: 0, failed: false };
-
-export function saveStarted(progress: SaveProgress, id: number): SaveProgress {
-  return { ...progress, running: progress.running + 1, latest: id };
-}
-
-export function saveFinished(progress: SaveProgress, id: number, ok: boolean): SaveProgress {
-  return { ...progress, running: progress.running - 1, failed: id === progress.latest ? !ok : progress.failed };
-}

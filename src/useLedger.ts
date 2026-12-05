@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { blank, today, type Ledger, type Stored } from './ledger.ts';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
-import { load, removeOfflineCache, storeOrReload } from './storage.ts';
-import { noSaves, saveFinished, saveStarted, saveStatus, type SaveProgress } from './saveStatus.ts';
-import { startLoad, type LoadFailure } from './loadFailure.ts';
+import { load, removeOfflineCache, store } from './storage.ts';
+import { saveStatus } from './saveStatus.ts';
+import { createLedgerSession, type Change } from './ledgerSession.ts';
 
 const modeKey = 'vermogenteller-mode';
 
@@ -22,40 +22,26 @@ export function useMode() {
 }
 
 /**
- * Loads the ledger of the logged-in user from the server and saves changes back.
- * Also offers to migrate a ledger that this browser still holds from before the move to the server.
+ * The ledger session of the logged-in user, for React: loads on mount, saves through the session's queue,
+ * and offers to migrate a ledger that this browser still holds from before the move to the server.
  */
 export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: Stored): void }) {
-  const [state, setState] = useState<Stored>({ revision: 0, data: blank() });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<LoadFailure | null>(null);
-  const [email, setEmail] = useState('');
+  const [session] = useState(() => createLedgerSession({ load, store }));
+  const { stored: state, loading, loadError, email, saving, saveFailed } = useSyncExternalStore(session.subscribe, session.getState);
   const [legacy, setLegacy] = useState<Ledger | null>(null);
-  const [progress, setProgress] = useState<SaveProgress>(noSaves);
-  const saveCount = useRef(0);
-  // Whether a load is running; startLoad sets it synchronously to ignore a second click on retry.
-  const loadRunning = useRef(false);
-  const status = saveStatus({ loading, loadError: loadError !== null, own, saving: progress.running > 0, saveFailed: progress.failed });
+  const status = saveStatus({ loading, loadError: loadError !== null, own, saving, saveFailed });
 
   function loadLedger() {
-    startLoad(loadRunning, load, {
-      begin() {
-        setLoading(true);
-        setLoadError(null);
-      },
-      loaded({ email, ...stored }) {
-        setState(stored);
-        setEmail(email);
-        onLoaded(stored);
-        loadLegacy().then(local => {
-          const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
-          if (local && shouldOfferMigration(stored.revision, local, marker)) {
-            setLegacy(local.data);
-          }
-        }).catch(() => {});
-      },
-      failed: setLoadError,
-      ended: () => setLoading(false),
+    session.load(onLoaded).then(stored => {
+      if (!stored) {
+        return;
+      }
+      loadLegacy().then(local => {
+        const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
+        if (local && shouldOfferMigration(stored.revision, local, marker)) {
+          setLegacy(local.data);
+        }
+      }).catch(() => {});
     });
   }
 
@@ -65,17 +51,8 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     // Run on mount only; a retry calls loadLedger again from a later render, with that render's onLoaded.
   }, []);
 
-  async function save(data: Ledger) {
-    const id = ++saveCount.current;
-    setProgress(progress => saveStarted(progress, id));
-    try {
-      setState(await storeOrReload(state.revision, data, setState));
-      setProgress(progress => saveFinished(progress, id, true));
-    } catch (failure) {
-      // A conflict counts as failed too: the newest version is loaded, but the input is not saved yet.
-      setProgress(progress => saveFinished(progress, id, false));
-      throw failure;
-    }
+  async function save(change: Change) {
+    await session.save(change);
   }
 
   async function migrate() {
@@ -93,5 +70,8 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     setLegacy(null);
   }
 
-  return { state, loading, loadError, retry: loadLedger, email, legacy, status, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
+  return {
+    session, state, loading, loadError, retry: loadLedger, email, legacy, status, save, migrate, skipMigration,
+    closeMigration: () => setLegacy(null),
+  };
 }
