@@ -31,7 +31,8 @@ export const minPasswordLength = 12;
 
 export async function encrypt(data: Ledger, password: string) {
   if (!password) { throw new Error('Kies een back-upwachtwoord.'); }
-  if (password.length < minPasswordLength) {
+  // Counts characters, not UTF-16 code units, so an emoji counts once.
+  if ([...password].length < minPasswordLength) {
     throw new Error('Kies een back-upwachtwoord van minstens ' + minPasswordLength + ' tekens.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));

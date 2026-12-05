@@ -191,8 +191,7 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
 
   return <form className="form-stack backup-form" onSubmit={submit}>
     <p>Bewaar dit wachtwoord. Je hebt het nodig om deze back-up te herstellen.</p>
-    <label className="field">Back-upwachtwoord<input type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)}
-      required minLength={minPasswordLength} aria-describedby={hintId} /></label>
+    <label className="field">Back-upwachtwoord<input type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} required aria-describedby={hintId} /></label>
     <p className="field-note" id={hintId}>Minstens {minPasswordLength} tekens. Een zin van een paar woorden is sterk en goed te onthouden.</p>
     <label className="field">Herhaal je back-upwachtwoord<input type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required /></label>
     {error && <p className="error" role="alert">{error}</p>}
