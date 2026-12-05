@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
-import { encrypt, decrypt, changes, csv } from '../src/backup.ts';
+import { encrypt, decrypt, changes, csv, minPasswordLength } from '../src/backup.ts';
 
 function fixture() {
   let data = blank();
@@ -447,4 +447,31 @@ test('bulkinvoer verwijdert met inleg null de inleg die op een overschreven stan
   const aggregate = applyRound(data, '2026-02-15', [{ assetId: 'debt', cents: 299_500 }]);
   const refused = planMeasurements(aggregate, 'debt', [{ date: '2026-02-28', cents: 299_000, contribution: null }], true, '2026-12-01');
   assert.match(refused.checks[0].status === 'invalid' ? refused.checks[0].error : '', /totale inleg vanaf/);
+});
+
+/** Builds a backup file the way older versions did, without the minimum password length. */
+async function legacyBackup(data: unknown, password: string) {
+  const encoder = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const secret = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600_000 }, material,
+    { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, secret, encoder.encode(JSON.stringify(data))));
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+  return JSON.stringify({ format: 'vermogenteller', version: 1, salt: base64(salt), iv: base64(iv), data: base64(cipher) });
+}
+
+test('een nieuwe back-up vraagt een wachtwoord van minstens 12 tekens', async () => {
+  assert.equal(minPasswordLength, 12);
+  await assert.rejects(encrypt(fixture(), ''), /Kies een back-upwachtwoord/);
+  await assert.rejects(encrypt(fixture(), 'kort12345'), /minstens 12 tekens/);
+  await assert.rejects(encrypt(fixture(), '12345678901'), /minstens 12 tekens/);
+  const file = await encrypt(fixture(), '123456789012');
+  assert.deepEqual(await decrypt(file, '123456789012'), fixture());
+});
+
+test('een oudere back-up met een kort wachtwoord blijft te herstellen', async () => {
+  const file = await legacyBackup(fixture(), 'kort');
+  assert.deepEqual(await decrypt(file, 'kort'), fixture());
 });

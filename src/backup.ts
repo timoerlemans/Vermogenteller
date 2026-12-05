@@ -23,8 +23,17 @@ async function key(password: string, salt: Uint8Array<ArrayBuffer>) {
   );
 }
 
+/**
+ * The shortest password for a new backup. A backup file can be attacked offline, so the password is its main defence.
+ * decrypt accepts any password, so older backups with a shorter one can still be restored.
+ */
+export const minPasswordLength = 12;
+
 export async function encrypt(data: Ledger, password: string) {
   if (!password) { throw new Error('Kies een back-upwachtwoord.'); }
+  if (password.length < minPasswordLength) {
+    throw new Error('Kies een back-upwachtwoord van minstens ' + minPasswordLength + ' tekens.');
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const secret = await key(password, salt);
