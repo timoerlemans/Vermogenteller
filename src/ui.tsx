@@ -197,6 +197,13 @@ export function InputField({ label, error, onValue, ...props }: Omit<InputHTMLAt
     onChange={event => { check.onType(); onValue(event.target.value); }} onBlur={check.onLeave} />{check.message}</label>;
 }
 
+/** A checkbox with its own error under the label, shown and announced as useFieldError describes. */
+export function CheckboxField({ label, error, checked, onValue }: { label: ReactNode; error?: string; checked: boolean; onValue(checked: boolean): void }) {
+  const check = useFieldError(error);
+  return <div className="checkbox-field"><label className="checkbox"><input type="checkbox" checked={checked} {...check.describe}
+    onChange={event => { check.onType(); onValue(event.target.checked); }} onBlur={check.onLeave} /> {label}</label>{check.message}</div>;
+}
+
 export type Toast = { text: string; id: number };
 
 /**

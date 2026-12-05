@@ -1,4 +1,4 @@
-import { activeOn, addAsset, applyRound, failure, nameError, today, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { activeOn, addAsset, applyRound, dateLabel, failure, nameError, today, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
@@ -85,6 +85,11 @@ function splitError(asset: Asset, field?: ContributionField) {
   return error && 'Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + error;
 }
 
+/** The error of a typed contribution amount. */
+function amountError(draft?: ContributionDraft) {
+  return draft?.mode === 'amount' ? failure(() => parseCents(draft.amount)) : undefined;
+}
+
 function contributionName(asset: Asset) {
   return isDebt(asset.kind) ? 'het betaalde bedrag' : 'de netto-inleg';
 }
@@ -110,7 +115,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const balanceError = balance.trim() ? cents === undefined ? failure(() => parseCents(balance)) : undefined
       : typed !== undefined ? 'Vul ook het saldo in.' : undefined;
     // Only the user's own amount can be invalid; a proposed or saved contribution always parses.
-    const contributionError = typed?.mode === 'amount' ? failure(() => parseCents(typed.amount)) : undefined;
+    const contributionError = amountError(typed);
     const flow = attempt(contribution.read);
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
@@ -199,20 +204,41 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
   const target = recipients.find(row => row.id === draft.recipientId);
   const sourceContribution = asset && planContribution(data, asset, date, draft.contribution);
   const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution);
-  const error = (asset && splitError(asset, sourceContribution?.field)) ?? (target && splitError(target, targetContribution?.field)) ?? undefined;
+  const balance = draft.recipient?.balance ?? '';
+  const balanceError = target && failure(() => parseCents(balance));
+  const errors = {
+    date: !isDate(date) ? 'Kies de sluitingsdatum.'
+      : latest && date < latest.date ? 'Kies een sluitingsdatum op of na de laatste stand van ' + dateLabel(latest.date) + '.'
+        : date > today() ? 'Kies een sluitingsdatum tot en met vandaag.' : undefined,
+    confirmed: draft.confirmed ? undefined : 'Bevestig de eindstand van € 0.',
+    contribution: amountError(draft.contribution),
+    balance: balanceError ?? (target && isDebt(target.kind) && parseCents(balance) < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
+    recipientContribution: target ? amountError(draft.recipient?.contribution) : undefined,
+  };
+  const sourceSplit = asset && splitError(asset, sourceContribution?.field);
+  const targetSplit = target && splitError(target, targetContribution?.field);
   return {
     latest,
     recipients,
+    errors,
     contribution: sourceContribution?.field,
     recipient: target && targetContribution && { asset: target, contribution: targetContribution.field },
-    hasSplitError: error !== undefined,
+    hasSplitError: sourceSplit !== undefined || targetSplit !== undefined,
+    /** Throws the first error in screen order, naming the field and, where it matters, the asset. */
     apply() {
-      if (error !== undefined) { throw new Error(error); }
-      if (!draft.confirmed) { throw new Error('Bevestig de nulstand op de sluitingsdatum.'); }
+      if (errors.date) { throw new Error(errors.date); }
+      if (errors.confirmed) { throw new Error(errors.confirmed); }
+      if (asset && errors.contribution) { throw new Error('Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + errors.contribution); }
+      if (sourceSplit) { throw new Error(sourceSplit); }
       if (draft.recipientId && !target) { throw new Error('Kies een actieve tegenrekening.'); }
+      if (target && errors.balance) { throw new Error('Controleer het nieuwe saldo van ' + target.name + '. ' + errors.balance); }
+      if (target && errors.recipientContribution) {
+        throw new Error('Controleer ' + contributionName(target) + ' van ' + target.name + '. ' + errors.recipientContribution);
+      }
+      if (targetSplit) { throw new Error(targetSplit); }
       const recipient = target && {
         assetId: target.id,
-        cents: parseCents(draft.recipient?.balance ?? ''),
+        cents: parseCents(balance),
         contribution: targetContribution?.read(),
       };
       return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
@@ -265,6 +291,18 @@ export function parseBalanceLines(text: string): ParsedLine[] {
 }
 
 /** Lines with 31-12 of every year from first to last, ready to be completed with a balance. */
+/** The errors of the fields of a range of years, typed as text; the range may span at most 200 years. */
+export function yearRangeErrors(first: string, last: string) {
+  const year = (raw: string) => /^\d{4}$/.test(raw.trim()) ? Number(raw) : undefined;
+  const from = year(first), to = year(last);
+  return {
+    first: from === undefined ? 'Vul een jaartal in, bijvoorbeeld 2015.' : undefined,
+    last: to === undefined ? 'Vul een jaartal in, bijvoorbeeld 2024.'
+      : from !== undefined && to < from ? 'Kies een eindjaar op of na het beginjaar.'
+        : from !== undefined && to - from > 200 ? 'Kies hoogstens 200 jaar.' : undefined,
+  };
+}
+
 export function yearEndLines(first: number, last: number) {
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1000 || last > 9999 || first > last || last - first > 200) {
     throw new Error('Kies een geldig beginjaar en eindjaar.');
