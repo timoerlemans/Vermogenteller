@@ -189,7 +189,7 @@ export function Assets({ data, add, edit, save, preview }: {
   const [error, setError] = useState('');
   // Which assets show their details; a heading with a disclosure button instead of a summary keeps the heading a heading.
   const [expanded, setExpanded] = useState<string[]>([]);
-  const listId = useId();
+  const idPrefix = useId();
   function toggle(id: string) {
     setExpanded(current => current.includes(id) ? current.filter(other => other !== id) : [...current, id]);
   }
@@ -212,17 +212,20 @@ export function Assets({ data, add, edit, save, preview }: {
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);
       const projection = loanOutlook(asset, history(data, asset.id));
       const open = expanded.includes(asset.id);
-      const contentId = listId + asset.id;
+      const contentId = idPrefix + asset.id;
+      // The facts next to the button, read out as its description.
+      const factsId = contentId + '-facts', returnId = contentId + '-return', amountId = contentId + '-amount';
       return <section className={'panel asset-details' + (open ? ' open' : '')} key={asset.id}>
         <div className="asset-summary"><AssetIcon kind={asset.kind} /><div><h2><button type="button" className="asset-toggle"
-          aria-expanded={open} aria-controls={contentId} onClick={() => toggle(asset.id)}>
+          aria-expanded={open} aria-controls={contentId}
+          aria-describedby={[factsId, lifetime ? returnId : '', amountId].filter(Boolean).join(' ')} onClick={() => toggle(asset.id)}>
           <i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</button></h2>
-          <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
-          {lifetime && <p className="asset-return">{isDebt(asset.kind)
+          <p id={factsId}>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
+          {lifetime && <p className="asset-return" id={returnId}>{isDebt(asset.kind)
             ? <>Betaald {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
             : <>Ingelegd {signed(lifetime.contribution)} · Rendement <span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}
               {lifetime.pct !== null && ' (' + lifetime.pct.toLocaleString('nl-NL') + '%)'}</span></>}</p>}</div>
-          <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} aria-hidden="true" />
+          <strong id={amountId}>{euros(points[0].cents)}</strong><ChevronDown size={18} aria-hidden="true" />
         </div>
         <div className="asset-content" id={contentId} hidden={!open}>
           {projection && <><h3>Verwacht vanaf {dateLabel(projection.from)}</h3>

@@ -202,6 +202,7 @@ progress::-moz-progress-bar { background: #8c77d2; border-radius: 99px; }
 /* The button is only the name, but its click area covers the whole row, as the summary did. */
 .asset-toggle { all: unset; cursor: pointer; }
 .asset-toggle::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
+/* The focus ring goes around the whole row, on the overlay, in the colour and width of the global focus ring. */
 .asset-toggle:focus-visible { outline: 0; }
 .asset-toggle:focus-visible::after { outline: 3px solid #9978e2; outline-offset: 3px; }
 .asset-content { padding: 0 17px 15px; }
