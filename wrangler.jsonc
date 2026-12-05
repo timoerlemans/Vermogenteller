@@ -17,11 +17,10 @@
       "migrations_dir": "migrations"
     }
   ],
-  "vars": {
-    // The team domain from Zero Trust, for example myteam.cloudflareaccess.com.
-    "ACCESS_TEAM_DOMAIN": "houlgate-2026.cloudflareaccess.com",
-    // The Application Audience (AUD) tag of the Access application.
-    "ACCESS_AUD": "d408e2e8e75e62ae5fbec74622fee84431ebc62ced1a18da40d2e70671df5570"
-  },
+  // ACCESS_TEAM_DOMAIN (for example myteam.cloudflareaccess.com) and ACCESS_AUD (the
+  // Application Audience tag) are set per deployment under Settings > Variables and Secrets
+  // in the dashboard. keep_vars stops a deploy from removing them; without them the API
+  // rejects every request.
+  "keep_vars": true,
   "observability": { "enabled": true }
 }
