@@ -57,7 +57,7 @@ function App() {
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
   const [add, setAdd] = useState(false);
-  const [toast, setMessage] = useToast();
+  const [toast, showToast] = useToast();
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   function startOwn() {
@@ -110,7 +110,7 @@ function App() {
 
   async function save(change: Change, notice: string) {
     await ledger.save(change);
-    setMessage(notice);
+    showToast(notice);
   }
 
   function intercept(item: Route) {
@@ -158,7 +158,7 @@ function App() {
       migrate={async () => {
         await ledger.migrate();
         makeOwn();
-        setMessage('Lokale administratie overgezet.');
+        showToast('Lokale administratie overgezet.');
       }} />}
     <ToastRegion toast={toast} />
   </div></UnsavedReport.Provider>;

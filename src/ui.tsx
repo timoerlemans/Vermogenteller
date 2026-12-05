@@ -109,7 +109,8 @@ export type Toast = { text: string; id: number };
 
 /**
  * A short-lived status message that disappears by itself. Every call shows a new message with its own id,
- * so the same text twice is announced again and stays for the full duration.
+ * so the same text twice is announced again and stays for the full duration. Ids may start over once a toast is
+ * gone, which is fine because the key only has to differ from the toast on screen. Two calls in one render show the last.
  */
 export function useToast(duration = 3500) {
   const [toast, setToast] = useState<Toast | null>(null);
