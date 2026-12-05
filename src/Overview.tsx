@@ -12,23 +12,23 @@ const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numer
 const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100);
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
 const ranges = [
-  { value: 3, label: '3 maanden', short: '3M' },
-  { value: 6, label: '6 maanden', short: '6M' },
-  { value: 12, label: '1 jaar', short: '1J' },
-  { value: 36, label: '3 jaar', short: '3J' },
-  { value: 60, label: '5 jaar', short: '5J' },
-  { value: 'all', label: 'Alles', short: 'Alles' },
+  { value: 3, short: '3M', extra: ' (3 maanden)' },
+  { value: 6, short: '6M', extra: ' (6 maanden)' },
+  { value: 12, short: '1J', extra: ' (1 jaar)' },
+  { value: 36, short: '3J', extra: ' (3 jaar)' },
+  { value: 60, short: '5J', extra: ' (5 jaar)' },
+  { value: 'all', short: 'Alles' },
 ] as const;
-// The names match the summary cards; the colors match their icons.
-const chartSeriesLabels: Record<ChartSeries, { short: string; name: string; stroke: string; fill: string }> = {
-  total: { short: 'Totaal', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
-  liquid: { short: 'Liquide', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
-  direct: { short: 'Direct', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
+// The names match the summary cards; the colors match their icons. short and extra make up the toggle button.
+const chartSeriesLabels: Record<ChartSeries, { short: string; extra?: string; name: string; stroke: string; fill: string }> = {
+  total: { short: 'Totaal', extra: ' vermogen', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
+  liquid: { short: 'Liquide', extra: ' middelen', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
+  direct: { short: 'Direct', extra: ' beschikbare middelen', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
   investments: { short: 'Beleggingen', name: 'Beleggingen', stroke: '#5c4695', fill: '#9b88d6' },
 };
-const debtSeriesLabels: Record<DebtSeries, { short: string; name: string }> = {
-  debt: { short: 'Beide', name: 'Schulden en hypotheek' },
-  loans: { short: 'Zonder hypotheek', name: 'Schulden zonder hypotheek' },
+const debtSeriesLabels: Record<DebtSeries, { short: string; extra?: string; name: string }> = {
+  debt: { short: 'Beide', extra: ' (schulden en hypotheek)', name: 'Schulden en hypotheek' },
+  loans: { short: 'Zonder hypotheek', extra: ' (alleen schulden)', name: 'Schulden zonder hypotheek' },
   mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
 };
 
@@ -48,11 +48,39 @@ const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false}
 const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
 
-function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
-  return <div className="segmented" aria-label={label}>
-    {ranges.map(({ value, label, short }) =>
-      <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
+/**
+ * A row of toggle buttons that choose what a chart shows. A button shows short and continues with extra for screen
+ * readers only, so its name starts with the visible text and voice control can say what is on screen ("click 3M").
+ */
+function Segmented<T extends string | number>({ label, options, value, onChoose }: {
+  label: string; options: readonly { value: T; short: string; extra?: string }[]; value: T; onChoose: (value: T) => void;
+}) {
+  return <div className="segmented" role="group" aria-label={label}>
+    {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChoose(option.value)}>
+      {option.short}{option.extra && <span className="visually-hidden">{option.extra}</span>}
+    </button>)}
   </div>;
+}
+
+function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
+  return <Segmented label={label} options={ranges} value={range} onChoose={setRange} />;
+}
+
+type ChartRow = { key: string; label: string; value: string };
+
+/** The text version of a chart: the points it shows, folded away under a summary. Shows nothing without rows. */
+function ChartData({ summary, rows }: { summary: string; rows: ChartRow[] }) {
+  return rows.length > 0 && <details className="chart-data"><summary>{summary}</summary>
+    <ul className="holdings">{rows.map(row => <li key={row.key}><span>{row.label}</span><strong>{row.value}</strong></li>)}</ul>
+  </details>;
+}
+
+/** Rows for ChartData of points by date; a point without an amount is left out, as the chart leaves it out. */
+function dateRows<T extends { date: string }>(points: readonly T[], cents: (point: T) => number | null): ChartRow[] {
+  return points.flatMap(point => {
+    const value = cents(point);
+    return value === null ? [] : [{ key: point.date, label: dateLabel(point.date), value: euros(value) }];
+  });
 }
 
 function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current']['rows'] }) {
@@ -200,10 +228,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
             <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
-            <div className="segmented" aria-label="Grafiekreeks">
-              {chartSeriesKeys.map(key =>
-                <button key={key} type="button" aria-pressed={shownSeries === key} aria-label={chartSeriesLabels[key].name} onClick={() => setShownSeries(key)}>{chartSeriesLabels[key].short}</button>)}
-            </div>
+            <Segmented label="Grafiekreeks" options={chartSeriesKeys.map(key => ({ value: key, ...chartSeriesLabels[key] }))}
+              value={shownSeries} onChoose={setShownSeries} />
           </div>
         </div>
         {chart.length ? <div className="main-chart" role="group" aria-label={'Grafiek ' + shownLabel.name.toLowerCase()}>
@@ -221,9 +247,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
         {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
-        {chart.length > 0 && <details className="chart-data"><summary>Peildata en bedragen</summary>
-          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point[shownSeries])}</strong></li>)}</ul>
-        </details>}
+        <ChartData summary="Peildata en bedragen" rows={dateRows(chart, point => point[shownSeries])} />
       </article>
 
       <article className="panel distribution-panel">
@@ -278,14 +302,20 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
       {view.hasContributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
-        {monthly.length > 0 && <><div className="secondary-chart">
+        {monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={monthly} margin={{ right: 12 }}>
             {grid}{xAxis('month', shortDate)}{yAxis}
             <Tooltip formatter={chartTip} labelFormatter={month => monthYear.format(new Date(month + '-01'))} />
             <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart></ResponsiveContainer>
-        </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div></>}
+        </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div>
+          {/* Months without any amount are gaps in the chart; over a long range they would fill the list, so it skips them. */}
+          <ChartData summary="Maanden en bedragen" rows={monthly.filter(row => row.contribution !== null || row.gain !== null).map(row => ({
+            key: row.month, label: monthYear.format(new Date(row.month + '-01')),
+            value: 'Inleg ' + (row.contribution === null ? 'onbekend' : signed(row.contribution))
+              + ' · Rendement ' + (row.gain === null ? 'onbekend' : signed(row.gain)),
+          }))} /></>}
         {periodRows.length ? <details open={monthly.length === 0}><summary>Bekijk de gemeten perioden</summary>
           <ul className="holdings">{periodRows.map(row => <li key={row.assetId + row.from + row.to}>
             <div><b>{row.name}</b><span>{dateLabel(row.from)} t/m {dateLabel(row.to)}</span>
@@ -299,7 +329,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <label className="field trend-select">Post<select value={selectedAsset?.id ?? ''} onChange={event => setTrendAsset(event.target.value)}>
           {data.assets.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-        {selectedAsset && assetChart.length > 0 ? <div className="secondary-chart">
+        {selectedAsset && assetChart.length > 0 ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + selectedAsset.name}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={assetChart} margin={{ right: 12, top: 8 }}>
               {grid}{xAxis()}{yAxis}
@@ -308,7 +338,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                 strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
-        </div> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
+        </div>
+          <ChartData summary="Peildata en standen" rows={dateRows(assetChart, point => point.balance)} />
+        </> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
 
       {statement.rows.length > 0 && <Statement statement={statement} />}
@@ -317,10 +349,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
           <div className="chart-controls">
             <RangePicker label="Periode schuldverloop" range={debtRange} setRange={setDebtRange} />
-            {view.hasLoansAndMortgage && <div className="segmented" aria-label="Schuldreeks">
-              {debtSeriesKeys.map(key =>
-                <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
-            </div>}
+            {view.hasLoansAndMortgage && <Segmented label="Schuldreeks" options={debtSeriesKeys.map(key => ({ value: key, ...debtSeriesLabels[key] }))}
+              value={debtSeries} onChoose={setDebtSeries} />}
           </div>
         </div>
         {debtChart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
@@ -328,7 +358,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
+          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}
+          <ChartData summary="Peildata en openstaande bedragen" rows={dateRows(debtChart, point => point[debtSeries])} /></>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
