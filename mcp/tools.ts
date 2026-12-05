@@ -105,18 +105,22 @@ export function findAsset(data: Ledger, key: string): Asset {
     + ' Beschikbare posten: ' + available + '.');
 }
 
-/** One balance as the MCP tool receives it: date, amount in cents and the optional net contribution since the previous balance. */
-export type BalanceInput = { datum: string; centen: number; inleg?: number };
+/**
+ * One balance as the MCP tool receives it: date, amount in cents and the optional net contribution since the previous balance.
+ * Without inleg an existing contribution stays; inleg null removes the contribution that ends on an overwritten date.
+ */
+export type BalanceInput = { datum: string; centen: number; inleg?: number | null };
 export type BalanceRequest = { post: string; standen: BalanceInput[]; overschrijven?: boolean; opslaan?: boolean; revisie?: number };
 type Status = BalanceCheck['status'];
 
-/** One row of the preview: the balance, its status and, where relevant, the existing amount, the contribution period or the error. */
+/** One row of the preview: the balance, its status and, where relevant, the existing amount, the contribution period, the removed contribution or the error. */
 function previewRow(check: BalanceCheck) {
   return {
     date: check.date, cents: check.cents, contribution: check.contribution ?? null, status: check.status,
     ...(check.status === 'invalid' ? { error: check.error } : {}),
     ...(check.status !== 'invalid' && check.existing !== undefined ? { existing: check.existing } : {}),
     ...((check.status === 'new' || check.status === 'overwrite') && check.contributionFrom ? { contributionFrom: check.contributionFrom } : {}),
+    ...((check.status === 'new' || check.status === 'overwrite') && check.removedContribution !== undefined ? { removedContribution: check.removedContribution } : {}),
   };
 }
 
@@ -124,7 +128,7 @@ function previewRow(check: BalanceCheck) {
 function previewBalances(stored: Stored, request: BalanceRequest, now: string) {
   const asset = findAsset(stored.data, request.post);
   const overwrite = request.overschrijven ?? false;
-  const entries: BalanceEntry[] = request.standen.map(row => ({ date: row.datum, cents: row.centen, contribution: row.inleg ?? null }));
+  const entries: BalanceEntry[] = request.standen.map(row => ({ date: row.datum, cents: row.centen, contribution: row.inleg }));
   const plan = planMeasurements(stored.data, asset.id, entries, overwrite, now);
   const count = (status: Status) => plan.checks.filter(check => check.status === status).length;
   return {

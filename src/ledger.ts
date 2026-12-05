@@ -466,9 +466,10 @@ export function moveMeasurement(data: Ledger, assetId: string, from: string, to:
 }
 
 /** One balance of a bulk entry; contribution is the net contribution up to this date (undefined or null: unknown). */
+/** One balance of a series; a contribution of null removes the contribution period that ends on this date, undefined keeps it. */
 export type BalanceEntry = { date: string; cents: number; contribution?: number | null };
 export type BalanceCheck = BalanceEntry & (
-  | { status: 'new' | 'overwrite'; existing?: number; contributionFrom?: string }
+  | { status: 'new' | 'overwrite'; existing?: number; contributionFrom?: string; removedContribution?: number }
   | { status: 'skip'; existing: number }
   | { status: 'invalid'; error: string }
 );
@@ -478,6 +479,7 @@ export type BalanceCheck = BalanceEntry & (
  * The rows are applied in date order with the same rules as applyRound, so a balance inside a
  * contribution period splits that period like an intermediate measurement does.
  * Existing balances are skipped unless overwrite is set. The result is null if a row is invalid.
+ * An overwritten balance with a contribution of null loses the contribution period that ends on its date.
  */
 export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now = today()) {
   const asset = find(data, assetId);
@@ -506,13 +508,17 @@ export function planMeasurements(data: Ledger, assetId: string, rows: readonly B
     .sort((a, b) => a.check.date.localeCompare(b.check.date));
   for (const { check, index } of order) {
     const entry = contributionEntry(result, asset, check.date);
-    if (check.contribution != null) {
+    if (check.contribution !== undefined && entry.kind === 'aggregate') {
+      invalid(index, 'Voor deze datum is alleen de totale inleg vanaf ' + dateLabel(entry.from) + ' bekend.'); continue;
+    }
+    if (check.contribution === null) {
+      if (entry.kind === 'input' && entry.saved !== undefined) { checks[index] = { ...check, removedContribution: entry.saved } as BalanceCheck; }
+    } else if (check.contribution !== undefined) {
       if (entry.kind === 'hidden') { invalid(index, 'Voor de eerste stand van een post kun je geen netto-inleg vastleggen.'); continue; }
-      if (entry.kind === 'aggregate') { invalid(index, 'Voor deze datum is alleen de totale inleg vanaf ' + dateLabel(entry.from) + ' bekend.'); continue; }
-      checks[index] = { ...check, contributionFrom: entry.split?.from ?? history(result, assetId).findLast(row => row.date < check.date)!.date } as BalanceCheck;
+      checks[index] = { ...check, contributionFrom: entry.kind === 'input' && entry.split ? entry.split.from : history(result, assetId).findLast(row => row.date < check.date)!.date } as BalanceCheck;
     }
     try {
-      result = applyRound(result, check.date, [{ assetId, cents: check.cents, ...(check.contribution != null ? { contribution: check.contribution } : {}) }]);
+      result = applyRound(result, check.date, [{ assetId, cents: check.cents, ...(check.contribution !== undefined ? { contribution: check.contribution } : {}) }]);
     } catch (error) { invalid(index, error instanceof Error ? error.message : String(error)); }
   }
   const valid = checks.every(check => check.status !== 'invalid');

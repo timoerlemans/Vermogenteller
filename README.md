@@ -60,6 +60,7 @@ claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -- node /pa
 Standaard is de server alleen-lezen. Alleen met `VERMOGENTELLER_WRITE=1` (andere waarden tellen niet) krijgt hij de tool `standen_toevoegen`, waarmee je een saldoverloop toevoegt aan één bestaande post, bijvoorbeeld jaarstanden uit een bankoverzicht.
 
 - Zonder `opslaan: true` geeft de tool alleen een voorvertoning: per regel de status (`new`, `overwrite`, `skip`, `invalid`) en de huidige `revisie`. Bestaande datums worden overgeslagen, tenzij `overschrijven` aan staat.
+- Zonder `inleg` blijft een bestaande netto-inleg staan. Met `inleg: null` en `overschrijven` verwijder je de inleg die op die datum eindigt; de voorvertoning toont die als `removedContribution`.
 - Opslaan vraagt de `revisie` uit de voorvertoning. Is de administratie intussen gewijzigd of is één regel ongeldig, dan wordt er niets opgeslagen.
 - De hele administratie wordt in één keer herschreven, net als bij opslaan in de app. Een geopende app krijgt daarna bij de volgende opslag een conflictmelding; vernieuw dan de pagina.
 - Lokaal wordt het SQLite-bestand alleen met de vlag beschrijfbaar geopend. Draait `wrangler dev` tegelijk, dan kan SQLite "database is locked" melden.

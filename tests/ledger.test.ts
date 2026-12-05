@@ -417,3 +417,21 @@ test('bulkinvoer binnen een bestaande inlegperiode splitst die periode zoals een
   const first = planMeasurements(data, 'fund', [{ date: '2025-12-31', cents: 1, contribution: 5 }], false, '2026-12-01');
   assert.match(first.checks[0].status === 'invalid' ? first.checks[0].error : '', /eerste stand/);
 });
+
+test('bulkinvoer verwijdert met inleg null de inleg die op een overschreven stand eindigt', () => {
+  const data = applyRound(fixture(), '2026-02-28', [{ assetId: 'debt', cents: 299_000, contribution: 1_000 }]);
+  // Without a contribution the existing period stays.
+  assert.deepEqual(validate(addMeasurements(data, 'debt', [{ date: '2026-02-28', cents: 299_000 }], true, '2026-12-01')).contributions, data.contributions);
+
+  const plan = planMeasurements(data, 'debt', [{ date: '2026-02-28', cents: 299_000, contribution: null }], true, '2026-12-01');
+  assert.equal(plan.checks[0].status === 'overwrite' && plan.checks[0].removedContribution, 1_000);
+  assert.deepEqual(validate(plan.result).contributions, []);
+  assert.deepEqual(history(validate(plan.result), 'debt').map(row => [row.date, row.cents]), [['2026-01-31', 300_000], ['2026-02-28', 299_000]]);
+
+  // A new balance has no contribution to remove, and an aggregate period cannot be removed from one date.
+  const fresh = planMeasurements(data, 'debt', [{ date: '2026-03-31', cents: 298_000, contribution: null }], false, '2026-12-01');
+  assert.equal(fresh.checks[0].status === 'new' && fresh.checks[0].removedContribution, undefined);
+  const aggregate = applyRound(data, '2026-02-15', [{ assetId: 'debt', cents: 299_500 }]);
+  const refused = planMeasurements(aggregate, 'debt', [{ date: '2026-02-28', cents: 299_000, contribution: null }], true, '2026-12-01');
+  assert.match(refused.checks[0].status === 'invalid' ? refused.checks[0].error : '', /totale inleg vanaf/);
+});

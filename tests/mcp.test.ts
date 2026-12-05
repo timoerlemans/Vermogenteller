@@ -290,3 +290,20 @@ test('de Wrangler-bron importeert een batch als één SQL-bestand en ruimt het o
     rmSync(fake.root, { recursive: true, force: true });
   }
 });
+
+test('standen_toevoegen verwijdert met inleg null de inleg van een overschreven stand', async () => {
+  const db = await source();
+  const ann = await openAccount(db, 'ann@example.nl');
+  const before = (await loadLedger(db, ann.userId)).data;
+  const period = before.contributions.find(row => row.assetId === 'loan' && row.to === '2026-02-28')!;
+  const cents = history(before, 'loan').find(row => row.date === '2026-02-28')!.cents;
+  const request = { post: 'loan', standen: [{ datum: '2026-02-28', centen: cents, inleg: null }], overschrijven: true };
+
+  const preview = await addBalances(ann, request);
+  assert.deepEqual(preview.rows, [{ date: '2026-02-28', cents, contribution: null, status: 'overwrite', existing: cents, removedContribution: period.cents }]);
+  const saved = await addBalances(ann, { ...request, opslaan: true, revisie: preview.revisie });
+  assert.deepEqual([saved.saved, saved.overwritten], [true, 1]);
+  const after = (await loadLedger(db, ann.userId)).data;
+  assert.equal(after.contributions.some(row => row.assetId === 'loan'), false);
+  assert.equal(after.contributions.length, before.contributions.length - 1);
+});

@@ -77,7 +77,8 @@ export function createServer(db: Source, { email, write = false }: { email?: str
     server.registerTool('standen_toevoegen', {
       title: 'Standen toevoegen',
       description: 'Voegt een saldoverloop toe aan één bestaande post. Bedragen zijn integer centen; een schuld is een positief bedrag. '
-        + 'inleg is de netto-inleg sinds de vorige stand (weglaten als die onbekend is). '
+        + 'inleg is de netto-inleg sinds de vorige stand (weglaten als die onbekend is of ongewijzigd moet blijven). '
+        + 'Met inleg: null en overschrijven verwijder je de inleg die op die datum eindigt; de voorvertoning toont die als removedContribution. '
         + 'Zonder opslaan komt er alleen een voorvertoning met per regel de status (new, overwrite, skip, invalid) en de huidige revisie. '
         + 'Sla op met opslaan: true en die revisie; is er een regel ongeldig of is de administratie intussen gewijzigd, dan wordt er niets opgeslagen. '
         + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat.',
@@ -86,7 +87,7 @@ export function createServer(db: Source, { email, write = false }: { email?: str
         standen: z.array(z.object({
           datum: isoDate.describe('Datum van de stand, YYYY-MM-DD'),
           centen: wholeCents.describe('Saldo in centen'),
-          inleg: wholeCents.optional().describe('Netto-inleg in centen sinds de vorige stand'),
+          inleg: wholeCents.nullable().optional().describe('Netto-inleg in centen sinds de vorige stand; null verwijdert de bestaande inleg'),
         })).min(1).max(500),
         overschrijven: z.boolean().optional().describe('Bestaande standen op dezelfde datum overschrijven (standaard false)'),
         opslaan: z.boolean().optional().describe('Opslaan in plaats van alleen een voorvertoning (standaard false)'),
