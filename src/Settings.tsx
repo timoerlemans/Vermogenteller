@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
-import { allowsZeroGoal, euros, goalErrors, inputCents, milestoneSteps, readGoals, today, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
+import { allowsZeroGoal, goalErrors, inputCents, milestoneSteps, readGoals, today, wholeEuros, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { logoutUrl } from './logout.ts';
 import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
@@ -90,7 +90,7 @@ export function Settings({ data, save, restore, email, showLogout }: {
             <option value="line">Lijn</option><option value="bar">Staafjes</option>
           </select></label>
           <label className="field">Mijlpalen<select value={choices.milestoneStep} onChange={event => choose({ milestoneStep: Number(event.target.value) })}>
-            {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + euros(step).replace(',00', '') : 'Geen mijlpalen'}</option>)}
+            {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + wholeEuros(step) : 'Geen mijlpalen'}</option>)}
           </select></label>
           <label className="checkbox"><input type="checkbox" checked={choices.includeDebtReturn}
             onChange={event => choose({ includeDebtReturn: event.target.checked })} />Rente op schulden meetellen als verlies</label>

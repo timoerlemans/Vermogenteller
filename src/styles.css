@@ -160,6 +160,8 @@ main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .goal-meta { display: flex; justify-content: space-between; gap: 5px; font-size: .78rem; margin-bottom: 10px; color: var(--muted); }
 .goal-meta b { color: var(--purple); }
 .goal-panel .text-button { margin-top: 12px; }
+.goal-panel.compact { align-self: start; }
+.goal-panel.compact .card-heading { margin-bottom: 8px; }
 progress { appearance: none; width: 100%; height: 9px; border: 0; border-radius: 99px; background: #f0ebf8; }
 progress::-webkit-progress-bar { background: #f0ebf8; border-radius: 99px; }
 progress::-webkit-progress-value { background: #8c77d2; border-radius: 99px; }
@@ -313,6 +315,8 @@ dialog::backdrop { background: #26183978; }
   .icon-button { min-width: 40px; min-height: 40px; justify-content: center; }
   .segmented button { min-width: 40px; min-height: 40px; padding-inline: 9px; }
   .asset-actions .text-button { min-height: 40px; }
+  /* The download button moves under the title when both do not fit side by side. */
+  .statement-panel .card-heading { flex-wrap: wrap; }
 }
 @media (max-width: 360px) {
   h1 { font-size: 1.6rem; }

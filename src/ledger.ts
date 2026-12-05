@@ -141,6 +141,8 @@ export function nextMeasurement(date: string, rhythm: Preferences['rhythm']) {
 
 export const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 export function euros(cents: number) { return money.format(cents / 100); }
+/** A round amount without cents, such as a goal or a milestone: € 250.000; an amount with cents keeps them. */
+export function wholeEuros(cents: number) { return euros(cents).replace(/,00$/, ''); }
 export function signed(cents: number) { return cents > 0 ? '+' + euros(cents) : euros(cents); }
 export function dateLabel(date: string) {
   return new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date));
