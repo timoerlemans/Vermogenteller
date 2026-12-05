@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
-import { encrypt, decrypt, changes, csv } from '../src/backup.ts';
+import { encrypt, decrypt, changes, csv, minPasswordLength } from '../src/backup.ts';
 
 function fixture() {
   let data = blank();
@@ -447,4 +447,15 @@ test('bulkinvoer verwijdert met inleg null de inleg die op een overschreven stan
   const aggregate = applyRound(data, '2026-02-15', [{ assetId: 'debt', cents: 299_500 }]);
   const refused = planMeasurements(aggregate, 'debt', [{ date: '2026-02-28', cents: 299_000, contribution: null }], true, '2026-12-01');
   assert.match(refused.checks[0].status === 'invalid' ? refused.checks[0].error : '', /totale inleg vanaf/);
+});
+
+test('een nieuwe back-up vraagt een wachtwoord van minstens 12 tekens', async () => {
+  assert.equal(minPasswordLength, 12);
+  await assert.rejects(encrypt(fixture(), ''), /Kies een back-upwachtwoord/);
+  await assert.rejects(encrypt(fixture(), 'kort12345'), /minstens 12 tekens/);
+  await assert.rejects(encrypt(fixture(), '12345678901'), /minstens 12 tekens/);
+  // Six emoji are twelve UTF-16 code units but only six characters.
+  await assert.rejects(encrypt(fixture(), '🔑🔑🔑🔑🔑🔑'), /minstens 12 tekens/);
+  const file = await encrypt(fixture(), '123456789012');
+  assert.deepEqual(await decrypt(file, '123456789012'), fixture());
 });
