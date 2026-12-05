@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, blank, changeCategory, inputCents, setLoan, validate, type Asset, type Ledger, type Measurement } from '../src/ledger.ts';
-import { isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft, type Loan } from '../src/loan.ts';
+import { draftErrors, isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft, type Loan } from '../src/loan.ts';
 
 function ledger(): Ledger {
   let data = blank();
@@ -169,4 +169,23 @@ test('geen projectie zonder lening, stand of geldende periode, of bij een afgelo
   assert.equal(loanOutlook(debt(monthly), [point(start.date, 0)]), null);
   assert.equal(loanOutlook(debt({ ...monthly, terms: [{ from: '2027-01-01', rate: 3875, payment: 100_000 }] }), points), null);
   assert.equal(loanOutlook(debt(monthly, { closedOn: '2026-02-01' }), points), null);
+});
+
+test('het leningformulier geeft per periode een melding bij het veld en noemt veld en periode bij opslaan', () => {
+  const draft = { ...loanDraft(debt(), [], '2026-01-01'), enabled: true };
+  const term = { from: '2026-01-01', rate: '3,875', payment: '1000' };
+  assert.deepEqual(draftErrors({ ...draft, terms: [term] }), [{ from: undefined, rate: undefined, payment: undefined }]);
+  assert.deepEqual(draftErrors({ ...draft, enabled: false, terms: [{ from: '', rate: '', payment: '' }] }), [{}]);
+  const errors = draftErrors({ ...draft, terms: [term, { from: '2026-01-01', rate: '31', payment: '-1' }, { from: '', rate: '4', payment: '' }] });
+  assert.deepEqual(errors[0], { from: undefined, rate: undefined, payment: undefined });
+  assert.equal(errors[1].from, 'Een andere periode begint al op deze datum.');
+  assert.match(errors[1].rate ?? '', /Vul de rente in als percentage/);
+  assert.equal(errors[1].payment, 'Vul een maandbedrag van € 0 of meer in.');
+  assert.equal(errors[2].from, 'Kies de datum waarop deze periode begint.');
+  assert.match(errors[2].payment ?? '', /Vul een bedrag in/);
+  assert.throws(() => readDraft({ ...draft, terms: [term, { ...term, rate: '31' }] }),
+    /^Error: Controleer de ingangsdatum van de periode vanaf 1 januari 2026\. Een andere periode/);
+  assert.throws(() => readDraft({ ...draft, terms: [term, { from: '', rate: '4', payment: '1' }] }),
+    /^Error: Controleer de ingangsdatum van periode 2\./);
+  assert.throws(() => readDraft({ ...draft, terms: [{ ...term, payment: '-1' }] }), /^Error: Controleer het maandbedrag van de periode vanaf 1 januari 2026\./);
 });

@@ -1,4 +1,4 @@
-import { inputCents, isDate, parseCents, validCents, type Asset, type Measurement } from './ledger.ts';
+import { dateLabel, failure, inputCents, isDate, parseCents, validCents, type Asset, type Measurement } from './ledger.ts';
 
 export type InterestMethod = 'nominal' | 'effective';
 /** One period of a loan: from this date on, the annual rate in thousandths of a percent and the monthly payment in cents. */
@@ -14,7 +14,7 @@ export type LoanOutlook = { from: string; rate: number; at: { years: 1 | 5 | 10;
 
 const maxRate = 30_000;
 const horizonYears = 50;
-const rateError = 'Vul de rente in als percentage met hoogstens drie decimalen, bijvoorbeeld 3,875.';
+const rateError = 'Vul de rente in als percentage tot 30, bijvoorbeeld 3,875.';
 
 /** A clean copy of a stored loan, or null when it is invalid. Terms must be in ascending order. */
 export function readLoan(value: unknown): Loan | null {
@@ -51,8 +51,39 @@ export function loanDraft(asset: Asset, points: readonly Measurement[], today: s
 }
 
 /** The loan in a filled-in form, or undefined when it is switched off. Throws on an unreadable rate or payment. */
+/** The errors of the fields of one term in the loan form. */
+export type TermErrors = { from?: string; rate?: string; payment?: string };
+
+const termFields = { from: 'de ingangsdatum', rate: 'de rente', payment: 'het maandbedrag' } as const;
+
+/** The error of each field of each term in the loan form; a second term on the same date gets the error at its date. */
+export function draftErrors(draft: LoanDraft): TermErrors[] {
+  return draft.terms.map((term, index) => {
+    if (!draft.enabled) { return {}; }
+    const payment = failure(() => parseCents(term.payment));
+    return {
+      from: !isDate(term.from) ? 'Kies de datum waarop deze periode begint.'
+        : draft.terms.some((other, position) => position < index && other.from === term.from) ? 'Een andere periode begint al op deze datum.'
+          : undefined,
+      rate: failure(() => parseRate(term.rate)),
+      payment: payment ?? (parseCents(term.payment) < 0 ? 'Vul een maandbedrag van € 0 of meer in.' : undefined),
+    };
+  });
+}
+
+/** The loan from the form; throws the first error in screen order, naming the field and the term. */
 export function readDraft(draft: LoanDraft): Loan | undefined {
   if (!draft.enabled) { return undefined; }
+  draftErrors(draft).forEach((errors, index) => {
+    for (const field of ['from', 'rate', 'payment'] as const) {
+      const error = errors[field];
+      if (error) {
+        const from = draft.terms[index].from;
+        const term = isDate(from) ? 'de periode vanaf ' + dateLabel(from) : 'periode ' + (index + 1);
+        throw new Error('Controleer ' + termFields[field] + ' van ' + term + '. ' + error);
+      }
+    }
+  });
   return {
     method: draft.method, debitDay: draft.debitDay,
     terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate), payment: parseCents(term.payment) })),

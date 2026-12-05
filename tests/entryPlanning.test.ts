@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseBalanceLines, parseDate, planClosure, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
+import { parseBalanceLines, parseDate, planClosure, planNewAsset, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
 import { addAsset, applyRound, blank, history, inputCents, noteOn, setLoan, type Ledger } from '../src/ledger.ts';
 import { loanDraft, type LoanTerm } from '../src/loan.ts';
 
@@ -315,4 +315,26 @@ test('Bijwerken noemt bij een schuld het betaalde bedrag', () => {
   const start = addAsset(blank(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
   const plan = planUpdate(start, splitDate, { loan: { balance: '490', contribution: { mode: 'amount', amount: 'tien' } } });
   assert.throws(() => plan.apply(), /^Error: Controleer het betaalde bedrag van Studieschuld\./);
+});
+
+test('Post toevoegen geeft per veld een melding en noemt het veld bij opslaan', () => {
+  const data = blank();
+  const draft = { name: 'Spaarrekening', kind: 'savings' as const, date: '2026-01-01', balance: '1.250,50' };
+  const valid = planNewAsset(data, draft);
+  assert.deepEqual(valid.errors, { name: undefined, date: undefined, balance: undefined });
+  assert.equal(history(valid.apply('new'), 'new')[0].cents, 125_050);
+  const spaces = planNewAsset(data, { ...draft, name: '   ' });
+  assert.equal(spaces.errors.name, 'Geef de post een naam.');
+  assert.throws(() => spaces.apply('new'), { message: 'Geef de post een naam.' });
+  assert.equal(planNewAsset(data, { ...draft, date: '' }).errors.date, 'Kies de datum van de beginstand.');
+  assert.match(planNewAsset(data, { ...draft, date: '2999-01-01' }).errors.date ?? '', /tot en met vandaag/);
+  const empty = planNewAsset(data, { ...draft, balance: '' });
+  assert.match(empty.errors.balance ?? '', /Vul een bedrag in/);
+  assert.throws(() => empty.apply('new'), /^Error: Controleer de beginstand\. Vul een bedrag in/);
+  const negativeDebt = planNewAsset(data, { ...draft, kind: 'debt', balance: '-5' });
+  assert.equal(negativeDebt.errors.balance, 'Vul de openstaande schuld in als positief bedrag.');
+  assert.throws(() => negativeDebt.apply('new'), /^Error: Controleer de openstaande schuld\./);
+  assert.equal(planNewAsset(data, { ...draft, balance: '-5' }).errors.balance, undefined);
+  // The first field in screen order comes first in the summary.
+  assert.throws(() => planNewAsset(data, { ...draft, name: '', balance: '' }).apply('new'), { message: 'Geef de post een naam.' });
 });
