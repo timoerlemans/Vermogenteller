@@ -5,6 +5,8 @@ import { api, securityHeaders } from '../worker/api.ts';
 import worker from '../worker/index.ts';
 import { memoryDatabase } from './d1.ts';
 
+const hsts = 'max-age=31536000; includeSubDomains';
+
 /** Parses public/_headers into a map from path pattern to headers. */
 function staticHeaders() {
   const rules = new Map<string, Map<string, string>>();
@@ -27,6 +29,7 @@ test('de statische app krijgt op elke pagina beveiligingsheaders', () => {
   assert.equal(all.get('x-content-type-options'), 'nosniff');
   assert.equal(all.get('referrer-policy'), 'no-referrer');
   assert.equal(all.get('x-frame-options'), 'DENY');
+  assert.equal(all.get('strict-transport-security'), hsts);
   const policy = new Map(all.get('content-security-policy')!.split(';').map(part => {
     const [name, ...values] = part.trim().split(/\s+/);
     return [name, values];
@@ -47,6 +50,7 @@ test('index.html heeft geen inline scripts die de CSP zou blokkeren', () => {
 });
 
 test('ook de API-responses hebben beveiligingsheaders', async () => {
+  assert.equal(securityHeaders['Strict-Transport-Security'], hsts);
   const check = (response: Response) => {
     for (const [name, value] of Object.entries(securityHeaders)) { assert.equal(response.headers.get(name), value, name); }
   };
