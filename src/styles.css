@@ -315,6 +315,8 @@ dialog::backdrop { background: #26183978; }
   .icon-button { min-width: 40px; min-height: 40px; justify-content: center; }
   .segmented button { min-width: 40px; min-height: 40px; padding-inline: 9px; }
   .asset-actions .text-button { min-height: 40px; }
+  /* The download button moves under the title when both do not fit side by side. */
+  .statement-panel .card-heading { flex-wrap: wrap; }
 }
 @media (max-width: 360px) {
   h1 { font-size: 1.6rem; }
