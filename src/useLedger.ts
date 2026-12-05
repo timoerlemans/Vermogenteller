@@ -3,7 +3,7 @@ import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, storeOrReload } from './storage.ts';
 import { noSaves, saveFinished, saveStarted, saveStatus, type SaveProgress } from './saveStatus.ts';
-import { loadFailure, type LoadFailure } from './loadFailure.ts';
+import { startLoad, type LoadFailure } from './loadFailure.ts';
 
 const modeKey = 'vermogenteller-mode';
 
@@ -33,32 +33,29 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
   const [legacy, setLegacy] = useState<Ledger | null>(null);
   const [progress, setProgress] = useState<SaveProgress>(noSaves);
   const saveCount = useRef(0);
-  // Set synchronously, so that a second click in the same tick does not start a second load.
+  // Whether a load is running; startLoad sets it synchronously to ignore a second click on retry.
   const loadRunning = useRef(false);
   const status = saveStatus({ loading, loadError: loadError !== null, own, saving: progress.running > 0, saveFailed: progress.failed });
 
   function loadLedger() {
-    if (loadRunning.current) {
-      return;
-    }
-    loadRunning.current = true;
-    setLoading(true);
-    setLoadError(null);
-    load().then(({ email, ...stored }) => {
-      setState(stored);
-      setEmail(email);
-      onLoaded(stored);
-      loadLegacy().then(local => {
-        const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
-        if (local && shouldOfferMigration(stored.revision, local, marker)) {
-          setLegacy(local.data);
-        }
-      }).catch(() => {});
-    }).catch(failure => {
-      setLoadError(loadFailure(failure));
-    }).finally(() => {
-      loadRunning.current = false;
-      setLoading(false);
+    startLoad(loadRunning, load, {
+      begin() {
+        setLoading(true);
+        setLoadError(null);
+      },
+      loaded({ email, ...stored }) {
+        setState(stored);
+        setEmail(email);
+        onLoaded(stored);
+        loadLegacy().then(local => {
+          const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
+          if (local && shouldOfferMigration(stored.revision, local, marker)) {
+            setLegacy(local.data);
+          }
+        }).catch(() => {});
+      },
+      failed: setLoadError,
+      ended: () => setLoading(false),
     });
   }
 
