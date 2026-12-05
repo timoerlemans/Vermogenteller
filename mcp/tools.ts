@@ -76,9 +76,10 @@ function scope(userId: string) {
     ...userTables.map(table => `${table} AS (SELECT * FROM main.${table} WHERE user_id = ${id})`)].join(', ');
 }
 
-// Opcodes that change a database file; a read transaction has p2 = 0 on its Transaction opcode.
-// Insert and Delete are left out: a recursive CTE or DISTINCT also uses them, on a temporary table.
-const writeOpcodes = new Set(['OpenWrite', 'Clear', 'Destroy', 'CreateBtree',
+// The core check is a write transaction (Transaction with p2 other than 0) or a cursor opened for writing;
+// the other opcodes change the schema or the file. Insert and Delete are left out: a recursive CTE or DISTINCT
+// also uses them, on a temporary table, and they never touch a real table without OpenWrite.
+const writeOpcodes = new Set(['OpenWrite', 'SqlExec', 'Clear', 'Destroy', 'CreateBtree',
   'DropTable', 'DropIndex', 'DropTrigger', 'ParseSchema', 'SetCookie', 'Vacuum', 'IncrVacuum', 'JournalMode', 'VUpdate', 'VCreate', 'VDestroy']);
 let shadow: DatabaseSync | undefined;
 
@@ -92,7 +93,17 @@ export function assertReadOnly(query: string) {
     shadow.exec(schema());
     shadow.exec('PRAGMA query_only = 1');
   }
-  const program = shadow.prepare('EXPLAIN ' + query).all() as { opcode: string; p2: number }[];
+  const text = 'EXPLAIN ' + query;
+  let statement;
+  try { statement = shadow.prepare(text); }
+  catch (error) {
+    throw new Error('De query is ongeldig volgens de lokale controle van het schema: ' + (error instanceof Error ? error.message : String(error)));
+  }
+  // prepare compiles only the first statement and ignores the rest, so anything after it is refused here.
+  if (text.slice(statement.sourceSQL.length).trim()) {
+    throw new Error('De SQL-tool mag alleen lezen, en maar één query tegelijk uitvoeren.');
+  }
+  const program = statement.all() as { opcode: string; p2: number }[];
   if (program.some(step => writeOpcodes.has(step.opcode) || (step.opcode === 'Transaction' && step.p2 !== 0))) {
     throw new Error('De SQL-tool mag alleen lezen.');
   }
