@@ -38,22 +38,35 @@ export function Dialog({ title, onClose, children, wide = false, busy = false }:
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // Read during the first render, before an autoFocus field inside the dialog can take the focus.
+  const opener = useRef<Element | null | undefined>(undefined);
+  if (opener.current === undefined) {
+    opener.current = document.activeElement;
+  }
   useEffect(() => {
-    const opener = document.activeElement;
     dialog.current?.showModal();
+    const element = opener.current;
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus();
+      if (element instanceof HTMLElement && element.isConnected) {
+        element.focus();
       }
     };
   }, []);
+  // A button that turns disabled while saving drops the focus to the body; keep it inside the dialog.
+  useEffect(() => {
+    const current = dialog.current;
+    const active = document.activeElement;
+    if (busy && current && (!current.contains(active) || active?.matches(':disabled'))) {
+      current.focus();
+    }
+  }, [busy]);
   function close() {
     if (!busy) {
       onClose();
     }
   }
   return <dialog ref={dialog} className={wide ? 'wide' : undefined} aria-labelledby={titleId} aria-busy={busy || undefined}
-    onCancel={event => { event.preventDefault(); close(); }}>
+    tabIndex={-1} onCancel={event => { event.preventDefault(); close(); }}>
     <div className="dialog-header"><h2 id={titleId}>{title}</h2>
       <button className="icon-button" type="button" aria-label="Sluiten" onClick={close} disabled={busy}><X size={22} /></button>
     </div>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
@@ -122,17 +122,23 @@ export function Settings({ data, save, restore, email }: {
         <button className="button secondary left" onClick={() => setMode('csv')}><Upload size={18} /> CSV importeren</button>
       </section>
     </div>
-    {mode === 'export' && <Dialog title="Versleutelde back-up maken" onClose={() => setMode(null)}><BackupForm data={data} onDone={() => setMode(null)} /></Dialog>}
+    {mode === 'export' && <ExportDialog data={data} close={() => setMode(null)} />}
     {(mode === 'restore' || mode === 'csv') && <RestoreDialog data={data} restore={restore} csvImport={mode === 'csv'} close={() => setMode(null)} />}
   </>;
 }
 
-function BackupForm({ data, onDone }: { data: Ledger; onDone?: () => void }) {
+function ExportDialog({ data, close }: { data: Ledger; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return <Dialog title="Versleutelde back-up maken" onClose={close} busy={busy}><BackupForm data={data} onDone={close} onBusy={setBusy} /></Dialog>;
+}
+
+function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => void; onBusy?: (busy: boolean) => void }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
