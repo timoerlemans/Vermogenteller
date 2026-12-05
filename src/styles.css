@@ -309,6 +309,10 @@ dialog::backdrop { background: #26183978; }
   .date-field .field-error { left: 0; right: auto; }
   /* DateControl (ui.tsx) is icon, visible text, input; on small screens only the icon and the input stay. */
   .date-control > span { display: none; }
+  /* Thumb-sized targets for buttons that sit side by side. */
+  .icon-button { min-width: 40px; min-height: 40px; justify-content: center; }
+  .segmented button { min-width: 40px; min-height: 40px; padding-inline: 9px; }
+  .asset-actions .text-button { min-height: 40px; }
 }
 @media (max-width: 360px) {
   h1 { font-size: 1.6rem; }
@@ -343,6 +347,7 @@ dialog::backdrop { background: #26183978; }
 .danger-text { color: #b04a2f; }
 .button.danger { background: #b04a2f; color: #fff; border-color: #b04a2f; }
 .asset-actions .icon-button:disabled { opacity: .35; cursor: default; }
+.move-buttons { display: inline-flex; gap: 2px; }
 .statement-panel { grid-column: 1 / -1; }
 .table-scroll { overflow-x: auto; margin-top: 14px; }
 .statement { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
