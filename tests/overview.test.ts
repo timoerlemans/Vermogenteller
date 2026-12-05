@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, milestones, monthStatement, rangeOf, thisMonth } from '../src/overviewData.ts';
+import { chartLabel, chartSeriesOf, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, thisMonth } from '../src/overviewData.ts';
 
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
@@ -151,6 +151,14 @@ test('zonder vorige stand of inleg blijven verschil en totalen leeg', () => {
   const statement = monthStatement(statementLedger(), '2026-01-31');
   assert.deepEqual(statement.rows.map(row => row.change), [null, null, null, null]);
   assert.deepEqual([statement.totals.change, statement.totals.contribution, statement.totals.gain, statement.totals.repaid], [null, null, null, null]);
+});
+
+test('het maandoverzicht gebruikt de laatste volledige maand', () => {
+  assert.equal(lastCompleteMonthEnd('2026-12-05'), '2026-11-30');
+  assert.equal(lastCompleteMonthEnd('2026-03-01'), '2026-02-28');
+  assert.equal(lastCompleteMonthEnd('2026-11-30'), '2026-11-30');
+  assert.equal(lastCompleteMonthEnd('2024-02-29'), '2024-02-29');
+  assert.equal(monthStatement(statementLedger(), lastCompleteMonthEnd('2026-03-10')).month, '2026-02');
 });
 
 function cashSeries(values: [string, number][], step = 1_000_000): Ledger {

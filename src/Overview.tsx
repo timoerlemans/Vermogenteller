@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
-import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, milestones, monthStatement, rangeOf, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, thisMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 
@@ -145,6 +145,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   const view = deriveOverview(data, date, range, trendAsset, debtRange);
   const shortDate = (date: string) => chartLabel(date, range);
   const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows } = view;
+  const statement = monthStatement(data, lastCompleteMonthEnd(date));
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
   const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
   const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
@@ -312,7 +313,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </div> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
 
-      {hasStand && <Statement statement={monthStatement(data, date)} />}
+      {statement.rows.length > 0 && <Statement statement={statement} />}
 
       {view.hasDebt && <article className="panel chart-panel">
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
