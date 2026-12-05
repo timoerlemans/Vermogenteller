@@ -205,14 +205,15 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
   const sourceContribution = asset && planContribution(data, asset, date, draft.contribution);
   const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution);
   const balance = draft.recipient?.balance ?? '';
-  const balanceError = target && failure(() => parseCents(balance));
+  const balanceCents = target ? attempt(() => parseCents(balance)) : undefined;
+  const balanceError = target && balanceCents === undefined ? failure(() => parseCents(balance)) : undefined;
   const errors = {
     date: !isDate(date) ? 'Kies de sluitingsdatum.'
       : latest && date < latest.date ? 'Kies een sluitingsdatum op of na de laatste stand van ' + dateLabel(latest.date) + '.'
         : date > today() ? 'Kies een sluitingsdatum tot en met vandaag.' : undefined,
     confirmed: draft.confirmed ? undefined : 'Bevestig de eindstand van € 0.',
     contribution: amountError(draft.contribution),
-    balance: balanceError ?? (target && isDebt(target.kind) && parseCents(balance) < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
+    balance: balanceError ?? (target && isDebt(target.kind) && balanceCents! < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
     recipientContribution: target ? amountError(draft.recipient?.contribution) : undefined,
   };
   const sourceSplit = asset && splitError(asset, sourceContribution?.field);
@@ -238,7 +239,7 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
       if (targetSplit) { throw new Error(targetSplit); }
       const recipient = target && {
         assetId: target.id,
-        cents: parseCents(balance),
+        cents: balanceCents!,
         contribution: targetContribution?.read(),
       };
       return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
@@ -290,21 +291,28 @@ export function parseBalanceLines(text: string): ParsedLine[] {
   return parsed;
 }
 
-/** Lines with 31-12 of every year from first to last, ready to be completed with a balance. */
-/** The errors of the fields of a range of years, typed as text; the range may span at most 200 years. */
+const firstYear = 1000;
+const lastYear = 9999;
+const maxYearSpan = 200;
+
+/** The errors of the fields of a range of years, typed as text, by the same rules as yearEndLines. */
 export function yearRangeErrors(first: string, last: string) {
   const year = (raw: string) => /^\d{4}$/.test(raw.trim()) ? Number(raw) : undefined;
+  const yearError = (value: number | undefined, example: string) => value === undefined ? 'Vul een jaartal in, bijvoorbeeld ' + example + '.'
+    : value < firstYear ? 'Vul een jaartal vanaf ' + firstYear + ' in.' : undefined;
   const from = year(first), to = year(last);
+  const bothValid = from !== undefined && to !== undefined && from >= firstYear && to >= firstYear;
   return {
-    first: from === undefined ? 'Vul een jaartal in, bijvoorbeeld 2015.' : undefined,
-    last: to === undefined ? 'Vul een jaartal in, bijvoorbeeld 2024.'
-      : from !== undefined && to < from ? 'Kies een eindjaar op of na het beginjaar.'
-        : from !== undefined && to - from > 200 ? 'Kies hoogstens 200 jaar.' : undefined,
+    first: yearError(from, '2015'),
+    last: yearError(to, '2024')
+      ?? (bothValid && to < from ? 'Kies een eindjaar op of na het beginjaar.'
+        : bothValid && to - from > maxYearSpan ? 'Kies hoogstens ' + maxYearSpan + ' jaar.' : undefined),
   };
 }
 
+/** Lines with 31-12 of every year from first to last, ready to be completed with a balance. */
 export function yearEndLines(first: number, last: number) {
-  if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1000 || last > 9999 || first > last || last - first > 200) {
+  if (!Number.isInteger(first) || !Number.isInteger(last) || first < firstYear || last > lastYear || first > last || last - first > maxYearSpan) {
     throw new Error('Kies een geldig beginjaar en eindjaar.');
   }
   return Array.from({ length: last - first + 1 }, (_, index) => '31-12-' + (first + index) + '\t').join('\n');
