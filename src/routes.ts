@@ -16,16 +16,21 @@ export function routeTitle(route: Route) {
   return routes.find(item => item.route === route)!.title;
 }
 
+/** Screens that show and change the personal ledger, so the example mode cannot show them. */
+export function needsOwnLedger(route: Route) {
+  return route === 'bijwerken' || route === 'instellingen';
+}
+
 /** Whether a move from current to next may go ahead; canLeave is only asked when the route really changes. */
-export function mayLeave(current: Route, next: Route, canLeave: () => boolean) {
-  return next === current || canLeave();
+export function mayLeave(current: Route, next: Route, canLeave: (next: Route) => boolean) {
+  return next === current || canLeave(next);
 }
 
 /**
  * The current hash route, and a function that navigates to another route and scrolls to the top.
  * canLeave is asked before the route changes, also for links and the back button; returning false keeps the current route.
  */
-export function useRoute(canLeave: () => boolean = () => true) {
+export function useRoute(canLeave: (next: Route) => boolean = () => true) {
   const [route, setRoute] = useState(() => routeFromHash(location.hash));
   const current = useRef(route);
   const latestCanLeave = useRef(canLeave);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mayLeave, routeFromHash, routeTitle } from '../src/routes.ts';
+import { mayLeave, needsOwnLedger, routeFromHash, routeTitle } from '../src/routes.ts';
 
 test('de hash bepaalt het scherm, met het overzicht als terugval', () => {
   assert.equal(routeFromHash('#bijwerken'), 'bijwerken');
@@ -18,4 +18,17 @@ test('weggaan van een scherm vraagt alleen om bevestiging als het scherm echt wi
   assert.equal(mayLeave('bijwerken', 'overzicht', refuse), false);
   assert.equal(asked, 1);
   assert.equal(mayLeave('bijwerken', 'overzicht', () => true), true);
+});
+
+test('de vraag om te mogen weggaan krijgt het doel mee', () => {
+  const targets: string[] = [];
+  mayLeave('overzicht', 'instellingen', next => { targets.push(next); return true; });
+  assert.deepEqual(targets, ['instellingen']);
+});
+
+test('alleen bijwerken en instellingen vragen een eigen administratie', () => {
+  assert.equal(needsOwnLedger('bijwerken'), true);
+  assert.equal(needsOwnLedger('instellingen'), true);
+  assert.equal(needsOwnLedger('overzicht'), false);
+  assert.equal(needsOwnLedger('bezittingen'), false);
 });
