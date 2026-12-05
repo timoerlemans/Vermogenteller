@@ -164,7 +164,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
     <div className="section-heading overview-heading">
       <div><h1>Vermogensoverzicht</h1><p>Volg je bezittingen, schulden en doelen op één plek.</p></div>
       <div className="heading-actions">
-        <DateControl label="Peildatum overzicht" value={date} max={max} onChange={setDate} />
+        <DateControl ariaLabel="Peildatum overzicht" value={date} max={max} onChange={setDate} />
         <button className="button primary" onClick={update}><Plus size={19} /> Bijwerken</button>
       </div>
     </div>

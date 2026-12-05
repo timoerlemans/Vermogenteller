@@ -103,7 +103,7 @@ export function Update({ data, date, setDate, save, add, complete }: {
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
-      {data.assets.length > 0 && <DateControl label="Peildatum bijwerken" value={date} max={today()} onChange={setDate} />}
+      {data.assets.length > 0 && <DateControl ariaLabel="Peildatum bijwerken" value={date} max={today()} onChange={setDate} />}
     </div>
     {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts} save={save} complete={complete} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>

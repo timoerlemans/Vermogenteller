@@ -24,11 +24,12 @@ export function AssetIcon({ kind }: { kind: Kind }) {
 
 /**
  * The reference date picker in a page heading. It only passes on a complete, valid date, so clearing the field or
- * typing halfway keeps the last date. The visible text can be hidden on small screens, so the field has its own name.
+ * typing halfway keeps the last date. The visible text is hidden on small screens, so ariaLabel names the field;
+ * it should start with that text. The CSS for small screens relies on the order icon, text, input.
  */
-export function DateControl({ label, value, max, onChange }: { label: string; value: string; max: string; onChange(date: string): void }) {
+export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: string; value: string; max: string; onChange(date: string): void }) {
   return <label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
-    <input type="date" aria-label={label} value={value} max={max}
+    <input type="date" aria-label={ariaLabel} value={value} max={max}
       onChange={event => {
         if (event.target.value && event.target.validity.valid) {
           onChange(event.target.value);

@@ -105,7 +105,7 @@ export function Settings({ data, save, restore, email, showLogout }: {
               <label className="field">Naam van het doel<input value={name} maxLength={80}
                 onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
               <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
-                onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" required /></label>
+                onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" autoComplete="off" required /></label>
               <fieldset><legend>Meetellende posten</legend>
                 {data.assets.map(asset => <label className="checkbox" key={asset.id}>
                   <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
