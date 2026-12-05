@@ -101,6 +101,10 @@ main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .date-control { padding: 0 11px; color: #564d66; }
 .date-control input { border: 0; padding: 0 0 0 2px; background: transparent; color: var(--ink); min-width: 0; }
 .date-control input:focus-visible { outline-offset: 1px; }
+/* The error floats under the reference date, so the heading keeps its height. */
+.date-field { position: relative; display: flex; }
+.date-field .field-error { position: absolute; top: calc(100% + 4px); right: 0; width: max-content; max-width: min(300px, calc(100vw - 40px)); z-index: 2;
+  background: #fff; border: 1px solid #e8c3cb; border-radius: 8px; padding: 5px 9px; box-shadow: 0 4px 14px rgb(40 20 60 / .12); }
 .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px; margin-bottom: 19px; }
 .summary-card, .panel { border: 1px solid #ebe6ef; border-radius: var(--radius); background: var(--surface); box-shadow: 0 2px 4px #38204e05; min-width: 0; }
 .summary-card { padding: 18px; }
@@ -298,7 +302,9 @@ dialog::backdrop { background: #26183978; }
   .main-chart { height: 230px; }
   .date-control input { max-width: 130px; }
   .heading-actions { gap: 6px; width: 100%; }
-  .heading-actions .date-control { flex: 1; justify-content: flex-start; }
+  .heading-actions .date-field { flex: 1; }
+  .date-field .date-control { flex: 1; justify-content: flex-start; }
+  .date-field .field-error { left: 0; right: auto; }
   /* DateControl (ui.tsx) is icon, visible text, input; on small screens only the icon and the input stay. */
   .date-control > span { display: none; }
 }

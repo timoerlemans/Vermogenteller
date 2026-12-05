@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
-import { type Asset, type Kind } from './ledger.ts';
+import { dateLabel, type Asset, type Kind } from './ledger.ts';
 
 export const colors: Record<Kind, string> = {
   savings: '#8c77d2',
@@ -24,18 +24,30 @@ export function AssetIcon({ kind }: { kind: Kind }) {
 
 /**
  * The reference date picker in a page heading. It only passes on a complete, valid date, so clearing the field or
- * typing halfway keeps the last date. The visible text is hidden on small screens, so ariaLabel names the field;
- * it should start with that text. The CSS for small screens relies on the order icon, text, input.
+ * typing halfway keeps the last date; an invalid date gets an error under the field once the user leaves it.
+ * The visible text is hidden on small screens, so ariaLabel names the field; it should start with that text.
+ * The CSS for small screens relies on the order icon, text, input.
  */
 export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: string; value: string; max: string; onChange(date: string): void }) {
-  return <label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
-    <input type="date" aria-label={ariaLabel} value={value} max={max}
+  const [invalid, setInvalid] = useState(false);
+  // A date set from elsewhere replaces whatever invalid input the field held.
+  const [shownValue, setShownValue] = useState(value);
+  if (value !== shownValue) {
+    setShownValue(value);
+    setInvalid(false);
+  }
+  const check = useFieldError(invalid ? 'Kies een geldige peildatum tot en met ' + dateLabel(max) + '.' : undefined);
+  return <div className="date-field"><label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
+    <input type="date" aria-label={ariaLabel} value={value} max={max} {...check.describe}
       onChange={event => {
-        if (event.target.value && event.target.validity.valid) {
+        const valid = !!event.target.value && event.target.validity.valid;
+        setInvalid(!valid);
+        check.onType();
+        if (valid) {
           onChange(event.target.value);
         }
-      }} />
-  </label>;
+      }} onBlur={check.onLeave} />
+  </label>{check.message}</div>;
 }
 
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
@@ -138,11 +150,16 @@ export function FormErrors({ failedSubmits, children }: { failedSubmits: number;
 export function useFormErrors() {
   const [failedSubmits, setFailedSubmits] = useState(0);
   const form = useRef<HTMLFormElement>(null);
-  const reveal = useCallback(() => {
-    setFailedSubmits(count => count + 1);
-    // A submit is a discrete event, so React has rendered the messages before the next frame.
-    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-  }, []);
+  // Runs after the render that shows the messages, also when reveal is called after an await.
+  useEffect(() => {
+    if (!failedSubmits) {
+      return;
+    }
+    const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // A group such as a fieldset cannot take the focus itself; its first field can.
+    (invalid?.matches('fieldset') ? invalid.querySelector<HTMLElement>('input, select, textarea') : invalid)?.focus();
+  }, [failedSubmits]);
+  const reveal = useCallback(() => setFailedSubmits(count => count + 1), []);
   return { form, reveal, failedSubmits };
 }
 
@@ -194,7 +211,27 @@ export function InputField({ label, error, onValue, ...props }: Omit<InputHTMLAt
 }) {
   const check = useFieldError(error);
   return <label className="field">{label}<input {...props} {...check.describe}
+    aria-describedby={describedBy(props['aria-describedby'], check.describe['aria-describedby'])}
     onChange={event => { check.onType(); onValue(event.target.value); }} onBlur={check.onLeave} />{check.message}</label>;
+}
+
+/** Joins the ids of an element's own description and of its error. */
+export function describedBy(...ids: (string | undefined)[]) {
+  return ids.filter(Boolean).join(' ') || undefined;
+}
+
+/**
+ * A fieldset with one error for the whole group, such as "choose at least one". The error shows once the focus leaves
+ * the group or the form is submitted; a change inside the group hides it until then.
+ */
+export function FieldGroup({ legend, error, children }: { legend: ReactNode; error?: string; children: ReactNode }) {
+  const check = useFieldError(error);
+  return <fieldset {...check.describe} onChange={check.onType}
+    onBlur={event => {
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) { check.onLeave(event); }
+    }}>
+    <legend>{legend}</legend>{children}{check.message}
+  </fieldset>;
 }
 
 /** A checkbox with its own error under the label, shown and announced as useFieldError describes. */
