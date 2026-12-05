@@ -10,6 +10,8 @@
   --purple: #59428e;
   --plum: #432b70;
   --line: #ede9f0;
+  --problem-bg: #fbeee8;
+  --problem-text: #9a4a2c;
   --surface: #fff;
   --radius: 18px;
 }
@@ -335,8 +337,8 @@ dialog::backdrop { background: #26183978; }
 .asset-details > summary p.asset-return { color: var(--ink); margin-top: 2px; }
 .asset-return .positive { color: #2f7d55; }
 .asset-return .negative { color: #b04a2f; }
-.status-pill.offline { background: #fbeee8; color: #9a4a2c; }
-.status-pill.offline i { background: #d0785a; }
+.status-pill.problem { background: var(--problem-bg); color: var(--problem-text); }
+.status-pill.problem i { background: #d0785a; }
 .status-pill.neutral { background: #eee9f5; color: var(--purple); }
 .status-pill.neutral i { background: currentColor; }
-.side-status.problem .side-lock { background: #fbeee8; color: #9a4a2c; }
+.side-status.problem .side-lock { background: var(--problem-bg); color: var(--problem-text); }
