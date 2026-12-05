@@ -193,14 +193,14 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   }
 
   const diff = preview ? changes(data, preview) : [];
-  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close}>
+  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy}>
     {preview ? <div className="form-stack">
       <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
       {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
         : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
       {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
       <details className="restore-backup"><summary>Maak eerst een back-up van de huidige administratie</summary><BackupForm data={data} /></details>
-      <div className="form-actions"><button className="button secondary" onClick={close}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy}>Annuleren</button>
         <button className="button primary" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
     </div> : <form className="form-stack" onSubmit={check}>
       {csvImport ? <>

@@ -29,13 +29,33 @@ export function Empty({ title, children, action }: { title: string; children: Re
   </div>;
 }
 
-export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/**
+ * A modal dialog. While `busy` is true it cannot be closed, so the outcome of a save
+ * still reaches the form that started it. On unmount, focus returns to the element that opened it.
+ */
+export function Dialog({ title, onClose, children, wide = false, busy = false }: {
+  title: string; onClose: () => void; children: ReactNode; wide?: boolean; busy?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className={wide ? 'wide' : undefined} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+  useEffect(() => {
+    const opener = document.activeElement;
+    dialog.current?.showModal();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus();
+      }
+    };
+  }, []);
+  function close() {
+    if (!busy) {
+      onClose();
+    }
+  }
+  return <dialog ref={dialog} className={wide ? 'wide' : undefined} aria-labelledby={titleId} aria-busy={busy || undefined}
+    onCancel={event => { event.preventDefault(); close(); }}>
     <div className="dialog-header"><h2 id={titleId}>{title}</h2>
-      <button className="icon-button" type="button" aria-label="Sluiten" onClick={onClose}><X size={22} /></button>
+      <button className="icon-button" type="button" aria-label="Sluiten" onClick={close} disabled={busy}><X size={22} /></button>
     </div>
     {children}
   </dialog>;
