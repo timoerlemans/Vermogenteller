@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { changes } from './backup.ts';
 import { blank, type Ledger } from './ledger.ts';
-import { Dialog, errorText } from './ui.tsx';
+import { BusyButton, Dialog, errorText } from './ui.tsx';
 
 export function MigrationDialog({ local, migrate, skip, close }: {
   local: Ledger; migrate: () => Promise<void>; skip: () => void; close: () => void;
@@ -22,7 +22,7 @@ export function MigrationDialog({ local, migrate, skip, close }: {
       <p className="field-note">De gegevens blijven ook in deze browser staan.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button className="button secondary" onClick={skip} disabled={busy}>Niet overzetten</button>
-        <button className="button primary" onClick={confirm} disabled={busy}>Overzetten</button></div>
+        <BusyButton className="button primary" onClick={confirm} busy={busy} busyLabel="Overzetten…">Overzetten</BusyButton></div>
     </div>
   </Dialog>;
 }

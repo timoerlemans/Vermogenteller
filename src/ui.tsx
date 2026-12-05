@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Building2, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { type Asset, type Kind } from './ledger.ts';
 
 export const colors: Record<Kind, string> = {
@@ -72,6 +72,18 @@ export function Dialog({ title, onClose, children, wide = false, busy = false }:
     </div>
     {children}
   </dialog>;
+}
+
+/**
+ * A button whose action can take a while: while busy it is disabled, marked aria-busy and shows a spinner with busyLabel.
+ * Disabled for another reason, it keeps its own label and no wait cursor.
+ */
+export function BusyButton({ busy, busyLabel, disabled = false, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  busy: boolean; busyLabel: string;
+}) {
+  return <button {...props} disabled={busy || disabled} aria-busy={busy || undefined}>
+    {busy ? <><LoaderCircle size={17} className="spinner" aria-hidden="true" /> {busyLabel}</> : children}
+  </button>;
 }
 
 export function errorText(error: unknown) {
