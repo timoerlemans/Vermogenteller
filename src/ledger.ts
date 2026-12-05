@@ -60,13 +60,18 @@ const goalFields = { name: 'de naam', amount: 'het streefbedrag', assetIds: 'de 
 
 /** The error of each field of a savings goal; whether a target of € 0 is allowed depends on the chosen assets. */
 export function goalErrors(assets: readonly Asset[], goal: GoalDraft): GoalErrors {
-  const amount = failure(() => parseCents(goal.amount));
-  const cents = amount ? undefined : parseCents(goal.amount);
+  let amount: string | undefined;
+  try {
+    const cents = parseCents(goal.amount);
+    amount = cents < 0 ? 'Vul een streefbedrag van € 0 of hoger in.'
+      : cents === 0 && goal.assetIds.length && !allowsZeroGoal(assets, goal.assetIds) ? 'Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.'
+        : undefined;
+  } catch (error) {
+    amount = error instanceof Error ? error.message : 'Ongeldige invoer.';
+  }
   return {
     name: goal.name.trim() ? undefined : 'Geef het spaardoel een naam.',
-    amount: amount ?? (cents! < 0 ? 'Vul een streefbedrag van € 0 of hoger in.'
-      : cents === 0 && goal.assetIds.length && !allowsZeroGoal(assets, goal.assetIds) ? 'Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.'
-        : undefined),
+    amount,
     assetIds: goal.assetIds.length ? undefined : 'Kies minstens één post.',
   };
 }

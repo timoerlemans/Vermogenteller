@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements, goalErrors, readGoals } from '../src/ledger.ts';
-import { encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
+import { BackupPasswordError, encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 
 function fixture() {
   let data = blank();
@@ -239,8 +239,10 @@ test('versleuteld herstel, ongeldig bestand en wijzigingen bij oudere back-up', 
   const file = await encrypt(original, password);
   assert.notEqual(file, await encrypt(original, password));
   assert.deepEqual(await decrypt(file, password), original);
-  await assert.rejects(decrypt(file, 'fout'));
-  await assert.rejects(decrypt(file.slice(0, -12), password));
+  // A wrong password is told apart from a file that is no backup at all, so the form can point at the right field.
+  await assert.rejects(decrypt(file, 'fout'), BackupPasswordError);
+  await assert.rejects(decrypt(file.slice(0, -12), password),
+    { message: 'Dit is geen versleutelde back-up van Vermogenteller. Kies een ander bestand.' });
   assert.throws(() => validate({ ...original, measurements: [...original.measurements, original.measurements[0]] }));
   assert.throws(() => validate({ ...original, measurements: [{ assetId: 'missing', date: '2026-01-31', cents: 100 }] }));
   assert.match(changes(newer, original).join(', '), /Sparen.*28 februari 2026.*verdwijnt/);
@@ -479,6 +481,11 @@ test('spaardoelen geven per veld een melding en noemen veld en doel bij opslaan'
     { message: 'Controleer het streefbedrag van spaardoel Buffer. Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.' });
   assert.throws(() => readGoals(data.assets, [{ ...goal, assetIds: [] }]),
     { message: 'Controleer de meetellende posten van spaardoel Buffer. Kies minstens één post.' });
+  // The first goal with an error is named, and within it the first field on screen.
+  assert.throws(() => readGoals(data.assets, [{ ...goal, assetIds: [] }, { ...goal, id: 'h', name: '' }]),
+    { message: 'Controleer de meetellende posten van spaardoel Buffer. Kies minstens één post.' });
+  assert.throws(() => readGoals(data.assets, [{ ...goal, name: '', amount: 'veel', assetIds: [] }]),
+    { message: 'Controleer de naam van spaardoel 1. Geef het spaardoel een naam.' });
 });
 
 test('het back-upformulier geeft per wachtwoordveld een melding', () => {
@@ -487,4 +494,9 @@ test('het back-upformulier geeft per wachtwoordveld een melding', () => {
   assert.deepEqual(passwordErrors('', ''), { password: 'Kies een back-upwachtwoord.', confirmation: 'Herhaal je back-upwachtwoord.' });
   assert.equal(passwordErrors('kort', 'kort').password, 'Kies een back-upwachtwoord van minstens ' + minPasswordLength + ' tekens.');
   assert.equal(passwordErrors(long, long + '!').confirmation, 'De twee wachtwoorden komen niet overeen.');
+  // The boundary counts characters, so an emoji is one character, as in encrypt.
+  assert.ok(passwordErrors('a'.repeat(minPasswordLength - 1), '').password);
+  assert.equal(passwordErrors('a'.repeat(minPasswordLength), '').password, undefined);
+  assert.ok(passwordErrors('🔑'.repeat(minPasswordLength - 1), '').password);
+  assert.equal(passwordErrors('🔑'.repeat(minPasswordLength), '').password, undefined);
 });

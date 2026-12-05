@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
+import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
 import { allowsZeroGoal, euros, goalErrors, inputCents, milestoneSteps, readGoals, today, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { logoutUrl } from './logout.ts';
@@ -53,6 +53,8 @@ export function Settings({ data, save, restore, email, showLogout }: {
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
     setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));
+    // The fields now show whether the change fixed them; the message of the last submit would be out of date.
+    setError('');
   }
 
   async function submit(event: FormEvent) {
@@ -152,12 +154,27 @@ function ExportDialog({ data, close }: { data: Ledger; close: () => void }) {
   return <Dialog title="Versleutelde back-up maken" onClose={close} busy={busy}><BackupForm data={data} onDone={close} onBusy={setBusy} /></Dialog>;
 }
 
+/**
+ * The backup form. After a download it starts over with empty fields that do not show their errors yet; the
+ * confirmation stays until the next attempt.
+ */
 function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => void; onBusy?: (busy: boolean) => void }) {
+  const [round, setRound] = useState(0);
+  const [done, setDone] = useState(false);
+  return <>
+    <BackupFields key={round} data={data} onBusy={onBusy} onStart={() => setDone(false)}
+      onDone={() => { setDone(true); setRound(count => count + 1); onDone?.(); }} />
+    {done && <p role="status">De back-up is gedownload.</p>}
+  </>;
+}
+
+function BackupFields({ data, onStart, onDone, onBusy }: {
+  data: Ledger; onStart: () => void; onDone: () => void; onBusy?: (busy: boolean) => void;
+}) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
   const hintId = useId();
   const { form, reveal, failedSubmits } = useFormErrors();
   const errors = passwordErrors(password, confirmation);
@@ -166,7 +183,7 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
-    setDone(false);
+    onStart();
     if (errors.password || errors.confirmation) {
       reveal();
       return;
@@ -175,12 +192,12 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
     try {
       const file = await encrypt(data, password);
       download(file, 'vermogenteller-backup-' + today() + '.json', 'application/json');
-      setPassword('');
-      setConfirmation('');
-      setDone(true);
-      onDone?.();
-    } catch (error) { setError(errorText(error)); }
-    finally { setBusy(false); }
+      setBusy(false);
+      onDone();
+    } catch (error) {
+      setError(errorText(error));
+      setBusy(false);
+    }
   }
 
   return <form ref={form} className="form-stack backup-form" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
@@ -191,7 +208,6 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
     <InputField label="Herhaal je back-upwachtwoord" type="password" autoComplete="new-password" value={confirmation} onValue={setConfirmation}
       error={errors.confirmation} />
     {error && <p className="error" role="alert">{error}</p>}
-    {done && <p role="status">De back-up is gedownload.</p>}
     <BusyButton className="button primary left" busy={busy} busyLabel="Versleutelen…"><Download size={17} /> Back-up downloaden</BusyButton>
   </FormErrors></form>;
 }
@@ -205,17 +221,20 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   const [backupBusy, setBackupBusy] = useState(false);
   const backupId = useId();
   const [error, setError] = useState('');
-  // Why the chosen file could not be read; it shows at the file field until another file is chosen.
-  const [contentError, setContentError] = useState('');
+  // Why the chosen file did not open: at the password field when the password does not fit, else at the file field.
+  // It goes once another file or password is chosen.
+  const [contentError, setContentError] = useState<{ field: 'file' | 'password'; text: string }>();
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
-  const fileError = !file ? (csvImport ? 'Kies een CSV-bestand.' : 'Kies een back-upbestand.') : contentError || undefined;
-  const passwordError = !csvImport && !password ? 'Vul het back-upwachtwoord in.' : undefined;
+  const fileError = !file ? (csvImport ? 'Kies een CSV-bestand.' : 'Kies een back-upbestand.')
+    : contentError?.field === 'file' ? contentError.text : undefined;
+  const passwordError = !csvImport && !password ? 'Vul het back-upwachtwoord in.'
+    : contentError?.field === 'password' ? contentError.text : undefined;
 
   async function check(event: FormEvent) {
     event.preventDefault();
     setError('');
-    if (!file || passwordError) {
+    if (!file || fileError || passwordError) {
       reveal();
       return;
     }
@@ -225,8 +244,7 @@ function RestoreDialog({ data, restore, csvImport, close }: {
       setPreview(csvImport ? parseCsv(text, data) : await decrypt(text, password));
       setPassword('');
     } catch (error) {
-      setContentError(errorText(error));
-      setError(errorText(error));
+      setContentError({ field: error instanceof BackupPasswordError ? 'password' : 'file', text: errorText(error) });
       reveal();
     }
     finally { setBusy(false); }
@@ -234,8 +252,7 @@ function RestoreDialog({ data, restore, csvImport, close }: {
 
   function choose(next: File | undefined) {
     setFile(next);
-    setContentError('');
-    setError('');
+    setContentError(undefined);
   }
 
   async function confirm() {
@@ -268,7 +285,7 @@ function RestoreDialog({ data, restore, csvImport, close }: {
       </> : <>
         <FileField label="Back-upbestand" accept=".json,application/json" error={fileError} onFile={choose} />
         <InputField label="Back-upwachtwoord" type="password" autoComplete="off" value={password} error={passwordError}
-          onValue={value => { setPassword(value); setContentError(''); }} />
+          onValue={value => { setPassword(value); setContentError(undefined); }} />
       </>}
       <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
     </FormErrors></form>}

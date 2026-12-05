@@ -24,11 +24,18 @@ export function AssetIcon({ kind }: { kind: Kind }) {
 
 /**
  * The reference date picker in a page heading. It only passes on a complete, valid date, so clearing the field or
- * typing halfway keeps the last date; an invalid date gets an error under the field once the user leaves it. The visible text is hidden on small screens, so ariaLabel names the field;
- * it should start with that text. The CSS for small screens relies on the order icon, text, input.
+ * typing halfway keeps the last date; an invalid date gets an error under the field once the user leaves it.
+ * The visible text is hidden on small screens, so ariaLabel names the field; it should start with that text.
+ * The CSS for small screens relies on the order icon, text, input.
  */
 export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: string; value: string; max: string; onChange(date: string): void }) {
   const [invalid, setInvalid] = useState(false);
+  // A date set from elsewhere replaces whatever invalid input the field held.
+  const [shownValue, setShownValue] = useState(value);
+  if (value !== shownValue) {
+    setShownValue(value);
+    setInvalid(false);
+  }
   const check = useFieldError(invalid ? 'Kies een geldige peildatum tot en met ' + dateLabel(max) + '.' : undefined);
   return <div className="date-field"><label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
     <input type="date" aria-label={ariaLabel} value={value} max={max} {...check.describe}
@@ -143,15 +150,16 @@ export function FormErrors({ failedSubmits, children }: { failedSubmits: number;
 export function useFormErrors() {
   const [failedSubmits, setFailedSubmits] = useState(0);
   const form = useRef<HTMLFormElement>(null);
-  const reveal = useCallback(() => {
-    setFailedSubmits(count => count + 1);
-    // A submit is a discrete event, so React has rendered the messages before the next frame.
-    requestAnimationFrame(() => {
-      const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-      // A group such as a fieldset cannot take the focus itself; its first field can.
-      (invalid?.matches('fieldset') ? invalid.querySelector<HTMLElement>('input, select, textarea') : invalid)?.focus();
-    });
-  }, []);
+  // Runs after the render that shows the messages, also when reveal is called after an await.
+  useEffect(() => {
+    if (!failedSubmits) {
+      return;
+    }
+    const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // A group such as a fieldset cannot take the focus itself; its first field can.
+    (invalid?.matches('fieldset') ? invalid.querySelector<HTMLElement>('input, select, textarea') : invalid)?.focus();
+  }, [failedSubmits]);
+  const reveal = useCallback(() => setFailedSubmits(count => count + 1), []);
   return { form, reveal, failedSubmits };
 }
 
