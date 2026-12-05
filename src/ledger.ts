@@ -503,19 +503,7 @@ export function planMeasurements(data: Ledger, assetId: string, rows: readonly B
     } catch (error) { invalid(index, error instanceof Error ? error.message : String(error)); }
   }
   const valid = checks.every(check => check.status !== 'invalid');
-  return { checks, result: valid ? result : null, count: order.length };
-}
-
-/** Adds a series of balances for one asset; see planMeasurements. Throws on the first invalid row. */
-export function addMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now = today()): Ledger {
-  const plan = planMeasurements(data, assetId, rows, overwrite, now);
-  const failed = plan.checks.find(check => check.status === 'invalid');
-  if (failed) { throw new Error(dateLabelSafe(failed.date) + ': ' + failed.error); }
-  return plan.result!;
-}
-
-function dateLabelSafe(date: string) {
-  return isDate(date) ? dateLabel(date) : date;
+  return { checks, result: valid ? result : null };
 }
 
 // Investments always show their return; other assets only after their first recorded contribution.

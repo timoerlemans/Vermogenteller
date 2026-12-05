@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements, goalErrors, readGoals, wholeEuros } from '../src/ledger.ts';
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, goalErrors, readGoals, wholeEuros } from '../src/ledger.ts';
+import { proposeBalances, saveBalances } from '../src/balances.ts';
 import { BackupPasswordError, encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
+
+/** Proposes and saves balances in one step, which also validates the ledger. */
+function addMeasurements(...args: Parameters<typeof proposeBalances>) {
+  return saveBalances(proposeBalances(...args));
+}
 
 function fixture() {
   let data = blank();
@@ -356,9 +362,8 @@ test('een reeks historische standen voor één post wordt in één keer opgeslag
   ];
   const plan = planMeasurements(data, 'cash', rows, false, '2026-12-01');
   assert.deepEqual(plan.checks.map(check => check.status), ['new', 'new', 'new']);
-  assert.equal(plan.count, 3);
   assert.equal(plan.checks[2].status === 'new' && plan.checks[2].contributionFrom, '2024-12-31');
-  const next = validate(addMeasurements(data, 'cash', rows, false, '2026-12-01'));
+  const next = addMeasurements(data, 'cash', rows, false, '2026-12-01');
   assert.deepEqual(history(next, 'cash').map(row => [row.date, row.cents]), [
     ['2023-12-31', 700_000], ['2024-12-31', 800_000], ['2025-12-31', 900_000], ['2026-01-31', 1_000_000],
   ]);
@@ -409,14 +414,14 @@ test('bulkinvoer volgt de regels voor schulden en gesloten posten', () => {
   ], true, '2026-12-01');
   assert.deepEqual(plan.checks.map(check => check.status), ['new', 'invalid', 'invalid']);
   assert.match(plan.checks[1].status === 'invalid' ? plan.checks[1].error : '', /gesloten/);
-  const before = validate(addMeasurements(closed, 'cash', [{ date: '2026-02-28', cents: 500_000 }], false, '2026-12-01'));
+  const before = addMeasurements(closed, 'cash', [{ date: '2026-02-28', cents: 500_000 }], false, '2026-12-01');
   assert.deepEqual(history(before, 'cash').map(row => row.date), ['2026-01-31', '2026-02-28', '2026-03-31']);
 });
 
 test('bulkinvoer binnen een bestaande inlegperiode splitst die periode zoals een tussenmeting', () => {
   const data = applyRound(fixture(), '2026-04-30', [{ assetId: 'fund', cents: 800_000, contribution: 200_000 }]);
   // Without a contribution the original period stays intact.
-  const unknown = validate(addMeasurements(data, 'fund', [{ date: '2026-02-28', cents: 600_000 }], false, '2026-12-01'));
+  const unknown = addMeasurements(data, 'fund', [{ date: '2026-02-28', cents: 600_000 }], false, '2026-12-01');
   assert.deepEqual(unknown.contributions, data.contributions);
 
   const rows = [{ date: '2026-02-28', cents: 600_000, contribution: 50_000 }, { date: '2026-03-31', cents: 700_000, contribution: 100_000 }];
@@ -436,7 +441,7 @@ test('bulkinvoer binnen een bestaande inlegperiode splitst die periode zoals een
 test('bulkinvoer verwijdert met inleg null de inleg die op een overschreven stand eindigt', () => {
   const data = applyRound(fixture(), '2026-02-28', [{ assetId: 'debt', cents: 299_000, contribution: 1_000 }]);
   // Without a contribution the existing period stays.
-  assert.deepEqual(validate(addMeasurements(data, 'debt', [{ date: '2026-02-28', cents: 299_000 }], true, '2026-12-01')).contributions, data.contributions);
+  assert.deepEqual(addMeasurements(data, 'debt', [{ date: '2026-02-28', cents: 299_000 }], true, '2026-12-01').contributions, data.contributions);
 
   const plan = planMeasurements(data, 'debt', [{ date: '2026-02-28', cents: 299_000, contribution: null }], true, '2026-12-01');
   assert.equal(plan.checks[0].status === 'overwrite' && plan.checks[0].removedContribution, 1_000);

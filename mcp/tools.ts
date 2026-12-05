@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { addMeasurements, history, lifetimeReturn, monthlyReturns, planMeasurements, returns, snapshot, today, validate,
+import { formatBalanceError, proposeBalances, saveBalances } from '../src/balances.ts';
+import { history, lifetimeReturn, monthlyReturns, returns, snapshot, today,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
 import { inline, type Source } from './sources.ts';
@@ -146,7 +147,6 @@ export function findAsset(data: Ledger, key: string): Asset {
  */
 export type BalanceInput = { datum: string; centen: number; inleg?: number | null };
 export type BalanceRequest = { post: string; standen: BalanceInput[]; overschrijven?: boolean; opslaan?: boolean; revisie?: number };
-type Status = BalanceCheck['status'];
 
 /** One row of the preview: the balance, its status and, where relevant, the existing amount, the contribution period, the removed contribution or the error. */
 function previewRow(check: BalanceCheck) {
@@ -164,13 +164,12 @@ function previewBalances(stored: Stored, request: BalanceRequest, now: string) {
   const asset = findAsset(stored.data, request.post);
   const overwrite = request.overschrijven ?? false;
   const entries: BalanceEntry[] = request.standen.map(row => ({ date: row.datum, cents: row.centen, contribution: row.inleg }));
-  const plan = planMeasurements(stored.data, asset.id, entries, overwrite, now);
-  const count = (status: Status) => plan.checks.filter(check => check.status === status).length;
+  const proposal = proposeBalances(stored.data, asset.id, entries, overwrite, now);
   return {
-    asset, entries, overwrite, applied: plan.count,
+    asset, proposal,
     summary: { id: asset.id, name: asset.name, kind: asset.kind },
-    counts: { new: count('new'), overwrite: count('overwrite'), skip: count('skip'), invalid: count('invalid') },
-    rows: plan.checks.map(previewRow),
+    counts: { ...proposal.counts },
+    rows: proposal.rows.map(({ check }) => previewRow(check)),
   };
 }
 
@@ -192,23 +191,23 @@ function conflictError() {
 export async function addBalances({ db, userId }: Account, request: BalanceRequest, now = today()) {
   const stored = await loadLedger(db, userId);
   const preview = previewBalances(stored, request, now);
-  const { asset, counts, summary } = preview;
+  const { asset, counts, proposal, summary } = preview;
   if (!request.opslaan) {
     return { saved: false, post: summary, revisie: stored.revision, counts, rows: preview.rows };
   }
 
   if (request.revisie === undefined) { throw new Error('Geef bij opslaan de revisie uit de voorvertoning mee.'); }
   if (counts.invalid) {
-    const errors = preview.rows.filter(row => row.status === 'invalid').map(row => `${row.date}: ${row.error}`);
+    const errors = proposal.errors.map(error => formatBalanceError(error, 'iso'));
     throw new Error(`Er is niets opgeslagen, want ${counts.invalid === 1 ? 'één regel is' : counts.invalid + ' regels zijn'} ongeldig:\n` + errors.join('\n'));
   }
   if (request.revisie !== stored.revision) { throw conflictError(); }
   const outcome = { post: summary, added: counts.new, overwritten: counts.overwrite, skipped: counts.skip };
-  if (!preview.applied) {
+  if (!proposal.applied) {
     return { saved: false, revisie: stored.revision, ...outcome, latest: latestBalance(stored.data, asset.id) };
   }
 
-  const data = validate(addMeasurements(stored.data, asset.id, preview.entries, preview.overwrite, now));
+  const data = saveBalances(proposal);
   let saved;
   try { saved = await saveLedger(db, userId, request.revisie, data); }
   catch (error) {

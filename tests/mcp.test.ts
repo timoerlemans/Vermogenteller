@@ -214,7 +214,14 @@ test('standen_toevoegen schrijft niets bij een conflict of een ongeldige regel',
   assert.equal(preview.counts.invalid, 3);
   assert.deepEqual(preview.rows.filter(row => row.status === 'invalid').map(row => row.error),
     ['Deze datum ligt in de toekomst.', 'Ongeldig bedrag.', 'Deze datum komt vaker voor.']);
-  await assert.rejects(addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 }, now), /niets opgeslagen.*3 regels.*toekomst.*bedrag.*vaker/s);
+  await assert.rejects(addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 }, now), {
+    message: [
+      'Er is niets opgeslagen, want 3 regels zijn ongeldig:',
+      '2027-01-31: Deze datum ligt in de toekomst.',
+      '2026-05-31: Ongeldig bedrag.',
+      '2026-04-30: Deze datum komt vaker voor.',
+    ].join('\n'),
+  });
 
   const debt = await addBalances(ann, { post: 'loan', standen: [{ datum: '2026-04-30', centen: -5 }] }, now);
   assert.match(String(debt.rows[0].error), /positief/);
