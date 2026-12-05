@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Building2, CircleDollarSign, House, Landmark, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { type Asset, type Kind } from './ledger.ts';
 
@@ -45,10 +45,18 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Er is iets misgegaan.';
 }
 
-/** Tells the app whether a form holds unsaved changes, and that it no longer does once the form goes away. */
-export function useReportUnsaved(unsaved: boolean, report: (unsaved: boolean) => void) {
+/** Receives from the current screen whether it holds unsaved changes; the app provides it. */
+export const UnsavedReport = createContext<(unsaved: boolean) => void>(() => {});
+
+/**
+ * Tells the app whether a form holds unsaved changes, and that it no longer does once the form goes away.
+ * Returns a function that marks the form as saved right away, for a form that navigates away after saving.
+ */
+export function useReportUnsaved(unsaved: boolean) {
+  const report = useContext(UnsavedReport);
   useEffect(() => { report(unsaved); }, [unsaved, report]);
   useEffect(() => () => report(false), [report]);
+  return useCallback(() => report(false), [report]);
 }
 
 /** A short-lived status message that disappears by itself. */

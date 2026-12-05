@@ -89,31 +89,30 @@ function ContributionField({ field, debt = false, onChange }: {
   </div>;
 }
 
-export function Update({ data, date, setDate, save, add, complete, reportUnsaved }: {
+export function Update({ data, date, setDate, save, add, complete }: {
   data: Ledger; date: string; setDate: (date: string) => void; save: Save; add: () => void; complete: () => void;
-  reportUnsaved: (unsaved: boolean) => void;
 }) {
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
       {data.assets.length > 0 && <label className="date-control"><span>Peildatum</span><input type="date" value={date} max={today()}
         onChange={event => { if (event.target.value && event.target.validity.valid) { setDate(event.target.value); } }} /></label>}
     </div>
-    {data.assets.length ? <UpdateForm key={date} data={data} date={date} save={save} complete={complete} reportUnsaved={reportUnsaved} />
+    {data.assets.length ? <UpdateForm key={date} data={data} date={date} save={save} complete={complete} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
         Daarna kun je op elke peildatum een stand vastleggen.
       </Empty>}
   </>;
 }
 
-function UpdateForm({ data, date, save, complete, reportUnsaved }: {
-  data: Ledger; date: string; save: Save; complete: () => void; reportUnsaved: (unsaved: boolean) => void;
-}) {
+function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string; save: Save; complete: () => void }) {
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
-  const [note, setNote] = useState(() => noteOn(data, date));
+  // The note as the form started with it; a note changed elsewhere (after a save conflict) does not count as input.
+  const [startNote] = useState(() => noteOn(data, date));
+  const [note, setNote] = useState(startNote);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const plan = planUpdate(data, date, drafts, note);
-  useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== noteOn(data, date), reportUnsaved);
+  const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
 
   function changeDraft(assetId: string, patch: EntryDraft) {
     setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }));
@@ -125,6 +124,7 @@ function UpdateForm({ data, date, save, complete, reportUnsaved }: {
     setBusy(true);
     try {
       await save(plan.apply(), 'Standen opgeslagen.');
+      markSaved();
       complete();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }

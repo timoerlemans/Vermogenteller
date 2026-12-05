@@ -9,7 +9,7 @@ import { today, type Ledger } from './ledger.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
-import { useToast } from './ui.tsx';
+import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import './styles.css';
 
@@ -66,7 +66,6 @@ function App() {
 
   async function save(data: Ledger, notice: string) {
     await ledger.save(data);
-    unsaved.current = false;
     setMessage(notice);
   }
 
@@ -92,7 +91,7 @@ function App() {
         <Brand size={20} className="brand mobile-brand" />
         <span className={error ? 'status-pill offline' : 'status-pill'}><i />{error ? 'Niet verbonden' : 'Online opgeslagen'}</span>
       </header>
-      <main id="inhoud" tabIndex={-1}>
+      <UnsavedReport.Provider value={reportUnsaved}><main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
           <button className="text-button" onClick={() => personal()}>Start je administratie <ArrowRight size={16} /></button>
         </div>}
@@ -106,12 +105,12 @@ function App() {
           : route === 'bezittingen' ? <Assets data={own ? state.data : example} add={begin}
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
-            save={save} add={begin} reportUnsaved={reportUnsaved} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
-          : <Settings key={settingsVersion} data={state.data} reportUnsaved={reportUnsaved}
+            save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
+          : <Settings key={settingsVersion} data={state.data}
             save={preferences => save({ ...state.data, preferences }, 'Voorkeuren opgeslagen.')}
             restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
             email={email} />}
-      </main>
+      </main></UnsavedReport.Provider>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
     {legacy && <MigrationDialog local={legacy} close={ledger.closeMigration} skip={ledger.skipMigration}

@@ -10,6 +10,12 @@ function goalDrafts(goals: Goal[]): GoalDraft[] {
   return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));
 }
 
+function sameGoals(a: GoalDraft[], b: GoalDraft[]) {
+  return a.length === b.length && a.every((goal, index) => goal.id === b[index].id && goal.name === b[index].name
+    && goal.amount === b[index].amount && goal.assetIds.length === b[index].assetIds.length
+    && goal.assetIds.every((id, at) => id === b[index].assetIds[at]));
+}
+
 function download(contents: string, filename: string, mimeType: string) {
   const url = URL.createObjectURL(new Blob([contents], { type: mimeType }));
   const link = document.createElement('a');
@@ -19,9 +25,8 @@ function download(contents: string, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function Settings({ data, save, restore, email, reportUnsaved }: {
+export function Settings({ data, save, restore, email }: {
   data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
-  reportUnsaved: (unsaved: boolean) => void;
 }) {
   const [rhythm, setRhythm] = useState(data.preferences.rhythm);
   const [chart, setChart] = useState(data.preferences.chart);
@@ -33,7 +38,7 @@ export function Settings({ data, save, restore, email, reportUnsaved }: {
   const [busy, setBusy] = useState(false);
   const saved = data.preferences;
   useReportUnsaved(rhythm !== saved.rhythm || chart !== saved.chart || includeDebtReturn !== saved.includeDebtReturn
-    || milestoneStep !== saved.milestoneStep || JSON.stringify(goals) !== JSON.stringify(goalDrafts(saved.goals)), reportUnsaved);
+    || milestoneStep !== saved.milestoneStep || !sameGoals(goals, goalDrafts(saved.goals)));
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
     setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));

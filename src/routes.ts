@@ -16,6 +16,11 @@ export function routeTitle(route: Route) {
   return routes.find(item => item.route === route)!.title;
 }
 
+/** Whether a move from current to next may go ahead; canLeave is only asked when the route really changes. */
+export function mayLeave(current: Route, next: Route, canLeave: () => boolean) {
+  return next === current || canLeave();
+}
+
 /**
  * The current hash route, and a function that navigates to another route and scrolls to the top.
  * canLeave is asked before the route changes, also for links and the back button; returning false keeps the current route.
@@ -23,8 +28,8 @@ export function routeTitle(route: Route) {
 export function useRoute(canLeave: () => boolean = () => true) {
   const [route, setRoute] = useState(() => routeFromHash(location.hash));
   const current = useRef(route);
-  const allowed = useRef(canLeave);
-  allowed.current = canLeave;
+  const latestCanLeave = useRef(canLeave);
+  latestCanLeave.current = canLeave;
 
   const show = useCallback((next: Route) => {
     current.current = next;
@@ -38,7 +43,7 @@ export function useRoute(canLeave: () => boolean = () => true) {
       if (next === current.current) {
         return;
       }
-      if (!allowed.current()) {
+      if (!mayLeave(current.current, next, latestCanLeave.current)) {
         // Put the address back without adding a history entry.
         history.replaceState(null, '', '#' + current.current);
         return;
@@ -50,12 +55,11 @@ export function useRoute(canLeave: () => boolean = () => true) {
   }, [show]);
 
   const navigate = useCallback((next: Route) => {
-    if (next !== current.current && !allowed.current()) {
-      return false;
+    if (!mayLeave(current.current, next, latestCanLeave.current)) {
+      return;
     }
     show(next);
     location.hash = next;
-    return true;
   }, [show]);
   return [route, navigate] as const;
 }

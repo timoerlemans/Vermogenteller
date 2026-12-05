@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromHash, routeTitle } from '../src/routes.ts';
+import { mayLeave, routeFromHash, routeTitle } from '../src/routes.ts';
 
 test('de hash bepaalt het scherm, met het overzicht als terugval', () => {
   assert.equal(routeFromHash('#bijwerken'), 'bijwerken');
@@ -8,4 +8,14 @@ test('de hash bepaalt het scherm, met het overzicht als terugval', () => {
   assert.equal(routeFromHash(''), 'overzicht');
   assert.equal(routeFromHash('#onbekend'), 'overzicht');
   assert.equal(routeTitle('bezittingen'), 'Bezittingen');
+});
+
+test('weggaan van een scherm vraagt alleen om bevestiging als het scherm echt wisselt', () => {
+  let asked = 0;
+  const refuse = () => { asked++; return false; };
+  assert.equal(mayLeave('bijwerken', 'bijwerken', refuse), true);
+  assert.equal(asked, 0);
+  assert.equal(mayLeave('bijwerken', 'overzicht', refuse), false);
+  assert.equal(asked, 1);
+  assert.equal(mayLeave('bijwerken', 'overzicht', () => true), true);
 });
