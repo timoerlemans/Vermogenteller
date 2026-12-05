@@ -105,15 +105,33 @@ export function useReportUnsaved(unsaved: boolean) {
   return useCallback(() => report(owner, false), [owner, report]);
 }
 
-/** A short-lived status message that disappears by itself. */
+export type Toast = { text: string; id: number };
+
+/**
+ * A short-lived status message that disappears by itself. Every call shows a new message with its own id,
+ * so the same text twice is announced again and stays for the full duration.
+ */
 export function useToast(duration = 3500) {
-  const [message, setMessage] = useState('');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const show = useCallback((text: string) => {
+    setToast(current => ({ text, id: (current?.id ?? 0) + 1 }));
+  }, []);
   useEffect(() => {
-    if (!message) {
+    if (!toast) {
       return;
     }
-    const timer = window.setTimeout(() => setMessage(''), duration);
+    const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
-  }, [message, duration]);
-  return [message, setMessage] as const;
+  }, [toast, duration]);
+  return [toast, show] as const;
+}
+
+/**
+ * The live region for toasts. It is always in the page, because screen readers often skip a live region that appears
+ * together with its text; a new key per message makes a repeated text a new announcement.
+ */
+export function ToastRegion({ toast }: { toast: Toast | null }) {
+  return <div className="toast-region" role="status">
+    {toast && <div className="toast" key={toast.id}>{toast.text}</div>}
+  </div>;
 }

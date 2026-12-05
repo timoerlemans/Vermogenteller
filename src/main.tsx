@@ -10,7 +10,7 @@ import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { needsOwnLedger, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
-import { UnsavedReport, useToast } from './ui.tsx';
+import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
 import type { LoadFailure } from './loadFailure.ts';
@@ -57,7 +57,7 @@ function App() {
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
   const [add, setAdd] = useState(false);
-  const [message, setMessage] = useToast();
+  const [toast, setMessage] = useToast();
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   function startOwn() {
@@ -160,7 +160,7 @@ function App() {
         makeOwn();
         setMessage('Lokale administratie overgezet.');
       }} />}
-    {message && <div className="toast" role="status">{message}</div>}
+    <ToastRegion toast={toast} />
   </div></UnsavedReport.Provider>;
 }
 
