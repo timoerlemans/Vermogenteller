@@ -53,6 +53,13 @@ Nieuwe Zero Trust-organisaties laten standaard alleen inloggen met een Cloudflar
 
 De app hoeft hiervoor niet aangepast te worden: de Worker controleert alleen het Access-token en haalt daar het e-mailadres uit. Een administratie hoort bij een e-mailadres, ongeacht hoofdletters. Wie eerst met een code inlogt en later met Google op hetzelfde adres, komt dus in dezelfde administratie.
 
+Daardoor is een administratie zo veilig als de zwakste inlogmethode die aanstaat. Met de e-mailcode is toegang tot de mailbox genoeg, ook als iemand zelf altijd met Google of GitHub inlogt. Eis daarom een tweede factor in Access:
+
+1. Kies onder **Zero Trust → Access controls → Access settings → Allow multi-factor authentication (MFA)** de toegestane methodes, bijvoorbeeld een authenticator-app, een security key of biometrie (passkey).
+2. Zet in de Access-applicatie van Vermogenteller onder **Authentication → MFA** de MFA aan. Met **Use identity provider MFA** hoeft wie al 2FA bij Google of GitHub deed, niet opnieuw te bevestigen.
+
+Gebruikers koppelen hun tweede factor via `https://<team>.cloudflareaccess.com/AddMfaDevice`. Ook hiervoor hoeft de app niet aangepast te worden.
+
 Laat de policy alleen de e-mailadressen toe die de app mogen gebruiken. Bij de eerste keer inloggen maakt de Worker voor elk toegelaten adres automatisch een account aan. Met een policy voor iedereen kan dus elke bezoeker een account aanmaken en opslag gebruiken.
 
 ## MCP-server
