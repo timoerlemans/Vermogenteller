@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
-import { load, removeOfflineCache, SessionExpiredError, store } from './storage.ts';
+import { load, removeOfflineCache, SessionExpiredError, storeOrReload } from './storage.ts';
 import { errorText } from './ui.tsx';
 
 const modeKey = 'vermogenteller-mode';
@@ -58,7 +58,7 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   }, []);
 
   async function save(data: Ledger) {
-    setState(await store(state.revision, data));
+    setState(await storeOrReload(state.revision, data, setState));
   }
 
   async function migrate() {
