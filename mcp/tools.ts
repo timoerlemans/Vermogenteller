@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { addMeasurements, history, lifetimeReturn, monthlyReturns, planMeasurements, returns, snapshot, today, validate,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
@@ -75,6 +76,39 @@ function scope(userId: string) {
     ...userTables.map(table => `${table} AS (SELECT * FROM main.${table} WHERE user_id = ${id})`)].join(', ');
 }
 
+// The core check is a write transaction (Transaction with p2 other than 0) or a cursor opened for writing;
+// the other opcodes change the schema or the file. Insert and Delete are left out: a recursive CTE or DISTINCT
+// also uses them, on a temporary table, and they never touch a real table without OpenWrite.
+const writeOpcodes = new Set(['OpenWrite', 'SqlExec', 'Clear', 'Destroy', 'CreateBtree',
+  'DropTable', 'DropIndex', 'DropTrigger', 'ParseSchema', 'SetCookie', 'Vacuum', 'IncrVacuum', 'JournalMode', 'VUpdate', 'VCreate', 'VDestroy']);
+let shadow: DatabaseSync | undefined;
+
+/**
+ * Lets SQLite itself compile the query against an empty copy of the schema and rejects it if the program writes.
+ * This backs up the denylist, which is the only barrier on the remote D1 that Wrangler opens with full rights.
+ */
+export function assertReadOnly(query: string) {
+  if (!shadow) {
+    shadow = new DatabaseSync(':memory:');
+    shadow.exec(schema());
+    shadow.exec('PRAGMA query_only = 1');
+  }
+  const text = 'EXPLAIN ' + query;
+  let statement;
+  try { statement = shadow.prepare(text); }
+  catch (error) {
+    throw new Error('De query is ongeldig volgens de lokale controle van het schema: ' + (error instanceof Error ? error.message : String(error)));
+  }
+  // prepare compiles only the first statement and ignores the rest, so anything after it is refused here.
+  if (text.slice(statement.sourceSQL.length).trim()) {
+    throw new Error('De SQL-tool mag alleen lezen, en maar één query tegelijk uitvoeren.');
+  }
+  const program = statement.all() as { opcode: string; p2: number }[];
+  if (program.some(step => writeOpcodes.has(step.opcode) || (step.opcode === 'Transaction' && step.p2 !== 0))) {
+    throw new Error('De SQL-tool mag alleen lezen.');
+  }
+}
+
 /** Runs a single read-only query that only sees the data of the current user. */
 export async function sql({ db, userId }: Account, text: string) {
   const query = text.trim().replace(/;\s*$/, '');
@@ -89,6 +123,7 @@ export async function sql({ db, userId }: Account, text: string) {
   const scoped = lead
     ? `WITH ${lead[1] ? 'RECURSIVE ' : ''}${scope(userId)}, ${query.slice(lead[0].length)}`
     : `WITH ${scope(userId)}\n${query}`;
+  assertReadOnly(scoped);
   const rows = await db.query(scoped);
   return { rows: rows.slice(0, maxRows), truncated: rows.length > maxRows };
 }
