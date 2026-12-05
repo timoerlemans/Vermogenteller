@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
@@ -122,17 +122,23 @@ export function Settings({ data, save, restore, email }: {
         <button className="button secondary left" onClick={() => setMode('csv')}><Upload size={18} /> CSV importeren</button>
       </section>
     </div>
-    {mode === 'export' && <Dialog title="Versleutelde back-up maken" onClose={() => setMode(null)}><BackupForm data={data} onDone={() => setMode(null)} /></Dialog>}
+    {mode === 'export' && <ExportDialog data={data} close={() => setMode(null)} />}
     {(mode === 'restore' || mode === 'csv') && <RestoreDialog data={data} restore={restore} csvImport={mode === 'csv'} close={() => setMode(null)} />}
   </>;
 }
 
-function BackupForm({ data, onDone }: { data: Ledger; onDone?: () => void }) {
+function ExportDialog({ data, close }: { data: Ledger; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return <Dialog title="Versleutelde back-up maken" onClose={close} busy={busy}><BackupForm data={data} onDone={close} onBusy={setBusy} /></Dialog>;
+}
+
+function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => void; onBusy?: (busy: boolean) => void }) {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -193,14 +199,14 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   }
 
   const diff = preview ? changes(data, preview) : [];
-  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close}>
+  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy}>
     {preview ? <div className="form-stack">
       <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
       {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
         : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
       {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
       <details className="restore-backup"><summary>Maak eerst een back-up van de huidige administratie</summary><BackupForm data={data} /></details>
-      <div className="form-actions"><button className="button secondary" onClick={close}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy}>Annuleren</button>
         <button className="button primary" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
     </div> : <form className="form-stack" onSubmit={check}>
       {csvImport ? <>

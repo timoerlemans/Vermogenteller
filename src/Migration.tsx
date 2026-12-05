@@ -15,7 +15,7 @@ export function MigrationDialog({ local, migrate, skip, close }: {
     catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
-  return <Dialog title="Lokale administratie overzetten" onClose={close}>
+  return <Dialog title="Lokale administratie overzetten" onClose={close} busy={busy}>
     <div className="form-stack">
       <p>In deze browser staat nog een administratie met {local.assets.length} posten en {local.measurements.length} metingen. Je online administratie is nog leeg. Zet de lokale gegevens over om ze op elk apparaat te kunnen gebruiken.</p>
       <ul className="restore-diff">{changes(blank(), local).map((row, index) => <li key={index}>{row}</li>)}</ul>

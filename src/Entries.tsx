@@ -56,7 +56,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
     finally { setBusy(false); }
   }
 
-  return <Dialog title="Post toevoegen" onClose={onClose}>
+  return <Dialog title="Post toevoegen" onClose={onClose} busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <label className="field">Naam<input value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder="Bijvoorbeeld Spaarrekening" autoFocus required /></label>
       <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(undefined); }} />
@@ -65,7 +65,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
       <label className="field">Datum beginstand<input type="date" value={date} max={today()} onChange={event => setDate(event.target.value)} required /></label>
       <Amount label={isDebt(kind) ? 'Openstaande schuld' : 'Beginstand'} value={balance} onChange={setBalance} required />
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
         <button className="button primary" disabled={busy}><Plus size={17} /> Toevoegen</button></div>
     </form>
   </Dialog>;
@@ -286,7 +286,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
     finally { setBusy(false); }
   }
 
-  return <Dialog title={'Standen invoeren voor ' + asset.name} onClose={onClose} wide>
+  return <Dialog title={'Standen invoeren voor ' + asset.name} onClose={onClose} wide busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <label className="field">Standen<textarea value={text} rows={7} autoFocus spellCheck={false}
         onChange={event => { setText(event.target.value); setError(''); }}
@@ -319,7 +319,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
       {problems > 0 && <p className="error" role="alert">{problems === 1 ? '1 regel is' : problems + ' regels zijn'} ongeldig. Pas ze aan voordat je opslaat.</p>}
       {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
         <button className="button primary" disabled={busy || problems > 0 || !plan.count}><Check size={17} />
           {plan.count ? (plan.count === 1 ? '1 stand opslaan' : plan.count + ' standen opslaan') : 'Opslaan'}</button></div>
     </form>
@@ -345,13 +345,13 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
     finally { setBusy(false); }
   }
 
-  return <Dialog title="Peildatum wijzigen" onClose={onClose}>
+  return <Dialog title="Peildatum wijzigen" onClose={onClose} busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <p><strong>{asset.name}</strong> · {euros(point.cents)}</p>
       <label className="field">Nieuwe peildatum<input type="date" value={date} max={today()} autoFocus required
         onChange={event => { setDate(event.target.value); setError(''); }} /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
         <button className="button primary" disabled={busy || !date || date === point.date}><Check size={17} /> Opslaan</button></div>
     </form>
   </Dialog>;
@@ -421,7 +421,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
 
   if (deleting) {
     const impact = deleteImpact(data, asset.id);
-    return <Dialog title={asset.name + ' verwijderen'} onClose={onClose}>
+    return <Dialog title={asset.name + ' verwijderen'} onClose={onClose} busy={busy}>
       <div className="form-stack">
         <p>Je verwijdert <strong>{asset.name}</strong> met {impact.measurements === 1 ? '1 stand' : impact.measurements + ' standen'}
           {impact.contributions > 0 && <> en {impact.contributions === 1 ? '1 inlegperiode' : impact.contributions + ' inlegperiodes'}</>}.
@@ -430,14 +430,14 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         {impact.dropped.length > 0 && <p>{impact.dropped.length === 1 ? 'Het spaardoel' : 'De spaardoelen'} {impact.dropped.join(', ')} {impact.dropped.length === 1 ? 'vervalt' : 'vervallen'}, omdat er geen posten meer in zitten.</p>}
         <p className="field-note">Wil je de historie bewaren? Sluit de post dan in plaats van hem te verwijderen.</p>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="form-actions"><button type="button" className="button secondary" onClick={() => setDeleting(false)}>Terug</button>
+        <div className="form-actions"><button type="button" className="button secondary" onClick={() => setDeleting(false)} disabled={busy}>Terug</button>
           <button type="button" className="button danger" disabled={busy} onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
             <Trash2 size={17} /> Definitief verwijderen</button></div>
       </div>
     </Dialog>;
   }
 
-  return <Dialog title="Post bewerken" onClose={onClose}>
+  return <Dialog title="Post bewerken" onClose={onClose} busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <label className="field">Naam<input value={name} maxLength={80} required onChange={event => { setName(event.target.value); setError(''); }} /></label>
       <div className="color-field"><label className="field">Kleur<input type="color" value={color ?? colors[kind]}
@@ -451,7 +451,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions dialog-split">
         <button type="button" className="text-button danger-text" onClick={() => { setDeleting(true); setError(''); }}><Trash2 size={16} /> Verwijderen</button>
-        <span><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+        <span><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
           <button className="button primary" disabled={busy || unchanged}><Check size={17} /> Opslaan</button></span></div>
     </form>
   </Dialog>;
@@ -486,7 +486,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
 
   const { latest, recipient } = plan;
   if (!latest) { return null; }
-  return <Dialog title={asset.name + ' sluiten'} onClose={onClose}>
+  return <Dialog title={asset.name + ' sluiten'} onClose={onClose} busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <p>De laatst bekende stand is <strong>{euros(latest.cents)}</strong> op {dateLabel(latest.date)}.</p>
       <label className="field">Sluitingsdatum<input type="date" value={date} min={latest.date} max={today()}
@@ -503,7 +503,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       {recipient && <><Amount label={'Nieuw saldo van ' + recipient.asset.name} value={balance} onChange={setBalance} required />
         <ContributionField field={recipient.contribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose}>Annuleren</button>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
         <button className="button primary" disabled={busy || plan.hasSplitError}>Post sluiten</button></div>
     </form>
   </Dialog>;
