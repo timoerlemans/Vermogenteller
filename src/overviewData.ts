@@ -77,6 +77,12 @@ function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string
   return peak;
 }
 
+/** The first balance date of the posts of the given kinds, up to the given date. */
+function firstBalance(data: Ledger, include: (kind: Kind) => boolean, date: string) {
+  const ids = new Set(data.assets.filter(asset => include(asset.kind)).map(asset => asset.id));
+  return data.measurements.filter(row => ids.has(row.assetId) && row.date <= date).map(row => row.date).sort()[0];
+}
+
 /** Everything the overview shows; the debt chart has its own period, which defaults to the period of the other charts. */
 export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string, debtRange: OverviewRange = range) {
   const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
@@ -101,21 +107,29 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct, investments };
     return { date: point, ...series };
   });
+  // Each debt series starts at the first balance of its own posts, so a mortgage taken out later does not start at zero.
+  const debtStart: Record<DebtSeries, string | undefined> = {
+    debt: firstBalance(data, kind => isDebt(kind), date),
+    loans: firstBalance(data, kind => kind === 'debt', date),
+    mortgage: firstBalance(data, kind => kind === 'mortgage', date),
+  };
   const debtChart = dates.filter(point => point >= debtFrom).map(point => {
     const values = snapshot(data, point);
     const mortgage = values.rows.filter(row => row.kind === 'mortgage').reduce((sum, row) => sum + row.cents, 0);
-    const debts: Record<DebtSeries, number> = { debt: values.debts, loans: values.debts - mortgage, mortgage };
+    const amounts: Record<DebtSeries, number> = { debt: values.debts, loans: values.debts - mortgage, mortgage };
+    const debts = Object.fromEntries(debtSeriesKeys.map(key => [key, debtStart[key] !== undefined && point >= debtStart[key] ? amounts[key] : null])) as Record<DebtSeries, number | null>;
     return { date: point, ...debts };
   });
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
     .filter(row => row.date >= from && row.date <= date)
     .map(row => ({ date: row.date, balance: row.cents })) : [];
-  const first = debtChart[0];
-  const last = debtChart.at(-1);
-  const debtChange = first && last && debtChart.length > 1 ? {
-    from: first.date, debt: last.debt - first.debt, loans: last.loans - first.loans, mortgage: last.mortgage - first.mortgage,
-  } : null;
+  const debtChange = Object.fromEntries(debtSeriesKeys.map(key => {
+    const shown = debtChart.filter(row => row[key] !== null);
+    const first = shown[0];
+    const last = shown.at(-1);
+    return [key, first && last && shown.length > 1 ? { from: first.date, cents: last[key]! - first[key]! } : null];
+  })) as Record<DebtSeries, { from: string; cents: number } | null>;
 
   const goals = data.preferences.goals.map(goal => {
     const assets = data.assets.filter(row => goal.assetIds.includes(row.id));

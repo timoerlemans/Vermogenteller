@@ -142,11 +142,12 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   const shownLabel = chartSeriesLabels[shownSeries];
   const view = deriveOverview(data, date, range, trendAsset, debtRange);
   const shortDate = (date: string) => chartLabel(date, range);
-  const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows, debtChange } = view;
+  const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows } = view;
   const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
   const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
-  const debtChart = view.debtChart.map(row => ({ ...row, label: chartLabel(row.date, debtRange) }));
   const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
+  const debtChart = view.debtChart.filter(row => row[debtSeries] !== null).map(row => ({ ...row, label: chartLabel(row.date, debtRange) }));
+  const debtChange = view.debtChange[debtSeries];
   const debtLabel = debtSeriesLabels[debtSeries];
 
   if (!data.assets.length) { return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
@@ -326,7 +327,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange[debtSeries])} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
+          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
