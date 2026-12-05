@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mayLeave, needsOwnLedger, routeFromHash, routeTitle } from '../src/routes.ts';
+import { mayLeave, needsOwnLedger, pageTitle, routeFromHash, routeTitle } from '../src/routes.ts';
 
 test('de hash bepaalt het scherm, met het overzicht als terugval', () => {
   assert.equal(routeFromHash('#bijwerken'), 'bijwerken');
@@ -31,4 +31,9 @@ test('alleen bijwerken en instellingen vragen een eigen administratie', () => {
   assert.equal(needsOwnLedger('instellingen'), true);
   assert.equal(needsOwnLedger('overzicht'), false);
   assert.equal(needsOwnLedger('bezittingen'), false);
+});
+
+test('de tabtitel noemt de pagina en de app', () => {
+  assert.equal(pageTitle('bijwerken'), 'Bijwerken · Vermogenteller');
+  assert.equal(pageTitle('overzicht'), 'Overzicht · Vermogenteller');
 });
