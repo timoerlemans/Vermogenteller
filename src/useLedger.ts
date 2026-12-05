@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, storeOrReload } from './storage.ts';
+import { noSaves, saveFinished, saveStarted, saveStatus, type SaveProgress } from './saveStatus.ts';
 import { errorText } from './ui.tsx';
 
 const modeKey = 'vermogenteller-mode';
@@ -24,12 +25,15 @@ export function useMode() {
  * Loads the ledger of the logged-in user from the server and saves changes back.
  * Also offers to migrate a ledger that this browser still holds from before the move to the server.
  */
-export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
+export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: Stored): void }) {
   const [state, setState] = useState<Stored>({ revision: 0, data: blank() });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [legacy, setLegacy] = useState<Ledger | null>(null);
+  const [progress, setProgress] = useState<SaveProgress>(noSaves);
+  const saveCount = useRef(0);
+  const status = saveStatus({ loading, loadError: Boolean(error), own, saving: progress.running > 0, saveFailed: progress.failed });
 
   useEffect(() => {
     load().then(({ email, ...stored }) => {
@@ -48,7 +52,16 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
   }, []);
 
   async function save(data: Ledger) {
-    setState(await storeOrReload(state.revision, data, setState));
+    const id = ++saveCount.current;
+    setProgress(progress => saveStarted(progress, id));
+    try {
+      setState(await storeOrReload(state.revision, data, setState));
+      setProgress(progress => saveFinished(progress, id, true));
+    } catch (failure) {
+      // A conflict counts as failed too: the newest version is loaded, but the input is not saved yet.
+      setProgress(progress => saveFinished(progress, id, false));
+      throw failure;
+    }
   }
 
   async function migrate() {
@@ -66,5 +79,5 @@ export function useLedger({ onLoaded }: { onLoaded(stored: Stored): void }) {
     setLegacy(null);
   }
 
-  return { state, loading, error, email, legacy, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
+  return { state, loading, error, email, legacy, status, save, migrate, skipMigration, closeMigration: () => setLegacy(null) };
 }

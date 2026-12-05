@@ -11,6 +11,7 @@ import { routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
+import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
 import './styles.css';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
@@ -31,12 +32,12 @@ function App() {
   }, []);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
-  const ledger = useLedger({ onLoaded: stored => {
+  const ledger = useLedger({ own, onLoaded: stored => {
     if (stored.revision > 0) {
       makeOwn();
     }
   } });
-  const { state, loading, error, email, legacy } = ledger;
+  const { state, loading, error, email, legacy, status } = ledger;
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -83,13 +84,13 @@ function App() {
 
   return <div className="shell">
     <a className="skip-link" href="#inhoud" onClick={event => { event.preventDefault(); document.getElementById('inhoud')?.focus(); }}>Naar inhoud</a>
-    <Sidebar route={route} email={email} intercept={intercept} />
+    <Sidebar route={route} email={email} status={status} intercept={intercept} />
 
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb"><span>Mijn vermogen</span><span className="crumb-divider">/</span><b>{routeTitle(route)}</b></div>
         <Brand size={20} className="brand mobile-brand" />
-        <span className={error ? 'status-pill offline' : 'status-pill'}><i />{error ? 'Niet verbonden' : 'Online opgeslagen'}</span>
+        <span className={'status-pill ' + saveStatusTone[status]}><i />{saveStatusLabels[status]}</span>
       </header>
       <UnsavedReport.Provider value={reportUnsaved}><main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
