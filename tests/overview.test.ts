@@ -254,16 +254,17 @@ test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide 
   assert.equal(deriveOverview(withLoan, '2025-12-31', 3, '').hasLoansAndMortgage, false);
 });
 
-test('een hypotheek die later begint, start in de schuldgrafiek bij zijn eerste stand en niet op nul', () => {
+test('een hypotheek die later begint, start in de schuldgrafiek bij zijn eerste stand en beide reeksen samen beginnen pas als ze er allebei zijn', () => {
   const withLoan = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2018-05-01', 12_000);
   const both = addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2018-05-11', 200_000);
   const data = applyRound(both, '2018-06-30', [{ assetId: 'loan', cents: 11_000 }, { assetId: 'mortgage', cents: 199_000 }]);
   const view = deriveOverview(data, '2018-06-30', 'all', '');
   assert.deepEqual(view.debtChart, [
-    { date: '2018-05-01', debt: 12_000, loans: 12_000, mortgage: null },
+    { date: '2018-05-01', debt: null, loans: 12_000, mortgage: null },
     { date: '2018-05-11', debt: 212_000, loans: 12_000, mortgage: 200_000 },
     { date: '2018-06-30', debt: 210_000, loans: 11_000, mortgage: 199_000 },
   ]);
+  assert.deepEqual(view.debtChange.debt, { from: '2018-05-11', cents: -2_000 });
   assert.deepEqual(view.debtChange.mortgage, { from: '2018-05-11', cents: -1_000 });
   assert.deepEqual(view.debtChange.loans, { from: '2018-05-01', cents: -1_000 });
 });

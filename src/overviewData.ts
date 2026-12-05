@@ -108,10 +108,13 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     return { date: point, ...series };
   });
   // Each debt series starts at the first balance of its own posts, so a mortgage taken out later does not start at zero.
+  // Both together starts once loans and mortgage both have a balance, so the mortgage does not show as a jump from the loans alone.
+  const loansStart = firstBalance(data, kind => kind === 'debt', date);
+  const mortgageStart = firstBalance(data, kind => kind === 'mortgage', date);
   const debtStart: Record<DebtSeries, string | undefined> = {
-    debt: firstBalance(data, kind => isDebt(kind), date),
-    loans: firstBalance(data, kind => kind === 'debt', date),
-    mortgage: firstBalance(data, kind => kind === 'mortgage', date),
+    debt: loansStart && mortgageStart ? (loansStart > mortgageStart ? loansStart : mortgageStart) : loansStart ?? mortgageStart,
+    loans: loansStart,
+    mortgage: mortgageStart,
   };
   const debtChart = dates.filter(point => point >= debtFrom).map(point => {
     const values = snapshot(data, point);
