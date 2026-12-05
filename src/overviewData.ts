@@ -1,6 +1,6 @@
 import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts';
 
-export const overviewRanges = [3, 6, 12, 'all'] as const;
+export const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
 /** Reads a stored chart period back, falling back to the given period for anything unknown. */
 export function rangeOf(value: string | null, fallback: OverviewRange): OverviewRange {
@@ -10,7 +10,7 @@ const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 
 /** The axis label of a date or month: the short month, with the year for periods of a year or longer, like "jan '24". */
 export function chartLabel(date: string, range: OverviewRange) {
   const month = monthLabel.format(new Date(date.slice(0, 7) + '-01T00:00:00Z')).replace('.', '');
-  return range === 12 || range === 'all' ? month + " '" + date.slice(2, 4) : month;
+  return range !== 3 && range !== 6 ? month + " '" + date.slice(2, 4) : month;
 }
 /** The values the wealth chart can show; each is a field of every point in `deriveOverview(...).chart`. */
 export const chartSeriesKeys = ['total', 'liquid', 'direct', 'investments'] as const;

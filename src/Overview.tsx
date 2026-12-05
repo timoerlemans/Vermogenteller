@@ -14,6 +14,8 @@ const ranges = [
   { value: 3, label: '3 maanden', short: '3M' },
   { value: 6, label: '6 maanden', short: '6M' },
   { value: 12, label: '1 jaar', short: '1J' },
+  { value: 36, label: '3 jaar', short: '3J' },
+  { value: 60, label: '5 jaar', short: '5J' },
   { value: 'all', label: 'Alles', short: 'Alles' },
 ] as const;
 // The names match the summary cards; the colors match their icons.

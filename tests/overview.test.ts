@@ -276,6 +276,16 @@ test('een opgeslagen schuldreeks wordt teruggelezen en valt anders terug op beid
   assert.equal(debtSeriesOf('total'), 'debt');
 });
 
+test('de periodes van drie en vijf jaar tellen terug vanaf de maand van de peildatum', () => {
+  let data = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2020-12-31', 9_000);
+  for (const [date, cents] of [['2021-12-31', 8_000], ['2023-01-31', 7_000], ['2023-12-31', 6_000], ['2025-12-31', 5_000]] as const) {
+    data = applyRound(data, date, [{ assetId: 'loan', cents }]);
+  }
+  assert.deepEqual(deriveOverview(data, '2025-12-31', 36, '').chart.map(row => row.date), ['2023-01-31', '2023-12-31', '2025-12-31']);
+  assert.deepEqual(deriveOverview(data, '2025-12-31', 60, '').chart.map(row => row.date), ['2021-12-31', '2023-01-31', '2023-12-31', '2025-12-31']);
+  assert.deepEqual(deriveOverview(data, '2025-12-31', 12, '', 36).debtChart.map(row => row.date), ['2023-01-31', '2023-12-31', '2025-12-31']);
+});
+
 test('de schuldgrafiek heeft een eigen periode, los van de vermogensgrafiek', () => {
   const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2024-01-31', 5_000);
   const data = applyRound(applyRound(start, '2025-06-30', [{ assetId: 'loan', cents: 4_000 }]), '2026-01-31', [{ assetId: 'loan', cents: 3_000 }]);
@@ -290,6 +300,8 @@ test('de schuldgrafiek heeft een eigen periode, los van de vermogensgrafiek', ()
 test('een opgeslagen grafiekperiode wordt teruggelezen en valt anders terug op de standaard', () => {
   assert.equal(rangeOf('3', 12), 3);
   assert.equal(rangeOf('all', 12), 'all');
+  assert.equal(rangeOf('36', 12), 36);
+  assert.equal(rangeOf('60', 12), 60);
   assert.equal(rangeOf(null, 12), 12);
   assert.equal(rangeOf('24', 'all'), 'all');
 });
@@ -298,6 +310,8 @@ test('de as toont het jaar bij een periode van een jaar of langer', () => {
   assert.equal(chartLabel('2024-01-31', 3), 'jan');
   assert.equal(chartLabel('2024-01-31', 6), 'jan');
   assert.equal(chartLabel('2024-01-31', 12), "jan '24");
+  assert.equal(chartLabel('2024-01-31', 36), "jan '24");
+  assert.equal(chartLabel('2024-01-31', 60), "jan '24");
   assert.equal(chartLabel('2018-12', 'all'), "dec '18");
 });
 
