@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { blank, today, type Ledger, type Stored } from './ledger.ts';
 import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
-import { load, removeOfflineCache, store } from './storage.ts';
+import { load, removeOfflineCache, storeOrReload } from './storage.ts';
 import { noSaves, saveFinished, saveStarted, saveStatus, type SaveProgress } from './saveStatus.ts';
 import { errorText } from './ui.tsx';
 
@@ -55,9 +55,10 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     const id = ++saveCount.current;
     setProgress(progress => saveStarted(progress, id));
     try {
-      setState(await store(state.revision, data));
+      setState(await storeOrReload(state.revision, data, setState));
       setProgress(progress => saveFinished(progress, id, true));
     } catch (failure) {
+      // A conflict counts as failed too: the newest version is loaded, but the input is not saved yet.
       setProgress(progress => saveFinished(progress, id, false));
       throw failure;
     }

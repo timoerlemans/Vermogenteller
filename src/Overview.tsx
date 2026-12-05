@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
 import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
@@ -9,7 +10,7 @@ import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
 const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100);
-const chartTip = (value: number, name: string) => [euros(value), name];
+const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
 const ranges = [
   { value: 3, label: '3 maanden', short: '3M' },
   { value: 6, label: '6 maanden', short: '6M' },

@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
+import { AssetIcon, assetColor, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -92,24 +92,31 @@ function ContributionField({ field, debt = false, onChange }: {
 export function Update({ data, date, setDate, save, add, complete }: {
   data: Ledger; date: string; setDate: (date: string) => void; save: Save; add: () => void; complete: () => void;
 }) {
+  // Kept here so that typed balances survive a change of the measurement date.
+  const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
       {data.assets.length > 0 && <label className="date-control"><span>Peildatum</span><input type="date" value={date} max={today()}
         onChange={event => { if (event.target.value && event.target.validity.valid) { setDate(event.target.value); } }} /></label>}
     </div>
-    {data.assets.length ? <UpdateForm key={date} data={data} date={date} save={save} complete={complete} />
+    {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts} save={save} complete={complete} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
         Daarna kun je op elke peildatum een stand vastleggen.
       </Empty>}
   </>;
 }
 
-function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string; save: Save; complete: () => void }) {
-  const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
-  const [note, setNote] = useState(() => noteOn(data, date));
+function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
+  data: Ledger; date: string; save: Save; complete: () => void;
+  drafts: Record<string, EntryDraft>; setDrafts: Dispatch<SetStateAction<Record<string, EntryDraft>>>;
+}) {
+  // The note as the form started with it; a note changed elsewhere (after a save conflict) does not count as input.
+  const [startNote] = useState(() => noteOn(data, date));
+  const [note, setNote] = useState(startNote);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const plan = planUpdate(data, date, drafts, note);
+  const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
 
   function changeDraft(assetId: string, patch: EntryDraft) {
     setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }));
@@ -121,6 +128,7 @@ function UpdateForm({ data, date, save, complete }: { data: Ledger; date: string
     setBusy(true);
     try {
       await save(plan.apply(), 'Standen opgeslagen.');
+      markSaved();
       complete();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
