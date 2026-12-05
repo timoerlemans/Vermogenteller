@@ -1,4 +1,5 @@
-import { activeOn, amortize, applyRound, type BalanceEntry, closeAsset, contributionEntry, debitDates, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger, type Measurement } from './ledger.ts';
+import { activeOn, applyRound, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
 export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string };
@@ -78,23 +79,6 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   return { field: { kind: 'input', draft, ...labels, split: { from, to, cents, ...result } }, read };
 }
 
-/** The balance and payments of a loan since the previous balance, when the user has not entered anything later yet. */
-function loanProposal(asset: Asset, date: string, points: Measurement[]) {
-  const previous = points.findLast(row => row.date < date);
-  if (!asset.loan || asset.closedOn || !isDate(date) || !previous || previous.cents <= 0 || points.some(row => row.date >= date)) { return; }
-  const result = amortize(asset.loan, previous, date);
-  if (!result.debits || !result.complete) { return; }
-  const last = debitDates(asset.loan, previous.date, date)[result.debits - 1];
-  const payment = asset.loan.terms.findLast(term => term.from <= last)!.payment;
-  return { ...result, payment };
-}
-
-/** Whether the monthly payment of this loan is debited on the date itself. */
-function isDebitDay(asset: Asset, date: string) {
-  // 'YYYY-MM-00' sorts before every day of the month, so this lists the debits of the month up to the date.
-  return !!asset.loan && isDate(date) && debitDates(asset.loan, date.slice(0, 8) + '00', date).at(-1) === date;
-}
-
 function splitError(field?: ContributionField) {
   return field?.kind === 'input' ? field.split?.error : undefined;
 }
@@ -109,7 +93,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const existing = points.find(row => row.date === date);
     const previous = points.findLast(row => row.date < date);
     const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined;
-    const proposal = loanProposal(asset, date, points);
+    const proposal = loanProposal(asset, points, date);
     const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : proposal ? inputCents(proposal.cents) : '');
     const contribution = planContribution(data, asset, date, draft?.contribution,
       { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
@@ -242,9 +226,4 @@ export function yearEndLines(first: number, last: number) {
     throw new Error('Kies een geldig beginjaar en eindjaar.');
   }
   return Array.from({ length: last - first + 1 }, (_, index) => '31-12-' + (first + index) + '\t').join('\n');
-}
-
-// Default start of a new loan: the asset's latest stand, so the first debit after it already has a term.
-export function loanStart(data: Ledger, assetId: string, date: string) {
-  return history(data, assetId).filter(row => row.date <= date).at(-1)?.date ?? date.slice(0, 8) + '01';
 }

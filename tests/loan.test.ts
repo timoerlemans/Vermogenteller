@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, amortize, blank, changeCategory, debitDates, parseRate, projectLoan, rateLabel, setLoan, validate, type Ledger, type Loan } from '../src/ledger.ts';
+import { addAsset, blank, changeCategory, inputCents, setLoan, validate, type Asset, type Ledger, type Measurement } from '../src/ledger.ts';
+import { isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft, type Loan } from '../src/loan.ts';
 
 function ledger(): Ledger {
   let data = blank();
@@ -38,7 +39,7 @@ test('validate weigert een ongeldige lening', () => {
     ['debt', { method: 'simple', debitDay: 0, terms: [term] }],
   ];
   for (const [assetId, value] of cases) {
-    assert.throws(() => validate(JSON.parse(JSON.stringify(withLoan(base, assetId, value)))), undefined, JSON.stringify(value));
+    assert.throws(() => validate(JSON.parse(JSON.stringify(withLoan(base, assetId, value)))), Error, JSON.stringify(value));
   }
   assert.throws(() => setLoan(base, 'cash', loan));
 });
@@ -49,73 +50,123 @@ test('een andere soort dan schuld haalt de lening weg', () => {
   assert.ok(changeCategory(data, 'debt', 'mortgage').assets.find(row => row.id === 'debt')?.loan);
 });
 
-test('parseRate leest procenten met komma of punt en weigert onzin', () => {
-  assert.equal(parseRate('3,875'), 3875);
-  assert.equal(parseRate('3.875'), 3875);
-  assert.equal(parseRate(' 4 '), 4000);
-  assert.equal(parseRate('0'), 0);
+test('het formulier leest procenten met komma of punt en weigert onzin', () => {
+  const draft = loanDraft(debt(), [], '2026-01-01');
+  const rateOf = (rate: string) => readDraft({ ...draft, enabled: true, terms: [{ from: '2026-01-01', rate, payment: '1000' }] })!.terms[0].rate;
+  assert.equal(rateOf('3,875'), 3875);
+  assert.equal(rateOf('3.875'), 3875);
+  assert.equal(rateOf(' 4 '), 4000);
+  assert.equal(rateOf('0'), 0);
   for (const raw of ['3,8755', '31', '-1', '', 'abc']) {
-    assert.throws(() => parseRate(raw), /Vul de rente in als percentage/, raw);
+    assert.throws(() => rateOf(raw), /Vul de rente in als percentage/, raw);
   }
   assert.equal(rateLabel(3875), '3,875%');
   assert.equal(rateLabel(4000), '4%');
   assert.equal(rateLabel(2330), '2,33%');
 });
 
+test('het formulier zet een lening heen en terug om zonder verlies', () => {
+  const sorted: Loan = { ...loan, terms: [...loan.terms].reverse() };
+  const draft = loanDraft(debt(sorted), [], '2026-12-02');
+  assert.deepEqual(draft.terms[0], { from: '2026-01-01', rate: '3,875', payment: inputCents(100_000) });
+  assert.equal(draft.enabled, true);
+  assert.deepEqual(readDraft(draft), sorted);
+  assert.equal(readDraft({ ...draft, enabled: false }), undefined);
+});
+
+test('een nieuwe lening geldt standaard vanaf de laatste stand tot vandaag, anders vanaf de eerste van de maand', () => {
+  const points = [point('2026-10-31', 1), point('2026-11-01', 1), point('2026-12-31', 1)];
+  const draft = loanDraft(debt(), points, '2026-12-02');
+  assert.deepEqual(draft, { enabled: false, method: 'nominal', debitDay: 0, terms: [{ from: '2026-11-01', rate: '', payment: '' }] });
+  assert.equal(loanDraft(debt(), [], '2026-12-02').terms[0].from, '2026-12-01');
+});
+
 const monthly: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 3875, payment: 100_000 }] };
 const start = { date: '2026-01-15', cents: 20_000_000 };
 
-test('afschrijfdata volgen de vaste dag en de laatste werkdag', () => {
-  assert.deepEqual(debitDates({ ...monthly, debitDay: 31 }, '2026-01-31', '2026-04-30'), ['2026-02-28', '2026-03-31', '2026-04-30']);
-  const lastWorkingDay = { ...monthly, debitDay: 0 };
-  assert.deepEqual(debitDates(lastWorkingDay, '2026-04-30', '2026-06-01'), ['2026-05-29']);
-  assert.deepEqual(debitDates(lastWorkingDay, '2026-05-29', '2026-05-31'), []);
+function debt(value?: Loan, extra: Partial<Asset> = {}): Asset {
+  return { id: 'debt', name: 'Lening', kind: 'debt', ...(value ? { loan: value } : {}), ...extra };
+}
+
+function point(date: string, cents: number): Measurement {
+  return { assetId: 'debt', date, cents };
+}
+
+test('de afschrijfdag volgt de vaste dag, afgekapt op het einde van de maand, of de laatste werkdag', () => {
+  const day31 = debt({ ...monthly, debitDay: 31 });
+  assert.equal(isDebitDay(day31, '2026-02-28'), true);
+  assert.equal(isDebitDay(day31, '2026-02-27'), false);
+  assert.equal(isDebitDay(day31, '2026-04-30'), true);
+  const lastWorkingDay = debt({ ...monthly, debitDay: 0 });
+  assert.equal(isDebitDay(lastWorkingDay, '2026-05-29'), true);
+  assert.equal(isDebitDay(lastWorkingDay, '2026-05-31'), false);
+  assert.equal(isDebitDay(debt(), '2026-05-29'), false);
+  assert.equal(isDebitDay(lastWorkingDay, 'geen datum'), false);
 });
 
 test('aflossing met jaarrente gedeeld door twaalf rekent op de cent', () => {
-  assert.deepEqual(amortize(monthly, start, '2026-03-01'), { cents: 19_929_052, paid: 200_000, debits: 2, complete: true });
+  assert.deepEqual(loanProposal(debt(monthly), [point(start.date, start.cents)], '2026-03-01'), { cents: 19_929_052, paid: 200_000, debits: 2, payment: 100_000 });
 });
 
 test('DUO rekent een samengestelde maandrente', () => {
   const duo: Loan = { method: 'effective', debitDay: 1, terms: [{ from: '2026-01-01', rate: 2330, payment: 0 }] };
-  const result = amortize(duo, { date: '2026-01-15', cents: 1_000_000 }, '2026-02-01');
-  assert.equal(result.cents, 1_001_921);
-  assert.equal(result.paid, 0);
+  assert.deepEqual(loanProposal(debt(duo), [point('2026-01-15', 1_000_000)], '2026-02-01'), { cents: 1_001_921, paid: 0, debits: 1, payment: 0 });
 });
 
 test('een nieuwe periode geldt vanaf haar ingangsdatum', () => {
-  const loan: Loan = { ...monthly, terms: [{ from: '2025-12-01', rate: 3875, payment: 100_000 }, { from: '2026-03-01', rate: 4500, payment: 110_000 }] };
-  assert.deepEqual(amortize(loan, { date: '2025-12-15', cents: 20_000_000 }, '2026-03-01'), { cents: 19_893_786, paid: 310_000, debits: 3, complete: true });
+  const value: Loan = { ...monthly, terms: [{ from: '2025-12-01', rate: 3875, payment: 100_000 }, { from: '2026-03-01', rate: 4500, payment: 110_000 }] };
+  assert.deepEqual(loanProposal(debt(value), [point('2025-12-15', 20_000_000)], '2026-03-01'), { cents: 19_893_786, paid: 310_000, debits: 3, payment: 110_000 });
 });
 
 test('de laatste termijn lost precies af', () => {
-  const loan: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 12_000, payment: 30_000 }] };
-  assert.deepEqual(amortize(loan, { date: '2026-01-15', cents: 50_000 }, '2026-06-01'), { cents: 0, paid: 50_705, debits: 2, paidOffOn: '2026-03-01', complete: true });
+  const value: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 12_000, payment: 30_000 }] };
+  assert.deepEqual(loanProposal(debt(value), [point('2026-01-15', 50_000)], '2026-06-01'), { cents: 0, paid: 50_705, debits: 2, payment: 30_000 });
+  assert.equal(loanOutlook(debt(value), [point('2026-01-15', 50_000)])?.paidOffOn, '2026-03-01');
 });
 
-test('zonder geldende periode stopt de berekening', () => {
-  const loan: Loan = { ...monthly, terms: [{ from: '2026-02-15', rate: 3875, payment: 100_000 }] };
-  const result = amortize(loan, start, '2026-03-01');
-  assert.equal(result.complete, false);
-  assert.equal(result.debits, 0);
+test('geen berekende stand zonder geldende periode, afschrijving, vorige stand, schuld of bij een latere stand', () => {
+  const points = [point(start.date, start.cents)];
+  assert.equal(loanProposal(debt({ ...monthly, terms: [{ from: '2026-02-15', rate: 3875, payment: 100_000 }] }), points, '2026-03-01'), undefined);
+  assert.equal(loanProposal(debt(monthly), points, '2026-01-20'), undefined);
+  assert.equal(loanProposal(debt(monthly), [], '2026-03-01'), undefined);
+  assert.equal(loanProposal(debt(monthly), [point(start.date, 0)], '2026-03-01'), undefined);
+  assert.equal(loanProposal(debt(monthly), [...points, point('2026-04-01', 1)], '2026-03-01'), undefined);
+  assert.equal(loanProposal(debt(monthly, { closedOn: '2026-02-01' }), points, '2026-03-01'), undefined);
+  assert.equal(loanProposal(debt(), points, '2026-03-01'), undefined);
 });
 
 test('een maandbedrag lager dan de rente laat de schuld groeien', () => {
-  const loan: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 6000, payment: 100 }] };
-  const from = { date: '2026-01-15', cents: 1_000_000 };
-  assert.equal(amortize(loan, from, '2026-02-01').cents, 1_004_900);
-  const projection = projectLoan(loan, from);
-  assert.equal(projection?.paidOffOn, undefined);
-  assert.ok(projection!.at.find(row => row.years === 10)!.cents > 1_000_000);
+  const value: Loan = { method: 'nominal', debitDay: 1, terms: [{ from: '2026-01-01', rate: 6000, payment: 100 }] };
+  const points = [point('2026-01-15', 1_000_000)];
+  assert.equal(loanProposal(debt(value), points, '2026-02-01')?.cents, 1_004_900);
+  const expected = loanOutlook(debt(value), points);
+  assert.equal(expected?.paidOffOn, undefined);
+  assert.ok(expected!.at.find(row => row.years === 10)!.cents > 1_000_000);
 });
 
 test('de projectie geeft de stand 1, 5 en 10 jaar na de laatste stand en de aflosmaand', () => {
-  const projection = projectLoan(monthly, start);
-  assert.deepEqual(projection?.at.map(row => row.years), [1, 5, 10]);
-  for (const row of projection!.at) {
-    assert.equal(row.cents, amortize(monthly, start, (2026 + row.years) + '-01-15').cents);
+  const points = [point('2025-06-30', 21_000_000), point(start.date, start.cents)];
+  const expected = loanOutlook(debt(monthly), points)!;
+  assert.equal(expected.from, start.date);
+  assert.equal(expected.horizonYears, 50);
+  assert.deepEqual(expected.at.map(row => row.years), [1, 5, 10]);
+  for (const row of expected.at) {
+    assert.equal(row.cents, loanProposal(debt(monthly), [point(start.date, start.cents)], (2026 + row.years) + '-01-15')!.cents);
   }
-  assert.match(projection!.paidOffOn ?? '', /^\d{4}-\d{2}-01$/);
-  assert.equal(projectLoan(monthly, { ...start, cents: 0 }), null);
-  assert.equal(projectLoan({ ...monthly, terms: [{ from: '2027-01-01', rate: 3875, payment: 100_000 }] }, start), null);
+  assert.match(expected.paidOffOn ?? '', /^\d{4}-\d{2}-01$/);
+});
+
+test('de projectie toont de rente waarmee ze begint, ook als er later een andere periode geldt', () => {
+  const value: Loan = { ...monthly, terms: [{ from: '2025-12-01', rate: 3875, payment: 100_000 }, { from: '2026-03-01', rate: 4500, payment: 110_000 }] };
+  assert.equal(loanOutlook(debt(value), [point('2026-01-15', 20_000_000)])?.rate, 3875);
+  assert.equal(loanOutlook(debt(value), [point('2026-03-15', 20_000_000)])?.rate, 4500);
+});
+
+test('geen projectie zonder lening, stand of geldende periode, of bij een afgeloste of gesloten schuld', () => {
+  const points = [point(start.date, start.cents)];
+  assert.equal(loanOutlook(debt(), points), null);
+  assert.equal(loanOutlook(debt(monthly), []), null);
+  assert.equal(loanOutlook(debt(monthly), [point(start.date, 0)]), null);
+  assert.equal(loanOutlook(debt({ ...monthly, terms: [{ from: '2027-01-01', rate: 3875, payment: 100_000 }] }), points), null);
+  assert.equal(loanOutlook(debt(monthly, { closedOn: '2026-02-01' }), points), null);
 });

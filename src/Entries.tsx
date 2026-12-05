@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { loanStart, parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, parseRate, projectLoan, rateLabel, setLoan, signed, today, inputCents, type Asset, type InterestMethod, type Kind, type Ledger, type Loan, type Measurement } from './ledger.ts';
+import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
 import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
@@ -187,8 +188,7 @@ export function Assets({ data, add, edit, save, preview }: {
       const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
       const position = group.indexOf(asset);
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);
-      const projection = asset.loan && !asset.closedOn ? projectLoan(asset.loan, points[0]) : null;
-      const rate = asset.loan?.terms.findLast(term => term.from <= today())?.rate;
+      const projection = loanOutlook(asset, history(data, asset.id));
       return <details className="panel asset-details" key={asset.id}>
         <summary><AssetIcon kind={asset.kind} /><div><h2><i className="asset-swatch" style={{ background: assetColor(asset) }} aria-hidden="true" />{asset.name}</h2>
           <p>{kinds[asset.kind]} · {asset.closedOn ? 'Gesloten op ' : 'Bijgewerkt op '}{dateLabel(points[0].date)}</p>
@@ -199,10 +199,10 @@ export function Assets({ data, add, edit, save, preview }: {
           <strong>{euros(points[0].cents)}</strong><ChevronDown size={18} />
         </summary>
         <div className="asset-content">
-          {projection && <><h3>Verwacht vanaf {dateLabel(points[0].date)}</h3>
+          {projection && <><h3>Verwacht vanaf {dateLabel(projection.from)}</h3>
             <ul className="holdings">{projection.at.map(row => <li key={row.years}><div><b>over {row.years} jaar</b></div><strong>{euros(row.cents)}</strong></li>)}</ul>
             <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthLabel(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
-              : 'niet binnen 50 jaar afgelost'}{rate !== undefined && ' · rente ' + rateLabel(rate)}</p></>}
+              : 'niet binnen ' + projection.horizonYears + ' jaar afgelost'}{' · rente ' + rateLabel(projection.rate)}</p></>}
           <h3>Saldoverloop</h3>
           <ul className="holdings">{points.map(point => <li key={point.date}>
             <div><b>{dateLabel(point.date)}</b>{asset.closedOn === point.date && <span>Sluitingsstand</span>}</div><strong>{euros(point.cents)}</strong>
@@ -342,24 +342,6 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   </Dialog>;
 }
 
-type LoanDraft = { enabled: boolean; method: InterestMethod; debitDay: number; terms: { from: string; rate: string; payment: string }[] };
-
-function loanDraft(start: string, loan?: Loan): LoanDraft {
-  if (!loan) { return { enabled: false, method: 'nominal', debitDay: 0, terms: [{ from: start, rate: '', payment: '' }] }; }
-  return {
-    enabled: true, method: loan.method, debitDay: loan.debitDay,
-    terms: loan.terms.map(term => ({ from: term.from, rate: (term.rate / 1000).toString().replace('.', ','), payment: inputCents(term.payment) })),
-  };
-}
-
-function parseLoan(draft: LoanDraft): Loan | undefined {
-  if (!draft.enabled) { return undefined; }
-  return {
-    method: draft.method, debitDay: draft.debitDay,
-    terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate), payment: parseCents(term.payment) })),
-  };
-}
-
 function LoanFields({ value, onChange }: { value: LoanDraft; onChange: (value: LoanDraft) => void }) {
   const terms = value.terms;
   const setTerm = (index: number, change: Partial<LoanDraft['terms'][number]>) =>
@@ -393,13 +375,13 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const [color, setColor] = useState(asset.color);
   const [kind, setKind] = useState(asset.kind);
   const [availability, setAvailability] = useState(asset.availability);
-  const start = loanStart(data, asset.id, today());
-  const [loan, setLoanDraft] = useState(() => loanDraft(start, asset.loan));
+  const [initialLoan] = useState(() => loanDraft(asset, history(data, asset.id), today()));
+  const [loan, setLoanDraft] = useState(initialLoan);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sameCategory = kind === asset.kind && (availability ?? defaultAvailability(kind)) === (asset.availability ?? defaultAvailability(asset.kind));
-  const sameLoan = JSON.stringify(loan) === JSON.stringify(loanDraft(start, asset.loan)) || (!loan.enabled && !asset.loan);
+  const sameLoan = JSON.stringify(loan) === JSON.stringify(initialLoan) || (!loan.enabled && !asset.loan);
   const unchanged = sameCategory && name.trim() === asset.name && color === asset.color && (sameLoan || !isDebt(kind));
 
   async function run(next: () => Ledger, message: string) {
@@ -418,7 +400,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
     if (unchanged) { return; }
     run(() => {
       const next = changeCategory(editAsset(data, asset.id, { name, color }), asset.id, kind, availability);
-      return isDebt(kind) && !sameLoan ? setLoan(next, asset.id, parseLoan(loan)) : next;
+      return isDebt(kind) && !sameLoan ? setLoan(next, asset.id, readDraft(loan)) : next;
     }, 'Post bijgewerkt.');
   }
 
