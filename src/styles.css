@@ -322,7 +322,10 @@ dialog::backdrop { background: #26183978; }
 .amount-input.calculated { border-style: dashed; background: #f6f2fb; }
 .amount-input.calculated input { color: var(--muted); font-style: italic; }
 .loan-fields { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
-.loan-term { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.loan-term { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: start; }
+/* Labels, inputs and messages of a term each share a row, also when only one field shows a message. */
+.loan-term > .field { grid-row: span 3; grid-template-rows: subgrid; }
+.loan-term > .icon-button { grid-row: span 2; align-self: end; margin-bottom: 5px; }
 @media (max-width: 560px) { .loan-term { grid-template-columns: 1fr 1fr; } }
 .field input[type=color] { width: 72px; padding: 4px; cursor: pointer; }
 .dialog-split { justify-content: space-between; }

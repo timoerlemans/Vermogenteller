@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { type Asset, type Kind } from './ledger.ts';
 
@@ -163,12 +163,38 @@ export function useFieldError(error: string | undefined) {
     shown,
     describe: { 'aria-invalid': shown ? true : undefined, 'aria-describedby': shown ? id : undefined },
     onType: () => setTypingAt(submits),
-    onLeave: () => {
-      setLeft(true);
-      setTypingAt(null);
+    onLeave: (event?: FocusEvent) => {
+      const leave = () => {
+        setLeft(true);
+        setTypingAt(null);
+      };
+      // A message that appears under the field moves what is below it, so a press on a button that moves the focus
+      // would be released beside the button and not click it. Show the message once that press is over.
+      const pressed = event?.relatedTarget;
+      if (pressed instanceof HTMLElement && pressed.matches(':active')) {
+        const release = () => {
+          window.removeEventListener('pointerup', release, true);
+          window.removeEventListener('pointercancel', release, true);
+          // The click follows the release in the same task.
+          setTimeout(leave);
+        };
+        window.addEventListener('pointerup', release, true);
+        window.addEventListener('pointercancel', release, true);
+        return;
+      }
+      leave();
     },
     message: shown ? <span className="field-error" id={id} aria-hidden="true">{shown}</span> : null,
   };
+}
+
+/** A labelled input with its own error, shown and announced as useFieldError describes. */
+export function InputField({ label, error, onValue, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'onBlur'> & {
+  label: string; error?: string; onValue(value: string): void;
+}) {
+  const check = useFieldError(error);
+  return <label className="field">{label}<input {...props} {...check.describe}
+    onChange={event => { check.onType(); onValue(event.target.value); }} onBlur={check.onLeave} />{check.message}</label>;
 }
 
 export type Toast = { text: string; id: number };

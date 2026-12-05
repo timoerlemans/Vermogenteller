@@ -162,8 +162,25 @@ export function snapshot(data: Ledger, date: string, selected?: string[]) {
   };
 }
 
+/** The error of the name of an asset, which may not be empty or only spaces. */
+export function nameError(name: string) {
+  return name.trim() ? undefined : 'Geef de post een naam.';
+}
+
+/** The message of the error that run throws, or undefined when it succeeds; for checks on a single field. */
+export function failure(run: () => unknown) {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Ongeldige invoer.';
+  }
+}
+
 export function addAsset(data: Ledger, asset: Asset, date: string, cents: number): Ledger {
-  if (!asset.name.trim() || data.assets.some(row => row.id === asset.id)) { throw new Error('Geef de post een naam.'); }
+  const error = nameError(asset.name);
+  if (error) { throw new Error(error); }
+  if (data.assets.some(row => row.id === asset.id)) { throw new Error('Deze post bestaat al.'); }
   const next = { ...data, assets: [...data.assets, asset] };
   return applyRound(next, date, [{ assetId: asset.id, cents }]);
 }
@@ -198,7 +215,8 @@ function find(data: Ledger, assetId: string) {
 
 export function editAsset(data: Ledger, assetId: string, { name, color }: { name: string; color?: string }): Ledger {
   const asset = find(data, assetId);
-  if (!name.trim()) { throw new Error('Geef de post een naam.'); }
+  const error = nameError(name);
+  if (error) { throw new Error(error); }
   if (color !== undefined && !isColor(color)) { throw new Error('Kies een geldige kleur.'); }
   const { color: _old, ...rest } = asset;
   const updated: Asset = { ...rest, name: name.trim(), ...(color ? { color: color.toLowerCase() } : {}) };

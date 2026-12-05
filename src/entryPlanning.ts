@@ -1,4 +1,4 @@
-import { activeOn, applyRound, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { activeOn, addAsset, applyRound, failure, nameError, today, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
@@ -93,16 +93,6 @@ function attempt<T>(run: () => T) {
   try { return run(); } catch { return undefined; }
 }
 
-/** The message of the error that run throws, if any. */
-function failure(run: () => unknown) {
-  try {
-    run();
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : 'Ongeldige invoer.';
-  }
-}
-
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
   const entries = data.assets.filter(asset => activeOn(asset, date)).map(asset => {
     const points = history(data, asset.id);
@@ -171,6 +161,33 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
       if (!edits.length && !changedNote) { throw new Error('Vul minstens één nieuw of aangepast saldo in.'); }
       const next = edits.length ? applyRound(data, date, edits) : data;
       return changedNote ? setNote(next, date, note!) : next;
+    },
+  };
+}
+
+export type NewAssetDraft = { name: string; kind: Kind; availability?: Availability; date: string; balance: string };
+
+/** The form to add an asset: the error of each field, and the ledger with the new asset when every field is valid. */
+export function planNewAsset(data: Ledger, draft: NewAssetDraft) {
+  const debt = isDebt(draft.kind);
+  const balanceName = debt ? 'de openstaande schuld' : 'de beginstand';
+  const balanceError = failure(() => parseCents(draft.balance));
+  const cents = balanceError === undefined ? parseCents(draft.balance) : undefined;
+  const errors = {
+    name: nameError(draft.name),
+    date: !isDate(draft.date) ? 'Kies de datum van de beginstand.'
+      : draft.date > today() ? 'Kies voor de beginstand een datum tot en met vandaag.' : undefined,
+    balance: balanceError ?? (debt && cents !== undefined && cents < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
+  };
+  return {
+    errors,
+    /** Throws the first error in screen order, naming the field; id is the id of the new asset. */
+    apply(id: string) {
+      if (errors.name) { throw new Error(errors.name); }
+      if (errors.date) { throw new Error(errors.date); }
+      if (errors.balance) { throw new Error('Controleer ' + balanceName + '. ' + errors.balance); }
+      const asset = { id, name: draft.name.trim(), kind: draft.kind, ...(draft.availability ? { availability: draft.availability } : {}) };
+      return addAsset(data, asset, draft.date, cents!);
     },
   };
 }
