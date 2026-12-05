@@ -179,6 +179,19 @@ test('bedragen met komma accepteren alleen geldige duizendtalgroepen', () => {
   assert.throws(() => parseCents('1.2,34'));
 });
 
+test('bedragen uit een bank-app met euroteken en spaties als duizendtalscheiding worden geaccepteerd', () => {
+  assert.equal(parseCents('1 250,00'), 125_000);
+  assert.equal(parseCents('€ 12'), 1200);
+  assert.equal(parseCents('€1.250,50'), 125_050);
+  assert.equal(parseCents('-€ 50,10'), -5010);
+  assert.equal(parseCents('€ -50,10'), -5010);
+  assert.equal(parseCents('12\u00a0345,67'), 1_234_567);
+  assert.equal(parseCents('1 250'), 125_000);
+  assert.throws(() => parseCents('12 50'));
+  assert.throws(() => parseCents('€'));
+  assert.throws(() => parseCents('1 2,50'));
+});
+
 test('een onvolledige maand levert geen totaal voor alle beleggingen op', () => {
   const data = addAsset(fixture(), { id: 'second', name: 'Tweede fonds', kind: 'investment' }, '2026-01-31', 300_000);
   const partial = applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 520_000, contribution: 10_000 }]);

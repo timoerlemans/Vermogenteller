@@ -107,7 +107,9 @@ export function dateLabel(date: string) {
 }
 export function inputCents(cents: number) { return (cents / 100).toFixed(2).replace('.', ','); }
 export function parseCents(raw: string) {
-  let value = raw.trim();
+  // Accept a leading euro sign and spaces as thousands separators, as pasted from a banking app.
+  let value = raw.trim().replace(/^(-?)\s*€\s*/, '$1').replace(/^€\s*-/, '-');
+  if (/^-?\d{1,3}([ \u00a0\u202f]\d{3})+(,\d{1,2})?$/.test(value)) { value = value.replace(/[ \u00a0\u202f]/g, ''); }
   if (/^-?(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(value)) { value = value.replace(/\./g, '').replace(',', '.'); }
   if (/^-?\d{1,3}(\.\d{3})+$/.test(value)) { value = value.replace(/\./g, ''); }
   if (!/^-?\d+(\.\d{1,2})?$/.test(value)) { throw new Error('Vul een bedrag in, bijvoorbeeld 1.250,50.'); }
