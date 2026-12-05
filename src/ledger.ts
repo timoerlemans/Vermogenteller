@@ -51,6 +51,41 @@ export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly stri
   return assetIds.length > 0 && assetIds.every(id => assets.some(asset => asset.id === id && isDebt(asset.kind)));
 }
 
+/** A savings goal in the settings form, with the target amount as typed text. */
+export type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
+/** The errors of the fields of one savings goal in the settings form. */
+export type GoalErrors = { name?: string; amount?: string; assetIds?: string };
+
+const goalFields = { name: 'de naam', amount: 'het streefbedrag', assetIds: 'de meetellende posten' } as const;
+
+/** The error of each field of a savings goal; whether a target of € 0 is allowed depends on the chosen assets. */
+export function goalErrors(assets: readonly Asset[], goal: GoalDraft): GoalErrors {
+  const amount = failure(() => parseCents(goal.amount));
+  const cents = amount ? undefined : parseCents(goal.amount);
+  return {
+    name: goal.name.trim() ? undefined : 'Geef het spaardoel een naam.',
+    amount: amount ?? (cents! < 0 ? 'Vul een streefbedrag van € 0 of hoger in.'
+      : cents === 0 && goal.assetIds.length && !allowsZeroGoal(assets, goal.assetIds) ? 'Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.'
+        : undefined),
+    assetIds: goal.assetIds.length ? undefined : 'Kies minstens één post.',
+  };
+}
+
+/** The goals from the settings form; throws the first error in screen order, naming the field and the goal. */
+export function readGoals(assets: readonly Asset[], goals: readonly GoalDraft[]): Goal[] {
+  goals.forEach((goal, index) => {
+    const errors = goalErrors(assets, goal);
+    for (const field of ['name', 'amount', 'assetIds'] as const) {
+      const error = errors[field];
+      if (error) {
+        const name = goal.name.trim() ? 'spaardoel ' + goal.name.trim() : 'spaardoel ' + (index + 1);
+        throw new Error('Controleer ' + goalFields[field] + ' van ' + name + '. ' + error);
+      }
+    }
+  });
+  return goals.map(({ id, name, amount, assetIds }) => ({ id, name: name.trim(), cents: parseCents(amount), assetIds }));
+}
+
 export function blank(): Ledger {
   return {
     assets: [], measurements: [], contributions: [], notes: [],

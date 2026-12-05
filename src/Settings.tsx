@@ -1,12 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { changes, csv, decrypt, encrypt, minPasswordLength, parseCsv } from './backup.ts';
-import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
+import { changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
+import { allowsZeroGoal, euros, goalErrors, inputCents, milestoneSteps, readGoals, today, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { logoutUrl } from './logout.ts';
-import { BusyButton, Dialog, errorText, useReportUnsaved } from './ui.tsx';
-
-type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
+import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 function goalDrafts(goals: Goal[]): GoalDraft[] {
   return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));
@@ -40,6 +38,7 @@ export function Settings({ data, save, restore, email, showLogout }: {
   const [choiceError, setChoiceError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, reveal, failedSubmits } = useFormErrors();
   // A choice that is being saved keeps saving on another page, so only the goals count as unsaved input.
   useReportUnsaved(!sameGoals(goals, goalDrafts(saved.goals)));
 
@@ -60,17 +59,16 @@ export function Settings({ data, save, restore, email, showLogout }: {
     event.preventDefault();
     if (busy) { return; }
     setError('');
+    let savedGoals: Goal[];
+    try {
+      savedGoals = readGoals(data.assets, goals);
+    } catch (error) {
+      setError(errorText(error));
+      reveal();
+      return;
+    }
     setBusy(true);
     try {
-      const savedGoals = goals.map(({ id, name, amount, assetIds }) => {
-        if (!name.trim() || !assetIds.length) { throw new Error('Vul voor elk spaardoel een naam in en kies minstens één post.'); }
-        const cents = parseCents(amount);
-        if (cents < 0) { throw new Error('Vul een streefbedrag van € 0 of hoger in.'); }
-        if (cents === 0 && !allowsZeroGoal(data.assets, assetIds)) {
-          throw new Error('Kies voor een streefbedrag van € 0 alleen schulden of hypotheken.');
-        }
-        return { id, name: name.trim(), cents, assetIds };
-      });
       await save(preferences => ({ ...preferences, goals: savedGoals }), 'Spaardoelen opgeslagen.');
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -97,28 +95,32 @@ export function Settings({ data, save, restore, email, showLogout }: {
           <p className="field-note">Bij een schuld is de inleg je aflossing. Daalt de schuld minder dan je aflost, dan is het verschil rente.</p>
           {choiceError && <p className="error" role="alert">{choiceError}</p>}
         </section>
-        <form className="panel settings-card form-stack" onSubmit={submit}>
+        <form ref={form} className="panel settings-card form-stack" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
           <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
-          {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>
+          {goals.map(goal => {
+            const { id, name, amount, assetIds } = goal;
+            const errors = goalErrors(data.assets, goal);
+            return <fieldset className="goal-editor" key={id}>
             <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
             <div className="form-stack">
-              <label className="field">Naam van het doel<input value={name} maxLength={80}
-                onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
-              <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
-                onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" autoComplete="off" required /></label>
-              <fieldset><legend>Meetellende posten</legend>
+              <InputField label="Naam van het doel" value={name} maxLength={80} error={errors.name}
+                onValue={value => changeGoal(id, { name: value })} placeholder="Bijvoorbeeld Buffer" />
+              <InputField label="Streefbedrag in euro’s" inputMode="decimal" value={amount} error={errors.amount}
+                onValue={value => changeGoal(id, { amount: value })} placeholder="0,00" autoComplete="off" />
+              <FieldGroup legend="Meetellende posten" error={errors.assetIds}>
                 {data.assets.map(asset => <label className="checkbox" key={asset.id}>
                   <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
                     assetIds: event.target.checked ? [...assetIds, asset.id] : assetIds.filter(assetId => assetId !== asset.id),
                   })} />
                   {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
                 </label>)}
-              </fieldset>
+              </FieldGroup>
               {allowsZeroGoal(data.assets, assetIds) && <p className="field-note">Vul € 0 in als streefbedrag om schuldenvrij te worden.</p>}
               <button type="button" className="text-button" disabled={busy}
-                onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError(''); }}>Doel verwijderen</button>
+                onClick={() => { setGoals(list => list.filter(other => other.id !== id)); setError(''); }}>Doel verwijderen</button>
             </div>
-          </fieldset>)}
+          </fieldset>;
+          })}
           {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
           <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
             onClick={() => {
@@ -128,7 +130,7 @@ export function Settings({ data, save, restore, email, showLogout }: {
           {error && <p className="error" role="alert">{error}</p>}
           <div className="form-actions">
             <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…"><Check size={17} /> Spaardoelen opslaan</BusyButton></div>
-        </form>
+        </FormErrors></form>
       </div>
       <section className="panel settings-card form-stack">
         <div className="entry-heading"><span className="summary-icon purple"><ShieldCheck size={19} /></span><h2>Back-up en herstel</h2></div>
@@ -157,15 +159,20 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const hintId = useId();
+  const { form, reveal, failedSubmits } = useFormErrors();
+  const errors = passwordErrors(password, confirmation);
   useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
     setDone(false);
+    if (errors.password || errors.confirmation) {
+      reveal();
+      return;
+    }
     setBusy(true);
     try {
-      if (password !== confirmation) { throw new Error('De twee wachtwoorden komen niet overeen.'); }
       const file = await encrypt(data, password);
       download(file, 'vermogenteller-backup-' + today() + '.json', 'application/json');
       setPassword('');
@@ -176,15 +183,17 @@ function BackupForm({ data, onDone, onBusy }: { data: Ledger; onDone?: () => voi
     finally { setBusy(false); }
   }
 
-  return <form className="form-stack backup-form" onSubmit={submit}>
+  return <form ref={form} className="form-stack backup-form" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
     <p>Bewaar dit wachtwoord. Je hebt het nodig om deze back-up te herstellen.</p>
-    <label className="field">Back-upwachtwoord<input type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} required aria-describedby={hintId} /></label>
+    <InputField label="Back-upwachtwoord" type="password" autoComplete="new-password" value={password} onValue={setPassword}
+      error={errors.password} aria-describedby={hintId} />
     <p className="field-note" id={hintId}>Minstens {minPasswordLength} tekens. Een zin van een paar woorden is sterk en goed te onthouden.</p>
-    <label className="field">Herhaal je back-upwachtwoord<input type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required /></label>
+    <InputField label="Herhaal je back-upwachtwoord" type="password" autoComplete="new-password" value={confirmation} onValue={setConfirmation}
+      error={errors.confirmation} />
     {error && <p className="error" role="alert">{error}</p>}
     {done && <p role="status">De back-up is gedownload.</p>}
     <BusyButton className="button primary left" busy={busy} busyLabel="Versleutelen…"><Download size={17} /> Back-up downloaden</BusyButton>
-  </form>;
+  </FormErrors></form>;
 }
 
 function RestoreDialog({ data, restore, csvImport, close }: {
@@ -196,19 +205,37 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   const [backupBusy, setBackupBusy] = useState(false);
   const backupId = useId();
   const [error, setError] = useState('');
+  // Why the chosen file could not be read; it shows at the file field until another file is chosen.
+  const [contentError, setContentError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, reveal, failedSubmits } = useFormErrors();
+  const fileError = !file ? (csvImport ? 'Kies een CSV-bestand.' : 'Kies een back-upbestand.') : contentError || undefined;
+  const passwordError = !csvImport && !password ? 'Vul het back-upwachtwoord in.' : undefined;
 
   async function check(event: FormEvent) {
     event.preventDefault();
-    if (!file) { return; }
-    setBusy(true);
     setError('');
+    if (!file || passwordError) {
+      reveal();
+      return;
+    }
+    setBusy(true);
     try {
       const text = await file.text();
       setPreview(csvImport ? parseCsv(text, data) : await decrypt(text, password));
       setPassword('');
-    } catch (error) { setError(errorText(error)); }
+    } catch (error) {
+      setContentError(errorText(error));
+      setError(errorText(error));
+      reveal();
+    }
     finally { setBusy(false); }
+  }
+
+  function choose(next: File | undefined) {
+    setFile(next);
+    setContentError('');
+    setError('');
   }
 
   async function confirm() {
@@ -234,16 +261,24 @@ function RestoreDialog({ data, restore, csvImport, close }: {
       <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy || backupBusy}>Annuleren</button>
         <BusyButton type="button" className="button danger" onClick={confirm} busy={busy} busyLabel={csvImport ? 'Importeren…' : 'Herstellen…'}
           disabled={backupBusy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</BusyButton></div>
-    </div> : <form className="form-stack" onSubmit={check}>
+    </div> : <form ref={form} className="form-stack" onSubmit={check} noValidate><FormErrors failedSubmits={failedSubmits}>
       {csvImport ? <>
         <p className="field-note">Kies een CSV die je eerder met „Download als CSV” hebt gemaakt. Je ziet eerst wat er verandert.</p>
-        <label className="field">CSV-bestand<input type="file" accept=".csv,text/csv" onChange={event => setFile(event.target.files?.[0])} required /></label>
+        <FileField label="CSV-bestand" accept=".csv,text/csv" error={fileError} onFile={choose} />
       </> : <>
-        <label className="field">Back-upbestand<input type="file" accept=".json,application/json" onChange={event => setFile(event.target.files?.[0])} required /></label>
-        <label className="field">Back-upwachtwoord<input type="password" autoComplete="off" value={password} onChange={event => setPassword(event.target.value)} required /></label>
+        <FileField label="Back-upbestand" accept=".json,application/json" error={fileError} onFile={choose} />
+        <InputField label="Back-upwachtwoord" type="password" autoComplete="off" value={password} error={passwordError}
+          onValue={value => { setPassword(value); setContentError(''); }} />
       </>}
       <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
-    </form>}
+    </FormErrors></form>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
+}
+
+/** A file input with its own error, shown and announced as useFieldError describes. */
+function FileField({ label, accept, error, onFile }: { label: string; accept: string; error?: string; onFile(file: File | undefined): void }) {
+  const check = useFieldError(error);
+  return <label className="field">{label}<input type="file" accept={accept} {...check.describe}
+    onChange={event => { check.onType(); onFile(event.target.files?.[0]); }} onBlur={check.onLeave} />{check.message}</label>;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements } from '../src/ledger.ts';
-import { encrypt, decrypt, changes, csv, minPasswordLength } from '../src/backup.ts';
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements, goalErrors, readGoals } from '../src/ledger.ts';
+import { encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 
 function fixture() {
   let data = blank();
@@ -458,4 +458,33 @@ test('een nieuwe back-up vraagt een wachtwoord van minstens 12 tekens', async ()
   await assert.rejects(encrypt(fixture(), '🔑🔑🔑🔑🔑🔑'), /minstens 12 tekens/);
   const file = await encrypt(fixture(), '123456789012');
   assert.deepEqual(await decrypt(file, '123456789012'), fixture());
+});
+
+test('spaardoelen geven per veld een melding en noemen veld en doel bij opslaan', () => {
+  const data = addAsset(addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, '2026-01-31', 100_000),
+    { id: 'loan', name: 'Studieschuld', kind: 'debt' }, '2026-01-31', 50_000);
+  const goal = { id: 'g', name: 'Buffer', amount: '5.000', assetIds: ['cash'] };
+  assert.deepEqual(goalErrors(data.assets, goal), { name: undefined, amount: undefined, assetIds: undefined });
+  assert.deepEqual(goalErrors(data.assets, { ...goal, name: ' ', amount: 'veel', assetIds: [] }), {
+    name: 'Geef het spaardoel een naam.', amount: 'Vul een bedrag in, bijvoorbeeld 1.250,50.', assetIds: 'Kies minstens één post.',
+  });
+  assert.equal(goalErrors(data.assets, { ...goal, amount: '-1' }).amount, 'Vul een streefbedrag van € 0 of hoger in.');
+  assert.equal(goalErrors(data.assets, { ...goal, amount: '0' }).amount, 'Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.');
+  assert.equal(goalErrors(data.assets, { ...goal, amount: '0', assetIds: ['loan'] }).amount, undefined);
+
+  assert.deepEqual(readGoals(data.assets, [{ ...goal, name: ' Buffer ' }]), [{ id: 'g', name: 'Buffer', cents: 500_000, assetIds: ['cash'] }]);
+  assert.throws(() => readGoals(data.assets, [goal, { ...goal, id: 'h', name: '' }]),
+    { message: 'Controleer de naam van spaardoel 2. Geef het spaardoel een naam.' });
+  assert.throws(() => readGoals(data.assets, [{ ...goal, amount: '0' }]),
+    { message: 'Controleer het streefbedrag van spaardoel Buffer. Een streefbedrag van € 0 kan alleen bij schulden of hypotheken.' });
+  assert.throws(() => readGoals(data.assets, [{ ...goal, assetIds: [] }]),
+    { message: 'Controleer de meetellende posten van spaardoel Buffer. Kies minstens één post.' });
+});
+
+test('het back-upformulier geeft per wachtwoordveld een melding', () => {
+  const long = 'paard batterij nietje';
+  assert.deepEqual(passwordErrors(long, long), { password: undefined, confirmation: undefined });
+  assert.deepEqual(passwordErrors('', ''), { password: 'Kies een back-upwachtwoord.', confirmation: 'Herhaal je back-upwachtwoord.' });
+  assert.equal(passwordErrors('kort', 'kort').password, 'Kies een back-upwachtwoord van minstens ' + minPasswordLength + ' tekens.');
+  assert.equal(passwordErrors(long, long + '!').confirmation, 'De twee wachtwoorden komen niet overeen.');
 });

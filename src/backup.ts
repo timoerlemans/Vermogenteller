@@ -29,6 +29,16 @@ async function key(password: string, salt: Uint8Array<ArrayBuffer>) {
  */
 export const minPasswordLength = 12;
 
+/** The errors of the password fields of a new backup, by the same rules as encrypt. */
+export function passwordErrors(password: string, confirmation: string) {
+  return {
+    password: !password ? 'Kies een back-upwachtwoord.'
+      : [...password].length < minPasswordLength ? 'Kies een back-upwachtwoord van minstens ' + minPasswordLength + ' tekens.' : undefined,
+    confirmation: !confirmation ? 'Herhaal je back-upwachtwoord.'
+      : confirmation !== password ? 'De twee wachtwoorden komen niet overeen.' : undefined,
+  };
+}
+
 export async function encrypt(data: Ledger, password: string) {
   if (!password) { throw new Error('Kies een back-upwachtwoord.'); }
   // Counts characters, not UTF-16 code units, so an emoji counts once.
