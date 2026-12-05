@@ -346,12 +346,12 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
       <label className="checkbox"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Bestaande standen overschrijven</label>
       {proposal.rows.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
         <thead><tr><th scope="col">Peildatum</th><th scope="col">{debt ? 'Schuld' : 'Saldo'}</th><th scope="col">{debt ? 'Aflossing' : 'Inleg'}</th><th scope="col">Status</th></tr></thead>
-        <tbody>{proposal.rows.map((row, index) => {
+        <tbody>{proposal.rows.map(row => {
           if ('error' in row) {
             return <tr key={row.line} className="invalid"><th scope="row">Regel {row.line}</th><td colSpan={2}>{row.text}</td><td>{row.error}</td></tr>;
           }
           const check = row.check;
-          return <tr key={row.line ?? index} className={check.status}>
+          return <tr key={row.line} className={check.status}>
             <th scope="row">{dateLabel(check.date)}</th><td>{euros(check.cents)}</td>
             <td>{check.contribution != null ? signed(check.contribution) : '–'}</td>
             <td>{statusLabels[check.status]}

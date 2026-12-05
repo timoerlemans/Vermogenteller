@@ -21,7 +21,7 @@ test('een voorstel telt per status en slaat gevalideerd op', () => {
   assert.deepEqual(proposal.counts, { new: 2, overwrite: 0, skip: 1, invalid: 0 });
   assert.equal(proposal.applied, 2);
   assert.deepEqual(proposal.errors, []);
-  assert.deepEqual(proposal.rows.map(row => 'check' in row ? row.check.status : 'error'), ['skip', 'new', 'new']);
+  assert.deepEqual(proposal.rows.map(({ check }) => check.status), ['skip', 'new', 'new']);
   const next = saveBalances(proposal);
   assert.deepEqual(history(next, 'cash').map(row => [row.date, row.cents]), [['2025-12-31', 900_000], ['2026-01-31', 1_000_000], ['2026-02-28', 1_050_000]]);
   assert.deepEqual(next.contributions, [{ assetId: 'cash', from: '2026-01-31', to: '2026-02-28', cents: 20_000 }]);
@@ -38,8 +38,16 @@ test('een ongeldige regel blokkeert opslaan met de eerste fout', () => {
   assert.equal(proposal.counts.invalid, 2);
   assert.equal(proposal.result, null);
   assert.equal(proposal.errors.length, 2);
-  assert.match(proposal.errors[0], /^31 december 2025: .*positief/);
+  assert.ok('date' in proposal.errors[0]);
+  assert.equal(proposal.errors[0].date, '2025-12-31');
   assert.throws(() => saveBalances(proposal), /31 december 2025: .*positief/);
+});
+
+test('een stand met inleg vóór de eerste meting telt niet mee voor opslaan', () => {
+  const proposal = proposeBalanceText(ledger(), 'cash', '31-12-2025;9.000;200', false, now);
+  assert.deepEqual(proposal.counts, { new: 0, overwrite: 0, skip: 0, invalid: 1 });
+  assert.equal(proposal.applied, 0);
+  assert.throws(() => saveBalances(proposal), /eerste stand.*geen netto-inleg/);
 });
 
 test('geplakte regels houden hun regelnummer en tellen leesfouten als ongeldig', () => {
@@ -48,8 +56,8 @@ test('geplakte regels houden hun regelnummer en tellen leesfouten als ongeldig',
   assert.deepEqual(proposal.rows.map(row => [row.line, 'check' in row ? row.check.status : row.error]),
     [[2, 'new'], [4, 'Vul een datum in, bijvoorbeeld 31-12-2024.'], [5, 'new']]);
   assert.deepEqual(proposal.counts, { new: 2, overwrite: 0, skip: 0, invalid: 1 });
-  assert.equal(proposal.applied, 2);
-  assert.deepEqual(proposal.errors, ['Regel 4: Vul een datum in, bijvoorbeeld 31-12-2024.']);
+  assert.equal(proposal.applied, 0);
+  assert.deepEqual(proposal.errors, [{ line: 4, message: 'Vul een datum in, bijvoorbeeld 31-12-2024.' }]);
   assert.throws(() => saveBalances(proposal), /Regel 4/);
 
   const fixed = proposeBalanceText(data, 'cash', '31-12-2025;9.000\n28-02-2026;10.500;200', false, now);

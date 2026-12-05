@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { proposeBalances, saveBalances } from '../src/balances.ts';
+import { formatBalanceError, proposeBalances, saveBalances } from '../src/balances.ts';
 import { history, lifetimeReturn, monthlyReturns, returns, snapshot, today,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
@@ -166,10 +166,10 @@ function previewBalances(stored: Stored, request: BalanceRequest, now: string) {
   const entries: BalanceEntry[] = request.standen.map(row => ({ date: row.datum, cents: row.centen, contribution: row.inleg }));
   const proposal = proposeBalances(stored.data, asset.id, entries, overwrite, now);
   return {
-    asset, proposal, applied: proposal.applied,
+    asset, proposal,
     summary: { id: asset.id, name: asset.name, kind: asset.kind },
     counts: { ...proposal.counts },
-    rows: proposal.rows.flatMap(row => 'check' in row ? [previewRow(row.check)] : []),
+    rows: proposal.rows.map(({ check }) => previewRow(check)),
   };
 }
 
@@ -191,23 +191,23 @@ function conflictError() {
 export async function addBalances({ db, userId }: Account, request: BalanceRequest, now = today()) {
   const stored = await loadLedger(db, userId);
   const preview = previewBalances(stored, request, now);
-  const { asset, counts, summary } = preview;
+  const { asset, counts, proposal, summary } = preview;
   if (!request.opslaan) {
     return { saved: false, post: summary, revisie: stored.revision, counts, rows: preview.rows };
   }
 
   if (request.revisie === undefined) { throw new Error('Geef bij opslaan de revisie uit de voorvertoning mee.'); }
   if (counts.invalid) {
-    const errors = preview.rows.filter(row => row.status === 'invalid').map(row => `${row.date}: ${row.error}`);
+    const errors = proposal.errors.map(error => formatBalanceError(error, 'iso'));
     throw new Error(`Er is niets opgeslagen, want ${counts.invalid === 1 ? 'één regel is' : counts.invalid + ' regels zijn'} ongeldig:\n` + errors.join('\n'));
   }
   if (request.revisie !== stored.revision) { throw conflictError(); }
   const outcome = { post: summary, added: counts.new, overwritten: counts.overwrite, skipped: counts.skip };
-  if (!preview.applied) {
+  if (!proposal.applied) {
     return { saved: false, revisie: stored.revision, ...outcome, latest: latestBalance(stored.data, asset.id) };
   }
 
-  const data = saveBalances(preview.proposal);
+  const data = saveBalances(proposal);
   let saved;
   try { saved = await saveLedger(db, userId, request.revisie, data); }
   catch (error) {
