@@ -39,13 +39,13 @@ function proposal<Row extends CheckedRow | TextRow>(rows: Row[], result: Ledger 
  * Checks a series of balances for one asset against the ledger. Existing balances are skipped unless
  * overwrite is set; the rows keep the order of the entries.
  */
-export function proposeBalances(data: Ledger, assetId: string, entries: readonly BalanceEntry[], overwrite: boolean, now: string): BalanceProposal<CheckedRow> {
+export function proposeBalances(data: Ledger, assetId: string, entries: readonly BalanceEntry[], overwrite = false, now: string): BalanceProposal<CheckedRow> {
   const plan = planMeasurements(data, assetId, entries, overwrite, now);
   return proposal(plan.checks.map(check => ({ check })), plan.result);
 }
 
 /** Like proposeBalances, for pasted spreadsheet rows, retaining their original line numbers. */
-export function proposeBalanceText(data: Ledger, assetId: string, text: string, overwrite: boolean, now: string): BalanceProposal<TextRow> {
+export function proposeBalanceText(data: Ledger, assetId: string, text: string, overwrite = false, now: string): BalanceProposal<TextRow> {
   const lines = parseBalanceLines(text);
   const entries = lines.flatMap(line => 'entry' in line ? [line.entry] : []);
   const plan = planMeasurements(data, assetId, entries, overwrite, now);

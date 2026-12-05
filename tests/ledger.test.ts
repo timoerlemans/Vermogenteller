@@ -20,7 +20,7 @@ test('een gewijzigde peildatum verplaatst alleen de gekozen stand en de gekoppel
   const data = applyRound(applyRound(fixture(), '2026-02-28', [
     { assetId: 'cash', cents: 950_000 }, { assetId: 'fund', cents: 560_000, contribution: 50_000 },
   ]), '2026-03-31', [{ assetId: 'fund', cents: 580_000, contribution: 10_000 }]);
-  const moved = validate(moveMeasurement(data, 'fund', '2026-02-28', '2026-03-01', '2026-04-30'));
+  const moved = validate(moveMeasurement(data, 'fund', { from: '2026-02-28', to: '2026-03-01', now: '2026-04-30' }));
   assert.deepEqual(history(moved, 'fund').map(row => [row.date, row.cents]), [
     ['2026-01-31', 500_000], ['2026-03-01', 560_000], ['2026-03-31', 580_000],
   ]);
@@ -35,15 +35,15 @@ test('een gewijzigde peildatum mag op de opgegeven huidige datum vallen', () => 
   const data = fixture();
   const from = '2026-01-31';
   const to = '2026-02-01';
-  assert.throws(() => moveMeasurement(data, 'cash', from, to, '2026-01-31'), /tot en met vandaag/);
-  assert.equal(history(moveMeasurement(data, 'cash', from, to, '2026-02-01'), 'cash')[0].date, to);
+  assert.throws(() => moveMeasurement(data, 'cash', { from, to, now: '2026-01-31' }), /tot en met vandaag/);
+  assert.equal(history(moveMeasurement(data, 'cash', { from, to, now: '2026-02-01' }), 'cash')[0].date, to);
 });
 
 test('een stand kan een andere stand of sluitingsstand op de gekozen datum niet overschrijven', () => {
   const data = closeAsset(applyRound(fixture(), '2026-02-28', [{ assetId: 'cash', cents: 950_000 }]), 'cash', '2026-03-31');
-  assert.throws(() => moveMeasurement(data, 'cash', '2026-01-31', '2026-02-28', '2026-04-30'), /al een stand/);
-  assert.throws(() => moveMeasurement(data, 'cash', '2026-02-28', '2026-03-31', '2026-04-30'), /gesloten/);
-  assert.throws(() => moveMeasurement(data, 'cash', '2026-03-31', '2026-03-30', '2026-04-30'), /sluitingsstand/i);
+  assert.throws(() => moveMeasurement(data, 'cash', { from: '2026-01-31', to: '2026-02-28', now: '2026-04-30' }), /al een stand/);
+  assert.throws(() => moveMeasurement(data, 'cash', { from: '2026-02-28', to: '2026-03-31', now: '2026-04-30' }), /gesloten/);
+  assert.throws(() => moveMeasurement(data, 'cash', { from: '2026-03-31', to: '2026-03-30', now: '2026-04-30' }), /sluitingsstand/i);
 });
 
 test('een gewijzigde peildatum mag inlegperiodes niet laten overlappen', () => {
@@ -52,7 +52,7 @@ test('een gewijzigde peildatum mag inlegperiodes niet laten overlappen', () => {
   ]), '2026-03-31', [{ assetId: 'fund', cents: 580_000 }]), '2026-04-30', [
     { assetId: 'fund', cents: 600_000, contribution: 10_000 },
   ]);
-  assert.throws(() => moveMeasurement(data, 'fund', '2026-02-28', '2026-04-01', '2026-04-30'), /netto-inleg/);
+  assert.throws(() => moveMeasurement(data, 'fund', { from: '2026-02-28', to: '2026-04-01', now: '2026-04-30' }), /netto-inleg/);
 });
 
 test('een bestaand enkel spaardoel wordt bij het inlezen behouden', () => {
@@ -395,7 +395,7 @@ test('bestaande standen worden overgeslagen of overschreven, ongeldige regels ge
     { date: '2026-13-01', cents: 1 },
     { date: '2027-01-31', cents: 1 },
   ];
-  const plan = planMeasurements(data, 'cash', rows, false, '2026-12-01');
+  const plan = planMeasurements(data, 'cash', rows, undefined, '2026-12-01');
   assert.deepEqual(plan.checks.map(check => check.status), ['skip', 'new', 'invalid', 'invalid', 'invalid']);
   assert.equal(plan.result, null);
   assert.deepEqual(plan.checks.flatMap(check => check.status === 'invalid' ? [check.error] : []),

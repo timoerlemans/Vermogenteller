@@ -17,7 +17,7 @@ test('een voorstel telt per status en slaat gevalideerd op', () => {
     { date: '2026-01-31', cents: 1_100_000 },
     { date: '2025-12-31', cents: 900_000 },
     { date: '2026-02-28', cents: 1_050_000, contribution: 20_000 },
-  ], false, now);
+  ], undefined, now);
   assert.deepEqual(proposal.counts, { new: 2, overwrite: 0, skip: 1, invalid: 0 });
   assert.equal(proposal.applied, 2);
   assert.deepEqual(proposal.errors, []);

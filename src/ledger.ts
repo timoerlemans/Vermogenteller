@@ -414,7 +414,7 @@ export function closeAsset(data: Ledger, assetId: string, date: string, recipien
   return { ...next, assets: next.assets.map(row => row.id === assetId ? { ...row, closedOn: date } : row) };
 }
 
-export function moveMeasurement(data: Ledger, assetId: string, from: string, to: string, now: string): Ledger {
+export function moveMeasurement(data: Ledger, assetId: string, { from, to, now }: { from: string; to: string; now: string }): Ledger {
   if (!isDate(to) || to > now) { throw new Error('Kies een geldige peildatum tot en met vandaag.'); }
   const asset = data.assets.find(row => row.id === assetId);
   const points = history(data, assetId);
@@ -458,7 +458,7 @@ export type BalanceCheck = BalanceEntry & (
  * Existing balances are skipped unless overwrite is set. The result is null if a row is invalid.
  * An overwritten balance with a contribution of null loses the contribution period that ends on its date.
  */
-export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite: boolean, now: string) {
+export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now: string) {
   const asset = find(data, assetId);
   const existing = new Map(history(data, assetId).map(row => [row.date, row.cents]));
   const checks: BalanceCheck[] = rows.map(row => ({ ...row, status: 'new' }));

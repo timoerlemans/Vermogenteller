@@ -130,6 +130,29 @@ function text(result: Awaited<ReturnType<Client['callTool']>>) {
   return (result.content as { type: string; text: string }[])[0].text;
 }
 
+test('vermogen en rendement gebruiken de lokale datum als geen peildatum is opgegeven', async t => {
+  const db = await source();
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 1, 28, 12) });
+  const client = await connect(db, false);
+  t.after(() => client.close());
+
+  const wealthToday = await client.callTool({ name: 'vermogen', arguments: {} });
+  assert.ok(!wealthToday.isError);
+  assert.equal(JSON.parse(text(wealthToday)).date, '2026-02-28');
+
+  const wealthLater = await client.callTool({ name: 'vermogen', arguments: { datum: '2026-03-31' } });
+  assert.ok(!wealthLater.isError);
+  assert.equal(JSON.parse(text(wealthLater)).date, '2026-03-31');
+
+  const performanceToday = await client.callTool({ name: 'rendement', arguments: {} });
+  const performanceSameDay = await client.callTool({ name: 'rendement', arguments: { tot: '2026-02-28' } });
+  const performanceLater = await client.callTool({ name: 'rendement', arguments: { tot: '2026-03-31' } });
+  assert.ok(!performanceToday.isError && !performanceSameDay.isError && !performanceLater.isError);
+  const performance = JSON.parse(text(performanceToday));
+  assert.deepEqual(performance, JSON.parse(text(performanceSameDay)));
+  assert.notDeepEqual(performance, JSON.parse(text(performanceLater)));
+});
+
 test('alleen VERMOGENTELLER_WRITE=1 zet schrijven aan', () => {
   assert.equal(writeEnabled({ VERMOGENTELLER_WRITE: '1' }), true);
   for (const value of [undefined, '', '0', 'true', 'ja', ' 1']) {

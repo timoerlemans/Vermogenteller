@@ -383,7 +383,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   const now = today();
   // An unchanged date is not an error: saving is then simply off, also for the closing balance that cannot move.
   const dateError = date === point.date ? undefined : !date ? 'Kies de nieuwe peildatum.'
-    : failure(() => moveMeasurement(data, asset.id, point.date, date, now));
+    : failure(() => moveMeasurement(data, asset.id, { from: point.date, to: date, now }));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -395,7 +395,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
     setBusy(true);
     setError('');
     try {
-      await save(moveMeasurement(data, asset.id, point.date, date, today()), 'Peildatum gewijzigd.');
+      await save(moveMeasurement(data, asset.id, { from: point.date, to: date, now: today() }), 'Peildatum gewijzigd.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
