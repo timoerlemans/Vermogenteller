@@ -16,6 +16,7 @@ import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administratie starten? Je kunt later terug naar het voorbeeld zolang je nog geen posten hebt.';
 
 /** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
 function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
@@ -61,16 +62,27 @@ function App() {
     navigate(next);
   }
 
-  function begin() {
-    if (!own) {
-      personal('bezittingen');
+  /** Leaves the example mode after an action that only works on a personal ledger, if the user agrees. */
+  function leaveExample(next: Route) {
+    if (own) {
+      return true;
     }
-    setAdd(true);
+    if (!window.confirm(startQuestion)) {
+      return false;
+    }
+    personal(next);
+    return true;
+  }
+
+  function begin() {
+    if (leaveExample('bezittingen')) {
+      setAdd(true);
+    }
   }
 
   function update(date = today()) {
-    if (!own) {
-      personal('bijwerken');
+    if (!leaveExample('bijwerken')) {
+      return;
     }
     setUpdateDate(date);
     navigate('bijwerken');
@@ -87,7 +99,7 @@ function App() {
       return true;
     }
     if (item === 'instellingen' && !own) {
-      personal(item);
+      leaveExample(item);
       return true;
     }
     return false;
@@ -113,7 +125,7 @@ function App() {
           : loadError ? <LoadError failure={loadError} retry={ledger.retry} />
           : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
             setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
-            start={begin} update={() => update()} settings={() => personal('instellingen')} assets={() => navigate('bezittingen')} />
+            start={begin} update={() => update()} settings={() => leaveExample('instellingen')} assets={() => navigate('bezittingen')} />
           : route === 'bezittingen' ? <Assets data={own ? state.data : example} add={begin}
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
