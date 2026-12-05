@@ -291,3 +291,28 @@ test('Bijwerken meldt een ongeldig saldo bij het veld en noemt de post bij opsla
   assert.equal(rowOf(pasted, 'fund')?.balanceError, undefined);
   assert.equal(history(pasted.apply(), 'fund').find(row => row.date === splitDate)?.cents, 250_000);
 });
+
+test('Bijwerken geeft per post een melding bij een ongeldige inleg en noemt de post bij opslaan', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, '2026-04-30', { fund: { balance: '3100', contribution: { mode: 'amount', amount: '12,3,4' } } });
+  const fund = rowOf(plan, 'fund')!;
+  assert.match(fund.contributionError ?? '', /Vul een bedrag in/);
+  assert.equal(rowOf(plan, 'cash')?.contributionError, undefined);
+  assert.throws(() => plan.apply(), /^Error: Controleer de netto-inleg van Fonds\. Vul een bedrag in/);
+  const empty = planUpdate(data, '2026-04-30', { fund: { balance: '3100', contribution: { mode: 'amount', amount: ' ' } } });
+  assert.match(rowOf(empty, 'fund')?.contributionError ?? '', /Vul een bedrag in/);
+});
+
+test('Bijwerken markeert een ontbrekend saldo bij een ingevulde inleg', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, '2026-04-30', { fund: { contribution: { mode: 'zero', amount: '' } } });
+  assert.equal(rowOf(plan, 'fund')?.balanceMissing, true);
+  assert.equal(rowOf(plan, 'cash')?.balanceMissing, false);
+  assert.throws(() => plan.apply(), /Vul ook het saldo in voor Fonds/);
+});
+
+test('Bijwerken noemt bij een schuld het betaalde bedrag', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
+  const plan = planUpdate(start, splitDate, { loan: { balance: '490', contribution: { mode: 'amount', amount: 'tien' } } });
+  assert.throws(() => plan.apply(), /^Error: Controleer het betaalde bedrag van Studieschuld\./);
+});

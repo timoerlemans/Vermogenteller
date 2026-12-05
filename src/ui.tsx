@@ -121,6 +121,49 @@ export function useReportUnsaved(unsaved: boolean) {
   return useCallback(() => report(owner, false), [owner, report]);
 }
 
+/** How many times the form around a field was submitted with errors; a new attempt shows every field's error. */
+const SubmitAttempt = createContext(0);
+
+/** Gives the fields inside the submit attempt of their form; attempt comes from useFormErrors. */
+export function FormErrors({ attempt, children }: { attempt: number; children: ReactNode }) {
+  return <SubmitAttempt.Provider value={attempt}>{children}</SubmitAttempt.Provider>;
+}
+
+/**
+ * The errors of a form: wrap the fields in FormErrors with attempt, and call reveal when a submit finds an error.
+ * reveal shows the error of every field, including fields the user did not touch yet, and moves the focus to the
+ * first invalid field.
+ */
+export function useFormErrors() {
+  const [attempt, setAttempt] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const reveal = useCallback(() => {
+    setAttempt(count => count + 1);
+    // A submit is a discrete event, so React has rendered the messages before the next frame.
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  }, []);
+  return { form, reveal, attempt };
+}
+
+/**
+ * The error of one field: hidden while the user is typing in the field, shown once the field is left or the form is
+ * submitted. Spread describe on the input, call onType on a change and onLeave on blur, and render message.
+ */
+export function useFieldError(error: string | undefined) {
+  const id = useId();
+  const attempt = useContext(SubmitAttempt);
+  // The attempt during which the user typed; a later attempt shows the error again.
+  const [typingAt, setTypingAt] = useState<number | null>(null);
+  const shown = error && typingAt !== attempt ? error : undefined;
+  return {
+    shown,
+    describe: { 'aria-invalid': shown ? true : undefined, 'aria-describedby': shown ? id : undefined },
+    onType: () => setTypingAt(attempt),
+    onLeave: () => setTypingAt(null),
+    message: shown ? <span className="field-error" id={id}>{shown}</span> : null,
+  };
+}
+
 export type Toast = { text: string; id: number };
 
 /**

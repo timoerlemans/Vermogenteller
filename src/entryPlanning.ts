@@ -110,13 +110,19 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const field = contribution.field;
     const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
     const balanceError = balance.trim() && cents === undefined ? failure(() => parseCents(balance)) : undefined;
+    // Only the user's own amount can be invalid; a proposed or saved contribution always parses.
+    const typed = draft?.contribution;
+    const contributionError = typed?.mode === 'amount' ? failure(() => parseCents(typed.amount)) : undefined;
+    const contributionName = isDebt(asset.kind) ? 'het betaalde bedrag' : 'de netto-inleg';
     const flow = attempt(contribution.read);
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
       ? netChange(asset, previous.cents, cents) - flow : null;
     return {
       row: {
-        asset, previous, balance, balanceError, contribution: field, gain, flow: typeof flow === 'number' ? flow : null,
+        asset, previous, balance, balanceError, contribution: field, contributionError, gain, flow: typeof flow === 'number' ? flow : null,
+        /** A contribution without a balance cannot be saved; the form shows this only after a submit. */
+        balanceMissing: !balance.trim() && typed !== undefined,
         ...(proposal ? { calculated: { debits: proposal.debits, payment: proposal.payment } } : {}),
         debitDay: isDebitDay(asset, date),
       },
@@ -127,6 +133,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
           return;
         }
         if (balanceError) { throw new Error('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
+        if (contributionError) { throw new Error('Controleer ' + contributionName + ' van ' + asset.name + '. ' + contributionError); }
         return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
       },
     };

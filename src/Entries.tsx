@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListP
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, BusyButton, colors, DateControl, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
+import { AssetIcon, assetColor, BusyButton, colors, DateControl, Dialog, Empty, errorText, FormErrors, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -12,15 +12,11 @@ const monthLabel = (date: string) => new Intl.DateTimeFormat('nl-NL', { month: '
 function Amount({ label, value, onChange, required = false, calculated = false, error }: {
   label: string; value: string; onChange: (value: string) => void; required?: boolean; calculated?: boolean; error?: string;
 }) {
-  const errorId = useId();
-  // Only show the error once the user leaves the field, not halfway through typing an amount.
-  const [typing, setTyping] = useState(false);
-  const shown = error && !typing ? error : undefined;
-  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
-    <input inputMode="decimal" value={value} onChange={event => { setTyping(true); onChange(event.target.value); }}
-      onBlur={() => setTyping(false)} placeholder="0,00" required={required} autoComplete="off"
-      aria-invalid={shown ? true : undefined} aria-describedby={shown ? errorId : undefined} />
-  </div>{shown && <span className="field-error" id={errorId}>{shown}</span>}</label>;
+  const check = useFieldError(error);
+  return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (check.shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
+    <input inputMode="decimal" value={value} onChange={event => { check.onType(); onChange(event.target.value); }}
+      onBlur={check.onLeave} placeholder="0,00" required={required} autoComplete="off" {...check.describe} />
+  </div>{check.message}</label>;
 }
 
 function CategoryField({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
@@ -72,26 +68,30 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
   </Dialog>;
 }
 
-function ContributionField({ field, debt = false, onChange }: {
-  field: ContributionFieldPlan; debt?: boolean; onChange: (draft: ContributionDraft) => void;
+function ContributionField({ field, error, debt = false, onChange }: {
+  field: ContributionFieldPlan; error?: string; debt?: boolean; onChange: (draft: ContributionDraft) => void;
 }) {
   const label = debt ? 'Betaald (aflossing + rente)' : 'Netto-inleg';
+  const split = field.kind === 'input' ? field.split : undefined;
+  const typed = field.kind === 'input' && field.draft.mode === 'amount';
+  // A split that does not fit belongs to the amount, or to the choice when there is no amount field.
+  const choice = useFieldError(typed ? undefined : split?.error);
   if (field.kind === 'hidden') { return null; }
   if (field.kind === 'aggregate') { return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>; }
-  const { draft, split } = field;
+  const { draft } = field;
   return <div className="flow-fields">
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
-    <label className="field">{label}<select aria-label={label} value={draft.mode} onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
+    <label className="field">{label}<select aria-label={label} value={draft.mode} {...choice.describe}
+      onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
       <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option><option value="amount">Bedrag invoeren</option>
-    </select></label>
-    {draft.mode === 'amount' && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
-      calculated={field.calculated} />}
+    </select>{choice.message}</label>
+    {typed && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
+      calculated={field.calculated} error={error ?? split?.error} />}
     <p className="field-note">{debt ? 'Wat je in deze periode hebt betaald. Daalt de schuld minder, dan is het verschil rente.'
       : 'Ingelegd min opgenomen. Een negatief bedrag betekent dat je meer hebt opgenomen.'}
       {field.suggested && ' Voorgesteld op basis van de vorige periode.'}
       {field.calculated && ' Berekend uit het maandbedrag.'}</p>
     {split?.remaining !== undefined && <p className="field-note">Resterende inleg t/m {dateLabel(split.to)} is {euros(split.remaining)}.</p>}
-    {split?.error && <p className="error" role="alert">{split.error}</p>}
     {split && draft.mode === 'unknown' && <p className="field-note">Het rendement over de oorspronkelijke periode blijft beschikbaar.</p>}
   </div>;
 }
@@ -121,6 +121,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   const [note, setNote] = useState(startNote);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, reveal, attempt } = useFormErrors();
   const plan = planUpdate(data, date, drafts, note);
   const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
 
@@ -131,9 +132,17 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
+    let next;
+    try {
+      next = plan.apply();
+    } catch (error) {
+      setError(errorText(error));
+      reveal();
+      return;
+    }
     setBusy(true);
     try {
-      await save(plan.apply(), 'Standen opgeslagen.');
+      await save(next, 'Standen opgeslagen.');
       markSaved();
       complete();
     } catch (error) { setError(errorText(error)); }
@@ -141,21 +150,22 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   }
 
   if (!plan.rows.length) { return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>; }
-  return <form onSubmit={submit}>
+  return <form ref={form} onSubmit={submit} noValidate><FormErrors attempt={attempt}>
     <div className="entry-grid">
-      {plan.rows.map(({ asset, previous, balance, balanceError, contribution, gain, calculated, debitDay }) => (
+      {plan.rows.map(({ asset, previous, balance, balanceError, balanceMissing, contribution, contributionError, gain, calculated, debitDay }) => (
         <article key={asset.id} className="panel entry-card">
           <div className="entry-heading"><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2><p>{kinds[asset.kind]}</p></div></div>
           <p className="entry-last">{previous
             ? <>Vorige stand <strong>{euros(previous.cents)}</strong> op {dateLabel(previous.date)}</>
             : 'Geen eerdere stand op deze peildatum.'}</p>
           <Amount label={isDebt(asset.kind) ? 'Openstaande schuld' : 'Saldo op de peildatum'} value={balance}
-            calculated={!!calculated && drafts[asset.id]?.balance === undefined} error={balanceError}
+            calculated={!!calculated && drafts[asset.id]?.balance === undefined}
+            error={balanceError ?? (attempt > 0 && balanceMissing ? 'Vul ook het saldo in.' : undefined)}
             onChange={value => changeDraft(asset.id, { balance: value })} />
           {calculated && drafts[asset.id]?.balance === undefined && <p className="field-note">{'Berekend: ' + calculated.debits +
             (calculated.debits === 1 ? ' afschrijving' : ' afschrijvingen') + ' van ' + euros(calculated.payment) + ' sinds de vorige stand.'}</p>}
           {debitDay && <p className="field-note">Op deze dag wordt het maandbedrag afgeschreven. Vul de stand ná de afschrijving in.</p>}
-          <ContributionField field={contribution} debt={isDebt(asset.kind)}
+          <ContributionField field={contribution} error={contributionError} debt={isDebt(asset.kind)}
             onChange={value => changeDraft(asset.id, { contribution: value })} />
           {gain !== null && <p className={'entry-gain ' + (gain < 0 ? 'negative' : 'positive')}>
             {isDebt(asset.kind) && gain <= 0 ? 'Rente ' + euros(Math.abs(gain)) : 'Rendement ' + signed(gain)}</p>}
@@ -174,10 +184,10 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
     </div>
     <div className="save-row">
       {plan.nextDate && <p>Volgende bijwerkdatum volgens je meetritme {dateLabel(plan.nextDate)}</p>}
-      <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={plan.hasSplitError}><Check size={18} /> Standen opslaan</BusyButton>
+      <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…"><Check size={18} /> Standen opslaan</BusyButton>
     </div>
     {error && <p className="error" role="alert">{error}</p>}
-  </form>;
+  </FormErrors></form>;
 }
 
 export function Assets({ data, add, edit, save, preview }: {
