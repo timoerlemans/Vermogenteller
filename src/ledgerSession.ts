@@ -152,7 +152,10 @@ export function createLedgerSession(store: LedgerStore) {
     },
     /** Whether a form on screen holds input that is not saved; leaving the page would lose it. */
     hasUnsavedInput: () => inputs.size > 0,
-    /** Whether closing the browser now would lose something: unsaved input, or saves that have not finished. */
-    hasUnsavedWork: () => inputs.size > 0 || state.saving,
+    /**
+     * Whether closing the browser now would lose something: unsaved input, saves that have not finished,
+     * or a change whose save failed and that is not saved yet by a later one.
+     */
+    hasUnsavedWork: () => inputs.size > 0 || state.saving || state.saveFailed,
   };
 }

@@ -27,9 +27,9 @@ function download(contents: string, filename: string, mimeType: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function Settings({ data, save, restore, email, logout }: {
+export function Settings({ data, save, restore, email, showLogout }: {
   data: Ledger; save: (change: (preferences: Preferences) => Preferences, notice: string) => Promise<void>;
-  restore: (next: Ledger) => Promise<void>; email: string; logout: boolean;
+  restore: (next: Ledger) => Promise<void>; email: string; showLogout: boolean;
 }) {
   const saved = data.preferences;
   // Choices the user made whose save has not finished yet; the ledger session saves them one after another.
@@ -137,7 +137,7 @@ export function Settings({ data, save, restore, email, logout }: {
         <button className="button secondary left" onClick={() => setMode('restore')} disabled={busy}><Upload size={18} /> Back-up herstellen</button>
         <button className="button secondary left" onClick={() => download(csv(data), 'vermogenteller-' + today() + '.csv', 'text/csv;charset=utf-8')}><Download size={18} /> Download als CSV</button>
         <button className="button secondary left" onClick={() => setMode('csv')} disabled={busy}><Upload size={18} /> CSV importeren</button>
-        {logout && <a className="button secondary left" href={logoutUrl}><LogOut size={18} aria-hidden="true" /> Uitloggen</a>}
+        {showLogout && <a className="button secondary left" href={logoutUrl}><LogOut size={18} aria-hidden="true" /> Uitloggen</a>}
       </section>
     </div>
     {mode === 'export' && <ExportDialog data={data} close={() => setMode(null)} />}

@@ -16,10 +16,10 @@ export function Brand({ size, className = 'brand' }: { size: number; className?:
 
 /**
  * The main navigation. intercept returns true when it handled a click itself instead of following the link.
- * logout shows the link that ends the login session.
+ * showLogout shows the link that ends the login session.
  */
-export function Sidebar({ route, email, status, intercept, logout }: {
-  route: Route; email: string; status: SaveStatus; intercept(route: Route): boolean; logout: boolean;
+export function Sidebar({ route, email, status, intercept, showLogout }: {
+  route: Route; email: string; status: SaveStatus; intercept(route: Route): boolean; showLogout: boolean;
 }) {
   const tone = saveStatusTone[status];
   const StatusIcon = tone === 'problem' ? CloudAlert : Cloud;
@@ -39,6 +39,6 @@ export function Sidebar({ route, email, status, intercept, logout }: {
       <span className="side-lock"><StatusIcon size={16} strokeWidth={1.8} /></span>
       <div><b>{saveStatusLabels[status]}</b><span>{email || 'Niet ingelogd'}</span></div>
     </div>
-    {logout && <a className="side-logout" href={logoutUrl}><LogOut size={16} strokeWidth={1.8} aria-hidden="true" /> Uitloggen</a>}
+    {showLogout && <a className="side-logout" href={logoutUrl}><LogOut size={16} strokeWidth={1.8} aria-hidden="true" /> Uitloggen</a>}
   </aside>;
 }

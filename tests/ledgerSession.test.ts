@@ -199,3 +199,12 @@ test('onopgeslagen invoer telt per formulier, en een lopende opslag telt alleen 
   await saving;
   assert.equal(session.hasUnsavedWork(), false);
 });
+
+test('een mislukte opslag telt als onopgeslagen werk tot een volgende opslag lukt', async () => {
+  const { server, session } = await loaded();
+  server.failures.store.push(new Error('Geen verbinding.'));
+  await assert.rejects(session.save(data => withNote(data, 'mislukt')));
+  assert.equal(session.hasUnsavedWork(), true);
+  await session.save(data => withNote(data, 'gelukt'));
+  assert.equal(session.hasUnsavedWork(), false);
+});
