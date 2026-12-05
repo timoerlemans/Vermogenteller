@@ -7,7 +7,7 @@ import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
 import { today, type Ledger } from './ledger.ts';
 import { MigrationDialog } from './Migration.tsx';
-import { routeTitle, useRoute, type Route } from './routes.ts';
+import { needsOwnLedger, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
@@ -16,6 +16,7 @@ import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administratie starten? Je kunt later terug naar het voorbeeld zolang je nog geen posten hebt.';
 
 /** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
 function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
@@ -31,7 +32,10 @@ function App() {
   // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
   const unsaved = useRef(false);
   const reportUnsaved = useCallback((value: boolean) => { unsaved.current = value; }, []);
-  const [route, navigate] = useRoute(() => !unsaved.current || window.confirm(leaveQuestion));
+  // Read by the route guard, which can run before a new value of own has been rendered.
+  const ownNow = useRef(false);
+  const [route, navigate] = useRoute(next => (!unsaved.current || window.confirm(leaveQuestion))
+    && (!needsOwnLedger(next) || confirmLeaveExample()));
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
       if (unsaved.current) {
@@ -49,6 +53,7 @@ function App() {
     }
   } });
   const { state, loading, loadError, email, legacy, status } = ledger;
+  ownNow.current = own;
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -56,22 +61,49 @@ function App() {
   const [message, setMessage] = useToast();
   const [settingsVersion, setSettingsVersion] = useState(0);
 
-  function personal(next: Route = 'overzicht') {
+  function startOwn() {
     makeOwn();
+    ownNow.current = true;
+  }
+
+  function personal(next: Route = 'overzicht') {
+    startOwn();
     navigate(next);
   }
 
+  /**
+   * Whether the example mode may be left for a screen or action that needs a personal ledger; asks the user first.
+   * While the ledger is loading, or failed to load, own may still change, so nothing is asked and nothing happens.
+   */
+  function confirmLeaveExample() {
+    if (ownNow.current) {
+      return true;
+    }
+    if (loading || loadError || !window.confirm(startQuestion)) {
+      return false;
+    }
+    startOwn();
+    return true;
+  }
+
+  // A screen that needs a personal ledger, opened by its address in the example mode, falls back to the overview.
+  useEffect(() => {
+    if (!loading && !own && needsOwnLedger(route)) {
+      navigate('overzicht');
+    }
+  }, [loading, own, route, navigate]);
+
   function begin() {
-    if (!own) {
-      personal('bezittingen');
+    if (!ownNow.current) {
+      if (!confirmLeaveExample()) {
+        return;
+      }
+      navigate('bezittingen');
     }
     setAdd(true);
   }
 
   function update(date = today()) {
-    if (!own) {
-      personal('bijwerken');
-    }
     setUpdateDate(date);
     navigate('bijwerken');
   }
@@ -84,10 +116,6 @@ function App() {
   function intercept(item: Route) {
     if (item === 'bijwerken') {
       update();
-      return true;
-    }
-    if (item === 'instellingen' && !own) {
-      personal(item);
       return true;
     }
     return false;
@@ -113,7 +141,7 @@ function App() {
           : loadError ? <LoadError failure={loadError} retry={ledger.retry} />
           : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
             setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
-            start={begin} update={() => update()} settings={() => personal('instellingen')} assets={() => navigate('bezittingen')} />
+            start={begin} update={() => update()} settings={() => navigate('instellingen')} assets={() => navigate('bezittingen')} />
           : route === 'bezittingen' ? <Assets data={own ? state.data : example} add={begin}
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
