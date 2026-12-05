@@ -69,3 +69,11 @@ Standaard is de server alleen-lezen. Alleen met `VERMOGENTELLER_WRITE=1` (andere
 ```sh
 claude mcp add vermogenteller -e VERMOGENTELLER_EMAIL=jij@example.nl -e VERMOGENTELLER_WRITE=1 -- node /pad/naar/vermogenteller/mcp/server.ts
 ```
+
+## Licentie
+
+Vermogenteller valt onder de [PolyForm Noncommercial License 1.0.0](LICENSE.md). Je mag de code lezen, aanpassen en gebruiken voor niet-commerciële doeleinden, zoals je eigen administratie. Voor commercieel gebruik heb je aparte toestemming nodig; open daarvoor een issue. Dit is source-available software, geen open source in de zin van de OSI-definitie.
+
+Door een bijdrage in te sturen (bijvoorbeeld een pull request) geef je de eigenaar toestemming die bijdrage onder elke licentie te verspreiden, ook een commerciële.
+
+Beveiligingsproblemen meld je volgens [SECURITY.md](SECURITY.md).
