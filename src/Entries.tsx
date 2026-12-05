@@ -265,10 +265,13 @@ export function Assets({ data, add, edit, save, preview }: {
           {!preview && <div className="asset-actions">
             <button type="button" className="text-button" onClick={() => setEditing(asset)}><Pencil size={16} /> Bewerken</button>
             <button type="button" className="text-button" onClick={() => setBulk(asset)}><ListPlus size={16} /> Standen invoeren</button>
-            <button type="button" className="icon-button" aria-label={asset.name + ' omhoog'} disabled={position === 0}
-              onClick={() => move(asset, -1)}><ArrowUp size={16} /></button>
-            <button type="button" className="icon-button" aria-label={asset.name + ' omlaag'} disabled={position === group.length - 1}
-              onClick={() => move(asset, 1)}><ArrowDown size={16} /></button>
+            {/* One unit, so the pair stays together when the row wraps. */}
+            <span className="move-buttons">
+              <button type="button" className="icon-button" aria-label={asset.name + ' omhoog'} disabled={position === 0}
+                onClick={() => move(asset, -1)}><ArrowUp size={16} /></button>
+              <button type="button" className="icon-button" aria-label={asset.name + ' omlaag'} disabled={position === group.length - 1}
+                onClick={() => move(asset, 1)}><ArrowDown size={16} /></button>
+            </span>
             {!asset.closedOn && <button type="button" className="text-button" onClick={() => setClosing(asset)}>Post sluiten <ArrowRight size={16} /></button>}
           </div>}
         </div>
