@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
-import { allowsZeroGoal, goalErrors, inputCents, milestoneSteps, readGoals, today, wholeEuros, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
+import { today } from './clock.ts';
+import { allowsZeroGoal, goalErrors, inputCents, milestoneSteps, readGoals, wholeEuros, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { logoutUrl } from './logout.ts';
 import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';

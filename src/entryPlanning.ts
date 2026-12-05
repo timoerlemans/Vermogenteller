@@ -1,4 +1,4 @@
-import { activeOn, addAsset, applyRound, dateLabel, failure, nameError, today, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { activeOn, addAsset, applyRound, dateLabel, failure, nameError, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
@@ -173,7 +173,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
 export type NewAssetDraft = { name: string; kind: Kind; availability?: Availability; date: string; balance: string };
 
 /** The form to add an asset: the error of each field, and the ledger with the new asset when every field is valid. */
-export function planNewAsset(data: Ledger, draft: NewAssetDraft) {
+export function planNewAsset(data: Ledger, draft: NewAssetDraft, now: string) {
   const debt = isDebt(draft.kind);
   const balanceName = debt ? 'de openstaande schuld' : 'de beginstand';
   const balanceError = failure(() => parseCents(draft.balance));
@@ -181,7 +181,7 @@ export function planNewAsset(data: Ledger, draft: NewAssetDraft) {
   const errors = {
     name: nameError(draft.name),
     date: !isDate(draft.date) ? 'Kies de datum van de beginstand.'
-      : draft.date > today() ? 'Kies voor de beginstand een datum tot en met vandaag.' : undefined,
+      : draft.date > now ? 'Kies voor de beginstand een datum tot en met vandaag.' : undefined,
     balance: balanceError ?? (debt && cents !== undefined && cents < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
   };
   return {
@@ -197,7 +197,7 @@ export function planNewAsset(data: Ledger, draft: NewAssetDraft) {
   };
 }
 
-export function planClosure(data: Ledger, assetId: string, date: string, draft: ClosureDraft) {
+export function planClosure(data: Ledger, assetId: string, date: string, draft: ClosureDraft, now: string) {
   const asset = data.assets.find(row => row.id === assetId);
   const latest = history(data, assetId).at(-1);
   const recipients = isDate(date) ? snapshot(data, date).rows.filter(row => row.id !== assetId) : [];
@@ -210,7 +210,7 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
   const errors = {
     date: !isDate(date) ? 'Kies de sluitingsdatum.'
       : latest && date < latest.date ? 'Kies een sluitingsdatum op of na de laatste stand van ' + dateLabel(latest.date) + '.'
-        : date > today() ? 'Kies een sluitingsdatum tot en met vandaag.' : undefined,
+        : date > now ? 'Kies een sluitingsdatum tot en met vandaag.' : undefined,
     confirmed: draft.confirmed ? undefined : 'Bevestig de eindstand van € 0.',
     contribution: amountError(draft.contribution),
     balance: balanceError ?? (target && isDebt(target.kind) && balanceCents! < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),

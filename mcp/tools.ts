@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { formatBalanceError, proposeBalances, saveBalances } from '../src/balances.ts';
-import { history, lifetimeReturn, monthlyReturns, returns, snapshot, today,
+import { history, lifetimeReturn, monthlyReturns, returns, snapshot,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
 import { inline, type Source } from './sources.ts';
@@ -40,7 +40,7 @@ async function ledgerOf({ db, userId }: Account): Promise<Ledger> {
 }
 
 /** Net worth on a reference date, calculated the same way as the overview in the app. Amounts in cents. */
-export async function wealth(account: Account, date = today()) {
+export async function wealth(account: Account, date: string) {
   const data = await ledgerOf(account);
   const result = snapshot(data, date);
   return {
@@ -51,7 +51,7 @@ export async function wealth(account: Account, date = today()) {
 }
 
 /** Returns and contributions per month and per period between reference dates. Amounts in cents. */
-export async function performance(account: Account, through = today()) {
+export async function performance(account: Account, through: string) {
   const data = await ledgerOf(account);
   return { months: monthlyReturns(data, through), periods: returns(data, through) };
 }
@@ -188,7 +188,7 @@ function conflictError() {
  * Previews a series of balances for one asset, or saves them when opslaan is set.
  * Saving needs the revision of the preview, so nothing is written if the ledger changed in the meantime.
  */
-export async function addBalances({ db, userId }: Account, request: BalanceRequest, now = today()) {
+export async function addBalances({ db, userId }: Account, request: BalanceRequest, now: string) {
   const stored = await loadLedger(db, userId);
   const preview = previewBalances(stored, request, now);
   const { asset, counts, proposal, summary } = preview;

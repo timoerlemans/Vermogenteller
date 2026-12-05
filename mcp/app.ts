@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { today } from '../src/clock.ts';
 import type { Source } from './sources.ts';
 import { addBalances, ledgerInfo, openAccount, performance, schema, sql, wealth, type Account } from './tools.ts';
 
@@ -58,13 +59,13 @@ export function createServer(db: Source, { email, write = false }: { email?: str
     title: 'Vermogen op peildatum',
     description: 'Totaal vermogen, bezittingen, schulden, vrij en direct beschikbaar geld, per post de id en de laatste stand, en het totale rendement. Zelfde berekening als de app.',
     inputSchema: { datum: referenceDate }, annotations: readOnlyHints,
-  }, ({ datum }) => forAccount(account => wealth(account, datum)));
+  }, ({ datum }) => forAccount(account => wealth(account, datum ?? today())));
 
   server.registerTool('rendement', {
     title: 'Rendement per maand',
     description: 'Rendement en inleg per maand en per periode tussen peildata, tot en met een datum.',
     inputSchema: { tot: referenceDate }, annotations: readOnlyHints,
-  }, ({ tot }) => forAccount(account => performance(account, tot)));
+  }, ({ tot }) => forAccount(account => performance(account, tot ?? today())));
 
   server.registerTool('sql', {
     title: 'SQL-query',
@@ -94,7 +95,7 @@ export function createServer(db: Source, { email, write = false }: { email?: str
         revisie: z.number().int().optional().describe('De revisie uit de voorvertoning; verplicht bij opslaan'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    }, request => forAccount(account => addBalances(account, request)));
+    }, request => forAccount(account => addBalances(account, request, today())));
   }
 
   return server;
