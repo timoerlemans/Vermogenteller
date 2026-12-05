@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Building2, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
+import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { type Asset, type Kind } from './ledger.ts';
 
 export const colors: Record<Kind, string> = {
@@ -20,6 +20,22 @@ const icons = { savings: PiggyBank, investment: TrendingUp, property: Building2,
 export function AssetIcon({ kind }: { kind: Kind }) {
   const Icon = icons[kind];
   return <span className={'asset-icon ' + kind}><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span>;
+}
+
+/**
+ * The reference date picker in a page heading. It only passes on a complete, valid date, so clearing the field or
+ * typing halfway keeps the last date. The visible text is hidden on small screens, so ariaLabel names the field;
+ * it should start with that text. The CSS for small screens relies on the order icon, text, input.
+ */
+export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: string; value: string; max: string; onChange(date: string): void }) {
+  return <label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
+    <input type="date" aria-label={ariaLabel} value={value} max={max}
+      onChange={event => {
+        if (event.target.value && event.target.validity.valid) {
+          onChange(event.target.value);
+        }
+      }} />
+  </label>;
 }
 
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {

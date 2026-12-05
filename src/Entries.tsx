@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListP
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, BusyButton, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
+import { AssetIcon, assetColor, BusyButton, colors, DateControl, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -18,7 +18,7 @@ function Amount({ label, value, onChange, required = false, calculated = false, 
   const shown = error && !typing ? error : undefined;
   return <label className="field"><span>{label}</span><div className={'amount-input' + (calculated ? ' calculated' : '') + (shown ? ' invalid' : '')}><span aria-hidden="true">€</span>
     <input inputMode="decimal" value={value} onChange={event => { setTyping(true); onChange(event.target.value); }}
-      onBlur={() => setTyping(false)} placeholder="0,00" required={required}
+      onBlur={() => setTyping(false)} placeholder="0,00" required={required} autoComplete="off"
       aria-invalid={shown ? true : undefined} aria-describedby={shown ? errorId : undefined} />
   </div>{shown && <span className="field-error" id={errorId}>{shown}</span>}</label>;
 }
@@ -103,8 +103,7 @@ export function Update({ data, date, setDate, save, add, complete }: {
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
-      {data.assets.length > 0 && <label className="date-control"><span>Peildatum</span><input type="date" value={date} max={today()}
-        onChange={event => { if (event.target.value && event.target.validity.valid) { setDate(event.target.value); } }} /></label>}
+      {data.assets.length > 0 && <DateControl ariaLabel="Peildatum bijwerken" value={date} max={today()} onChange={setDate} />}
     </div>
     {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts} save={save} complete={complete} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>

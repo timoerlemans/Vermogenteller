@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
 import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
-import { AssetIcon, assetColor, colors, Empty } from './ui.tsx';
+import { AssetIcon, assetColor, colors, DateControl, Empty } from './ui.tsx';
 
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
 const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -164,10 +164,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
     <div className="section-heading overview-heading">
       <div><h1>Vermogensoverzicht</h1><p>Volg je bezittingen, schulden en doelen op één plek.</p></div>
       <div className="heading-actions">
-        <label className="date-control"><CalendarDays size={17} aria-hidden="true" /><span>Peildatum</span>
-          <input type="date" aria-label="Peildatum overzicht" value={date} max={max}
-            onChange={event => { if (event.target.validity.valid && event.target.value) { setDate(event.target.value); } }} />
-        </label>
+        <DateControl ariaLabel="Peildatum overzicht" value={date} max={max} onChange={setDate} />
         <button className="button primary" onClick={update}><Plus size={19} /> Bijwerken</button>
       </div>
     </div>

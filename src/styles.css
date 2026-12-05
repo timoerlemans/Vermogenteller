@@ -296,7 +296,8 @@ dialog::backdrop { background: #26183978; }
   .date-control input { max-width: 130px; }
   .heading-actions { gap: 6px; width: 100%; }
   .heading-actions .date-control { flex: 1; justify-content: flex-start; }
-  .heading-actions .date-control > span { display: none; }
+  /* DateControl (ui.tsx) is icon, visible text, input; on small screens only the icon and the input stay. */
+  .date-control > span { display: none; }
 }
 @media (max-width: 360px) {
   h1 { font-size: 1.6rem; }
