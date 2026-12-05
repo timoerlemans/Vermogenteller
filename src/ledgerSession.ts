@@ -29,6 +29,7 @@ export type SessionState = {
 export type LedgerSession = ReturnType<typeof createLedgerSession>;
 
 const conflict = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
+const outdated = 'Je administratie is net bijgewerkt terwijl je dit invulde. Je invoer staat er nog: controleer die en sla opnieuw op.';
 const conflictNotReloaded = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd, maar de nieuwste versie kon niet worden geladen. Je invoer staat er nog: probeer het zo opnieuw.';
 
 /**
@@ -53,7 +54,7 @@ export function createLedgerSession(store: LedgerStore) {
   /**
    * Loads the ledger, unless a load is already running; resolves with the loaded ledger, or null when loading failed.
    * received runs before the session stops loading, so whatever it changes is there in the same render; if it throws,
-   * the load counts as failed.
+   * the load counts as failed. A call while a load runs joins that load, and its received is not called.
    */
   function load(received: (loaded: Stored & { email: string }) => void = () => {}) {
     if (loading) {
@@ -62,7 +63,7 @@ export function createLedgerSession(store: LedgerStore) {
     set({ loading: true, loadError: null });
     loading = store.load().then(loaded => {
       received(loaded);
-      set({ stored: { revision: loaded.revision, data: loaded.data }, email: loaded.email, loading: false });
+      set({ ...newer({ revision: loaded.revision, data: loaded.data }), email: loaded.email, loading: false });
       return loaded;
     }).catch(failure => {
       set({ loadError: loadFailure(failure), loading: false });
@@ -78,15 +79,27 @@ export function createLedgerSession(store: LedgerStore) {
     set({ ...patch, saving: waiting > 0, saveFailed: !ok });
   }
 
+  /** A version read from the server, unless the session already holds a newer one from a save that finished first. */
+  function newer(stored: Stored): Partial<SessionState> {
+    return stored.revision >= state.stored.revision ? { stored } : {};
+  }
+
   async function attempt(change: Change, base: number | null): Promise<Stored> {
-    const expected = base ?? state.stored.revision;
-    let stored: Stored;
-    try {
-      stored = await store.store(expected, typeof change === 'function' ? change(state.stored.data) : change);
-    } catch (failure) {
-      if (!(failure instanceof ConflictError)) {
-        finish(false);
-        throw failure;
+    if (base !== null && base !== state.stored.revision) {
+      // The caller built this ledger from a version that an earlier save in this browser has replaced since.
+      finish(false);
+      throw new Error(outdated);
+    }
+    for (let tries = 1; ; tries += 1) {
+      try {
+        const stored = await store.store(state.stored.revision, typeof change === 'function' ? change(state.stored.data) : change);
+        finish(true, { stored });
+        return stored;
+      } catch (failure) {
+        if (!(failure instanceof ConflictError)) {
+          finish(false);
+          throw failure;
+        }
       }
       let latest: Stored;
       try {
@@ -96,17 +109,21 @@ export function createLedgerSession(store: LedgerStore) {
         finish(false);
         throw new Error(conflictNotReloaded);
       }
+      // A function applies to the newest version just as well, so it is tried once more; a whole ledger is not.
+      if (base === null && tries < 2) {
+        set(newer(latest));
+        continue;
+      }
       // The next save goes on top of the newest version, while the page keeps what the user typed.
-      finish(false, { stored: latest });
+      finish(false, newer(latest));
       throw new Error(conflict);
     }
-    finish(true, { stored });
-    return stored;
   }
 
   /**
    * Saves a change after the saves before it. Resolves with the saved ledger; rejects with a message for the user.
-   * After a conflict the newest version is loaded first, so a next save does not fail on the same conflict.
+   * After a conflict the newest version is loaded, so a next save does not fail on the same conflict; a function change
+   * is then applied to that version once more.
    */
   function save(change: Change): Promise<Stored> {
     const base = typeof change === 'function' ? null : state.stored.revision;

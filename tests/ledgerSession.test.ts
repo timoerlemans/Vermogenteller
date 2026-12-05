@@ -73,7 +73,7 @@ test('een hele administratie van een oudere versie overschrijft een eerdere opsl
   const first = session.save(withNote(seen, 'eerste'));
   const stale = session.save(withNote(seen, 'tweede'));
   await first;
-  await assert.rejects(stale, /De nieuwste versie is geladen/);
+  await assert.rejects(stale, /net bijgewerkt terwijl je dit invulde/);
   assert.deepEqual(server.stored.data.notes.map(note => note.text), ['eerste']);
 });
 
@@ -104,6 +104,37 @@ test('na een conflict midden in een reeks opslagen gaat de volgende verder op de
   await next;
   assert.deepEqual(server.stored.data.notes.map(note => note.text), ['elders', 'daarna']);
   assert.equal(session.getState().saveFailed, false);
+});
+
+test('een wijziging als functie gaat na een conflict nog één keer op de nieuwste versie', async () => {
+  const { server, session } = await loaded();
+  server.changeElsewhere(withNote(blank(), 'elders'));
+  await session.save(data => withNote(data, 'hier'));
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['elders', 'hier']);
+  assert.equal(session.getState().saveFailed, false);
+  assert.deepEqual(server.calls, ['load', 'store 1', 'load', 'store 2']);
+});
+
+test('een geladen versie vervangt geen nieuwere die intussen is opgeslagen', async () => {
+  const server = memoryStore();
+  // The second load reads revision 1 but answers only after the save below has stored revision 2.
+  let answer = () => {};
+  let loads = 0;
+  const session = createLedgerSession({ ...server.port, async load() {
+    loads += 1;
+    const snapshot = await server.port.load();
+    if (loads === 2) {
+      await new Promise<void>(resolve => { answer = resolve; });
+    }
+    return snapshot;
+  } });
+  await session.load();
+  const reloading = session.load();
+  await session.save(data => withNote(data, 'nieuw'));
+  answer();
+  await reloading;
+  assert.equal(session.getState().stored.revision, 2);
+  assert.deepEqual(session.getState().stored.data.notes.map(note => note.text), ['nieuw']);
 });
 
 test('mislukt het laden na een conflict, dan blijft de oude versie staan en meldt de sessie dat', async () => {
