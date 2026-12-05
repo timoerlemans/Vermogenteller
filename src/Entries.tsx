@@ -1,8 +1,9 @@
 import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { proposeBalanceText, saveBalances } from './balances.ts';
+import { today } from './clock.ts';
 import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, today, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { availabilityLabels, defaultAvailability, type Availability, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
 import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
@@ -43,7 +44,8 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
-  const plan = planNewAsset(data, { name, kind, availability, date, balance });
+  const now = today();
+  const plan = planNewAsset(data, { name, kind, availability, date, balance }, now);
   useReportUnsaved(name.trim() !== '' || balance.trim() !== '');
 
   async function submit(event: FormEvent) {
@@ -71,7 +73,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
       <CategoryField kind={kind} onChange={value => { setKind(value); setAvailability(undefined); }} />
       <AvailabilityField kind={kind} value={availability} onChange={setAvailability} />
       {kind === 'mortgage' && <p className="field-note">Voeg de woningwaarde apart toe onder Vastgoed.</p>}
-      <InputField label="Datum beginstand" type="date" value={date} max={today()} onValue={setDate} error={plan.errors.date} required />
+      <InputField label="Datum beginstand" type="date" value={date} max={now} onValue={setDate} error={plan.errors.date} required />
       <Amount label={isDebt(kind) ? 'Openstaande schuld' : 'Beginstand'} value={balance} onChange={setBalance} error={plan.errors.balance} required />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
@@ -297,7 +299,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
   const [lastYear, setLastYear] = useState(() => String(new Date().getFullYear() - 1));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const proposal = proposeBalanceText(data, asset.id, text, overwrite);
+  const proposal = proposeBalanceText(data, asset.id, text, overwrite, today());
   const problems = proposal.counts.invalid;
   const skipped = proposal.counts.skip;
   const count = proposal.applied;
@@ -378,9 +380,10 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
+  const now = today();
   // An unchanged date is not an error: saving is then simply off, also for the closing balance that cannot move.
   const dateError = date === point.date ? undefined : !date ? 'Kies de nieuwe peildatum.'
-    : failure(() => moveMeasurement(data, asset.id, point.date, date));
+    : failure(() => moveMeasurement(data, asset.id, point.date, date, now));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -392,7 +395,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
     setBusy(true);
     setError('');
     try {
-      await save(moveMeasurement(data, asset.id, point.date, date), 'Peildatum gewijzigd.');
+      await save(moveMeasurement(data, asset.id, point.date, date, today()), 'Peildatum gewijzigd.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -401,7 +404,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   return <Dialog title="Peildatum wijzigen" onClose={onClose} busy={busy}>
     <form ref={form} className="form-stack" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
       <p><strong>{asset.name}</strong> · {euros(point.cents)}</p>
-      <InputField label="Nieuwe peildatum" type="date" value={date} max={today()} autoFocus error={dateError}
+      <InputField label="Nieuwe peildatum" type="date" value={date} max={now} autoFocus error={dateError}
         onValue={value => { setDate(value); setError(''); }} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
@@ -529,12 +532,13 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
+  const now = today();
   const plan = planClosure(data, asset.id, date, {
     confirmed,
     contribution: sourceFlow,
     recipientId: destination,
     recipient: { balance, contribution: destinationFlow },
-  });
+  }, now);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -560,7 +564,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   return <Dialog title={asset.name + ' sluiten'} onClose={onClose} busy={busy}>
     <form ref={form} className="form-stack" onSubmit={submit}><FormErrors failedSubmits={failedSubmits}>
       <p>De laatst bekende stand is <strong>{euros(latest.cents)}</strong> op {dateLabel(latest.date)}.</p>
-      <InputField label="Sluitingsdatum" type="date" value={date} min={latest.date} max={today()} error={plan.errors.date}
+      <InputField label="Sluitingsdatum" type="date" value={date} min={latest.date} max={now} error={plan.errors.date}
         onValue={value => { setDate(value); setDestination(''); setConfirmed(false); setSourceFlow(undefined); }} />
       <CheckboxField label="Ik bevestig een eindstand van € 0 op deze datum." checked={confirmed} error={plan.errors.confirmed} onValue={setConfirmed} />
       {plan.contribution && <ContributionField field={plan.contribution} error={plan.errors.contribution} debt={isDebt(asset.kind)} onChange={setSourceFlow} />}

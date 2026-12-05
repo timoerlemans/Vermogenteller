@@ -7,6 +7,7 @@ import { loanDraft, type LoanTerm } from '../src/loan.ts';
 const firstDate = '2026-01-31';
 const splitDate = '2026-02-28';
 const lastDate = '2026-03-31';
+const now = '2026-04-30';
 
 function withPeriod(contribution: number): Ledger {
   const cash = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000);
@@ -70,7 +71,7 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
     recipientId: 'fund',
     recipient: { balance: '2500', contribution: { mode: 'amount' as const, amount: '600' } },
   };
-  const plan = planClosure(later, 'cash', splitDate, draft);
+  const plan = planClosure(later, 'cash', splitDate, draft, now);
   assert.deepEqual(plan.recipients.map(asset => asset.id), ['fund']);
   const field = plan.recipient?.contribution;
   assert.equal(field?.kind, 'input');
@@ -83,7 +84,7 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   ]);
   assert.deepEqual(closed.contributions.map(row => row.cents), [60_000, 30_000]);
 
-  const rejected = planClosure(later, 'cash', splitDate, { ...draft, recipientId: 'later' });
+  const rejected = planClosure(later, 'cash', splitDate, { ...draft, recipientId: 'later' }, now);
   assert.throws(() => rejected.apply(), /actieve tegenrekening/);
   assert.equal(later.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
 
@@ -91,7 +92,7 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   const invalidSplit = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { ...draft.recipient, contribution: { mode: 'amount', amount: '-0,01' } },
-  });
+  }, now);
   const invalidField = invalidSplit.recipient?.contribution;
   assert.equal(invalidField?.kind, 'input');
   assert.equal(invalidField.split?.remaining, undefined);
@@ -101,7 +102,7 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   const withoutBalance = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { contribution: { mode: 'amount', amount: '-0,01' } },
-  });
+  }, now);
   // Screen order: the balance of the recipient comes before its contribution.
   assert.throws(() => withoutBalance.apply(), { message: 'Controleer het nieuwe saldo van Fonds. Vul een bedrag in, bijvoorbeeld 1.250,50.' });
   assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
@@ -185,7 +186,7 @@ test('Bijwerken berekent het rendement van een schuld niet automatisch', () => {
 });
 
 test('Sluiten kiest geen automatische inleg en biedt nul aan als gewoon bedrag', () => {
-  const plan = planClosure(withPeriod(90_000), 'cash', '2026-04-30', { confirmed: true });
+  const plan = planClosure(withPeriod(90_000), 'cash', '2026-04-30', { confirmed: true }, now);
   assert.deepEqual(plan.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
 });
 
@@ -227,30 +228,29 @@ test('de snelkeuze vult 31-12 van elk jaar in', () => {
 
 test('Post sluiten geeft per veld een melding en noemt het veld bij opslaan', () => {
   const data = withPeriod(90_000);
-  const early = planClosure(data, 'cash', '2026-01-01', { confirmed: false });
+  const early = planClosure(data, 'cash', '2026-01-01', { confirmed: false }, now);
   assert.equal(early.errors.date, 'Kies een sluitingsdatum op of na de laatste stand van 31 januari 2026.');
   assert.equal(early.errors.confirmed, 'Bevestig de eindstand van € 0.');
   assert.throws(() => early.apply(), /^Error: Kies een sluitingsdatum op of na/);
-  assert.equal(planClosure(data, 'cash', '', { confirmed: true }).errors.date, 'Kies de sluitingsdatum.');
-  assert.throws(() => planClosure(data, 'cash', lastDate, { confirmed: false }).apply(), /Bevestig de eindstand/);
+  assert.equal(planClosure(data, 'cash', '', { confirmed: true }, now).errors.date, 'Kies de sluitingsdatum.');
+  assert.throws(() => planClosure(data, 'cash', lastDate, { confirmed: false }, now).apply(), /Bevestig de eindstand/);
 
-  const recipient = planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: 'veel' } });
+  const recipient = planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: 'veel' } }, now);
   assert.equal(recipient.errors.balance, 'Vul een bedrag in, bijvoorbeeld 1.250,50.');
   assert.throws(() => recipient.apply(), /^Error: Controleer het nieuwe saldo van Fonds\. Vul een bedrag in/);
-  const typed = planClosure(data, 'cash', lastDate, { confirmed: true, contribution: { mode: 'amount', amount: 'x' } });
+  const typed = planClosure(data, 'cash', lastDate, { confirmed: true, contribution: { mode: 'amount', amount: 'x' } }, now);
   assert.ok(typed.errors.contribution);
   assert.throws(() => typed.apply(), /^Error: Controleer de netto-inleg van Spaarrekening\./);
-  assert.equal(planClosure(data, 'cash', '2999-01-01', { confirmed: true }).errors.date, 'Kies een sluitingsdatum tot en met vandaag.');
   const withDebt = addAsset(data, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
-  const negative = planClosure(withDebt, 'cash', lastDate, { confirmed: true, recipientId: 'loan', recipient: { balance: '-10' } });
+  const negative = planClosure(withDebt, 'cash', lastDate, { confirmed: true, recipientId: 'loan', recipient: { balance: '-10' } }, now);
   assert.equal(negative.errors.balance, 'Vul de openstaande schuld in als positief bedrag.');
   assert.throws(() => negative.apply(), /^Error: Controleer het nieuwe saldo van Studieschuld\. Vul de openstaande schuld in als positief bedrag\./);
   const targetFlow = planClosure(data, 'cash', lastDate, {
     confirmed: true, recipientId: 'fund', recipient: { balance: '4.000', contribution: { mode: 'amount', amount: 'x' } },
-  });
+  }, now);
   assert.ok(targetFlow.errors.recipientContribution);
   assert.throws(() => targetFlow.apply(), /^Error: Controleer de netto-inleg van Fonds\./);
-  assert.deepEqual(planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: '4.000' } }).errors,
+  assert.deepEqual(planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: '4.000' } }, now).errors,
     { date: undefined, confirmed: undefined, contribution: undefined, balance: undefined, recipientContribution: undefined });
 });
 
@@ -363,21 +363,40 @@ test('Bijwerken noemt bij een schuld het betaalde bedrag', () => {
 test('Post toevoegen geeft per veld een melding en noemt het veld bij opslaan', () => {
   const data = blank();
   const draft = { name: 'Spaarrekening', kind: 'savings' as const, date: '2026-01-01', balance: '1.250,50' };
-  const valid = planNewAsset(data, draft);
+  const valid = planNewAsset(data, draft, now);
   assert.deepEqual(valid.errors, { name: undefined, date: undefined, balance: undefined });
   assert.equal(history(valid.apply('new'), 'new')[0].cents, 125_050);
-  const spaces = planNewAsset(data, { ...draft, name: '   ' });
+  const spaces = planNewAsset(data, { ...draft, name: '   ' }, now);
   assert.equal(spaces.errors.name, 'Geef de post een naam.');
   assert.throws(() => spaces.apply('new'), { message: 'Geef de post een naam.' });
-  assert.equal(planNewAsset(data, { ...draft, date: '' }).errors.date, 'Kies de datum van de beginstand.');
-  assert.match(planNewAsset(data, { ...draft, date: '2999-01-01' }).errors.date ?? '', /tot en met vandaag/);
-  const empty = planNewAsset(data, { ...draft, balance: '' });
+  assert.equal(planNewAsset(data, { ...draft, date: '' }, now).errors.date, 'Kies de datum van de beginstand.');
+  const empty = planNewAsset(data, { ...draft, balance: '' }, now);
   assert.match(empty.errors.balance ?? '', /Vul een bedrag in/);
   assert.throws(() => empty.apply('new'), /^Error: Controleer de beginstand\. Vul een bedrag in/);
-  const negativeDebt = planNewAsset(data, { ...draft, kind: 'debt', balance: '-5' });
+  const negativeDebt = planNewAsset(data, { ...draft, kind: 'debt', balance: '-5' }, now);
   assert.equal(negativeDebt.errors.balance, 'Vul de openstaande schuld in als positief bedrag.');
   assert.throws(() => negativeDebt.apply('new'), /^Error: Controleer de openstaande schuld\./);
-  assert.equal(planNewAsset(data, { ...draft, balance: '-5' }).errors.balance, undefined);
+  assert.equal(planNewAsset(data, { ...draft, balance: '-5' }, now).errors.balance, undefined);
   // The first field in screen order comes first in the summary.
-  assert.throws(() => planNewAsset(data, { ...draft, name: '', balance: '' }).apply('new'), { message: 'Geef de post een naam.' });
+  assert.throws(() => planNewAsset(data, { ...draft, name: '', balance: '' }, now).apply('new'), { message: 'Geef de post een naam.' });
+});
+
+test('Post toevoegen accepteert de opgegeven huidige datum en weigert een latere beginstand', () => {
+  const data = blank();
+  const draft = { name: 'Spaarrekening', kind: 'savings' as const, date: '2026-04-30', balance: '1.250,50' };
+  const rejected = planNewAsset(data, draft, '2026-04-29');
+  assert.equal(rejected.errors.date, 'Kies voor de beginstand een datum tot en met vandaag.');
+  assert.throws(() => rejected.apply('new'), /tot en met vandaag/);
+  const added = planNewAsset(data, draft, now).apply('new');
+  assert.equal(history(added, 'new')[0].date, now);
+});
+
+test('Post sluiten accepteert de opgegeven huidige datum en weigert een latere sluitingsdatum', () => {
+  const data = withPeriod(90_000);
+  const draft = { confirmed: true };
+  const rejected = planClosure(data, 'cash', '2026-04-30', draft, '2026-04-29');
+  assert.equal(rejected.errors.date, 'Kies een sluitingsdatum tot en met vandaag.');
+  assert.throws(() => rejected.apply(), /tot en met vandaag/);
+  const closed = planClosure(data, 'cash', '2026-04-30', draft, now).apply();
+  assert.equal(closed.assets.find(asset => asset.id === 'cash')?.closedOn, now);
 });

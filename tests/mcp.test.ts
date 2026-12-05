@@ -241,9 +241,9 @@ test('standen_toevoegen overschrijft alleen met overschrijven en vindt posten op
   const db = await source();
   const ann = await openAccount(db, 'ann@example.nl');
   const standen = [{ datum: '2026-02-28', centen: 555_000 }];
-  assert.equal((await addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 })).added, 0);
+  assert.equal((await addBalances(ann, { post: 'save', standen, opslaan: true, revisie: 1 }, '2026-04-30')).added, 0);
   assert.equal((await loadLedger(db, ann.userId)).revision, 1);
-  const saved = await addBalances(ann, { post: ' spaarrekening ', standen, overschrijven: true, opslaan: true, revisie: 1 });
+  const saved = await addBalances(ann, { post: ' spaarrekening ', standen, overschrijven: true, opslaan: true, revisie: 1 }, '2026-04-30');
   assert.deepEqual([saved.overwritten, saved.revisie], [1, 2]);
   assert.equal(history((await loadLedger(db, ann.userId)).data, 'save').find(row => row.date === '2026-02-28')!.cents, 555_000);
 
@@ -330,9 +330,9 @@ test('standen_toevoegen verwijdert met inleg null de inleg van een overschreven 
   const cents = history(before, 'loan').find(row => row.date === '2026-02-28')!.cents;
   const request = { post: 'loan', standen: [{ datum: '2026-02-28', centen: cents, inleg: null }], overschrijven: true };
 
-  const preview = await addBalances(ann, request);
+  const preview = await addBalances(ann, request, '2026-04-30');
   assert.deepEqual(preview.rows, [{ date: '2026-02-28', cents, contribution: null, status: 'overwrite', existing: cents, removedContribution: period.cents }]);
-  const saved = await addBalances(ann, { ...request, opslaan: true, revisie: preview.revisie });
+  const saved = await addBalances(ann, { ...request, opslaan: true, revisie: preview.revisie }, '2026-04-30');
   assert.deepEqual([saved.saved, saved.overwritten], [true, 1]);
   const after = (await loadLedger(db, ann.userId)).data;
   assert.equal(after.contributions.some(row => row.assetId === 'loan'), false);

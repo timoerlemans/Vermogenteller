@@ -5,7 +5,7 @@ import { Overview } from './Overview.tsx';
 import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
-import { today } from './ledger.ts';
+import { today } from './clock.ts';
 import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { canLogout } from './logout.ts';

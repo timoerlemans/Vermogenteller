@@ -111,10 +111,6 @@ export function setNote(data: Ledger, date: string, text: string): Ledger {
   return { ...data, notes: notes.sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
-export function today(now = new Date()) {
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
-}
-
 export function isDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) { return false; }
   const time = new Date(value);
@@ -418,8 +414,8 @@ export function closeAsset(data: Ledger, assetId: string, date: string, recipien
   return { ...next, assets: next.assets.map(row => row.id === assetId ? { ...row, closedOn: date } : row) };
 }
 
-export function moveMeasurement(data: Ledger, assetId: string, from: string, to: string): Ledger {
-  if (!isDate(to) || to > today()) { throw new Error('Kies een geldige peildatum tot en met vandaag.'); }
+export function moveMeasurement(data: Ledger, assetId: string, from: string, to: string, now: string): Ledger {
+  if (!isDate(to) || to > now) { throw new Error('Kies een geldige peildatum tot en met vandaag.'); }
   const asset = data.assets.find(row => row.id === assetId);
   const points = history(data, assetId);
   const point = points.find(row => row.date === from);
@@ -462,7 +458,7 @@ export type BalanceCheck = BalanceEntry & (
  * Existing balances are skipped unless overwrite is set. The result is null if a row is invalid.
  * An overwritten balance with a contribution of null loses the contribution period that ends on its date.
  */
-export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now = today()) {
+export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite: boolean, now: string) {
   const asset = find(data, assetId);
   const existing = new Map(history(data, assetId).map(row => [row.date, row.cents]));
   const checks: BalanceCheck[] = rows.map(row => ({ ...row, status: 'new' }));
