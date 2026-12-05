@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const routes = [
   { route: 'overzicht', title: 'Overzicht' },
@@ -16,21 +16,50 @@ export function routeTitle(route: Route) {
   return routes.find(item => item.route === route)!.title;
 }
 
-/** The current hash route, and a function that navigates to another route and scrolls to the top. */
-export function useRoute() {
+/** Whether a move from current to next may go ahead; canLeave is only asked when the route really changes. */
+export function mayLeave(current: Route, next: Route, canLeave: () => boolean) {
+  return next === current || canLeave();
+}
+
+/**
+ * The current hash route, and a function that navigates to another route and scrolls to the top.
+ * canLeave is asked before the route changes, also for links and the back button; returning false keeps the current route.
+ */
+export function useRoute(canLeave: () => boolean = () => true) {
   const [route, setRoute] = useState(() => routeFromHash(location.hash));
-  useEffect(() => {
-    function onHash() {
-      setRoute(routeFromHash(location.hash));
-      window.scrollTo(0, 0);
-    }
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-  const navigate = useCallback((next: Route) => {
-    location.hash = next;
+  const current = useRef(route);
+  const latestCanLeave = useRef(canLeave);
+  latestCanLeave.current = canLeave;
+
+  const show = useCallback((next: Route) => {
+    current.current = next;
     setRoute(next);
     window.scrollTo(0, 0);
   }, []);
+
+  useEffect(() => {
+    function onHash() {
+      const next = routeFromHash(location.hash);
+      if (next === current.current) {
+        return;
+      }
+      if (!mayLeave(current.current, next, latestCanLeave.current)) {
+        // Put the address back without adding a history entry.
+        history.replaceState(null, '', '#' + current.current);
+        return;
+      }
+      show(next);
+    }
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [show]);
+
+  const navigate = useCallback((next: Route) => {
+    if (!mayLeave(current.current, next, latestCanLeave.current)) {
+      return;
+    }
+    show(next);
+    location.hash = next;
+  }, [show]);
   return [route, navigate] as const;
 }
