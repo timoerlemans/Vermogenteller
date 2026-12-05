@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
+import { hasPendingChoice, withoutAttempt, type Choices } from './choices.ts';
 import { Dialog, errorText, useReportUnsaved } from './ui.tsx';
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
@@ -26,19 +27,44 @@ function download(contents: string, filename: string, mimeType: string) {
 }
 
 export function Settings({ data, save, restore, email }: {
-  data: Ledger; save: (preferences: Preferences) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
+  data: Ledger; save: (preferences: Preferences, notice: string) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
 }) {
-  const [rhythm, setRhythm] = useState(data.preferences.rhythm);
-  const [chart, setChart] = useState(data.preferences.chart);
-  const [includeDebtReturn, setIncludeDebtReturn] = useState(data.preferences.includeDebtReturn);
-  const [milestoneStep, setMilestoneStep] = useState(data.preferences.milestoneStep);
-  const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(data.preferences.goals));
+  const saved = data.preferences;
+  // Choices the user made that are not saved yet; each one is saved right away, one save at a time.
+  const [draft, setDraft] = useState<Partial<Choices>>({});
+  const choices: Choices = { ...saved, ...draft };
+  const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(saved.goals));
   const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null);
+  const [choiceError, setChoiceError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const saved = data.preferences;
-  useReportUnsaved(rhythm !== saved.rhythm || chart !== saved.chart || includeDebtReturn !== saved.includeDebtReturn
-    || milestoneStep !== saved.milestoneStep || !sameGoals(goals, goalDrafts(saved.goals)));
+  const pending = hasPendingChoice(saved, draft);
+  // A choice that waits for an earlier save is not stored yet, so leaving the page warns about it too.
+  useReportUnsaved(pending || !sameGoals(goals, goalDrafts(saved.goals)));
+
+  useEffect(() => {
+    if (busy) {
+      return;
+    }
+    if (!pending) {
+      if (Object.keys(draft).length) {
+        setDraft({});
+      }
+      return;
+    }
+    setBusy(true);
+    setChoiceError('');
+    const attempt = draft;
+    // The ledger state, and so saved, is updated before save resolves; busy only drops after that,
+    // so the next run of this effect saves on top of the new revision.
+    save({ ...saved, ...attempt }, 'Voorkeur opgeslagen.')
+      .catch(failure => { setChoiceError(errorText(failure)); setDraft(current => withoutAttempt(current, attempt)); })
+      .finally(() => setBusy(false));
+  }, [busy, pending, draft, saved, save]);
+
+  function choose(patch: Partial<Choices>) {
+    setDraft(current => ({ ...current, ...patch }));
+  }
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
     setGoals(list => list.map(goal => goal.id === id ? { ...goal, ...patch } : goal));
@@ -59,7 +85,7 @@ export function Settings({ data, save, restore, email }: {
         }
         return { id, name: name.trim(), cents, assetIds };
       });
-      await save({ rhythm, chart, goals: savedGoals, includeDebtReturn, milestoneStep });
+      await save({ ...saved, goals: savedGoals }, 'Spaardoelen opgeslagen.');
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
@@ -67,59 +93,64 @@ export function Settings({ data, save, restore, email }: {
   return <>
     <div className="section-heading"><div><h1>Instellingen</h1><p>Pas je meetritme aan en beheer je administratie.</p></div></div>
     <div className="settings-grid">
-      <form className="panel settings-card form-stack" onSubmit={submit}>
-        <h2>Voorkeuren</h2>
-        <label className="field">Meetritme<select value={rhythm} onChange={event => setRhythm(event.target.value === 'week' ? 'week' : 'month')}>
-          <option value="month">Per maand</option><option value="week">Per week</option>
-        </select></label>
-        <label className="field">Vermogensgrafiek<select value={chart} onChange={event => setChart(event.target.value === 'bar' ? 'bar' : 'line')}>
-          <option value="line">Lijn</option><option value="bar">Staafjes</option>
-        </select></label>
-        <label className="field">Mijlpalen<select value={milestoneStep} onChange={event => setMilestoneStep(Number(event.target.value))}>
-          {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + euros(step).replace(',00', '') : 'Geen mijlpalen'}</option>)}
-        </select></label>
-        <label className="checkbox"><input type="checkbox" checked={includeDebtReturn}
-          onChange={event => setIncludeDebtReturn(event.target.checked)} />Rente op schulden meetellen als verlies</label>
-        <p className="field-note">Bij een schuld is de inleg je aflossing. Daalt de schuld minder dan je aflost, dan is het verschil rente.</p>
-        <hr />
-        <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
-        {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>
-          <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
-          <div className="form-stack">
-            <label className="field">Naam van het doel<input value={name} maxLength={80}
-              onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
-            <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
-              onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" required /></label>
-            <fieldset><legend>Meetellende posten</legend>
-              {data.assets.map(asset => <label className="checkbox" key={asset.id}>
-                <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
-                  assetIds: event.target.checked ? [...assetIds, asset.id] : assetIds.filter(assetId => assetId !== asset.id),
-                })} />
-                {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
-              </label>)}
-            </fieldset>
-            {allowsZeroGoal(data.assets, assetIds) && <p className="field-note">Vul € 0 in als streefbedrag om schuldenvrij te worden.</p>}
-            <button type="button" className="text-button" disabled={busy}
-              onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError(''); }}>Doel verwijderen</button>
-          </div>
-        </fieldset>)}
-        {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
-        <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
-          onClick={() => {
-            const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] };
-            setGoals(list => [...list, goal]);
-          }}><Plus size={17} /> Spaardoel toevoegen</button>
-        {error && <p className="error" role="alert">{error}</p>}
-        <div className="form-actions">
-          <button className="button primary" disabled={busy}><Check size={17} /> Opslaan</button></div>
-      </form>
+      <div className="settings-column">
+        <section className="panel settings-card form-stack" aria-labelledby="voorkeuren">
+          <h2 id="voorkeuren">Voorkeuren</h2>
+          <p className="field-note">Een keuze wordt direct opgeslagen.</p>
+          <label className="field">Meetritme<select value={choices.rhythm} onChange={event => choose({ rhythm: event.target.value === 'week' ? 'week' : 'month' })}>
+            <option value="month">Per maand</option><option value="week">Per week</option>
+          </select></label>
+          <label className="field">Vermogensgrafiek<select value={choices.chart} onChange={event => choose({ chart: event.target.value === 'bar' ? 'bar' : 'line' })}>
+            <option value="line">Lijn</option><option value="bar">Staafjes</option>
+          </select></label>
+          <label className="field">Mijlpalen<select value={choices.milestoneStep} onChange={event => choose({ milestoneStep: Number(event.target.value) })}>
+            {milestoneSteps.map(step => <option key={step} value={step}>{step ? 'Elke ' + euros(step).replace(',00', '') : 'Geen mijlpalen'}</option>)}
+          </select></label>
+          <label className="checkbox"><input type="checkbox" checked={choices.includeDebtReturn}
+            onChange={event => choose({ includeDebtReturn: event.target.checked })} />Rente op schulden meetellen als verlies</label>
+          <p className="field-note">Bij een schuld is de inleg je aflossing. Daalt de schuld minder dan je aflost, dan is het verschil rente.</p>
+          {choiceError && <p className="error" role="alert">{choiceError}</p>}
+        </section>
+        <form className="panel settings-card form-stack" onSubmit={submit}>
+          <div className="entry-heading"><span className="summary-icon peach"><Flag size={18} /></span><h2>Spaardoelen</h2></div>
+          {goals.map(({ id, name, amount, assetIds }) => <fieldset className="goal-editor" key={id}>
+            <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
+            <div className="form-stack">
+              <label className="field">Naam van het doel<input value={name} maxLength={80}
+                onChange={event => changeGoal(id, { name: event.target.value })} placeholder="Bijvoorbeeld Buffer" required /></label>
+              <label className="field">Streefbedrag in euro’s<input inputMode="decimal" value={amount}
+                onChange={event => changeGoal(id, { amount: event.target.value })} placeholder="0,00" required /></label>
+              <fieldset><legend>Meetellende posten</legend>
+                {data.assets.map(asset => <label className="checkbox" key={asset.id}>
+                  <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
+                    assetIds: event.target.checked ? [...assetIds, asset.id] : assetIds.filter(assetId => assetId !== asset.id),
+                  })} />
+                  {asset.name}{asset.closedOn ? ' (gesloten)' : ''}
+                </label>)}
+              </fieldset>
+              {allowsZeroGoal(data.assets, assetIds) && <p className="field-note">Vul € 0 in als streefbedrag om schuldenvrij te worden.</p>}
+              <button type="button" className="text-button" disabled={busy}
+                onClick={() => { setGoals(list => list.filter(goal => goal.id !== id)); setError(''); }}>Doel verwijderen</button>
+            </div>
+          </fieldset>)}
+          {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
+          <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
+            onClick={() => {
+              const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] };
+              setGoals(list => [...list, goal]);
+            }}><Plus size={17} /> Spaardoel toevoegen</button>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="form-actions">
+            <button className="button primary" disabled={busy}><Check size={17} /> Spaardoelen opslaan</button></div>
+        </form>
+      </div>
       <section className="panel settings-card form-stack">
         <div className="entry-heading"><span className="summary-icon purple"><ShieldCheck size={19} /></span><h2>Back-up en herstel</h2></div>
         <p>Je administratie staat online in je eigen account{email ? ' (' + email + ')' : ''} en is op elk apparaat te openen waar je inlogt. Een versleutelde back-up of CSV is een eigen kopie voor als je die ergens anders wilt bewaren.</p>
         <button className="button secondary left" onClick={() => setMode('export')}><Download size={18} /> Versleutelde back-up maken</button>
-        <button className="button secondary left" onClick={() => setMode('restore')}><Upload size={18} /> Back-up herstellen</button>
+        <button className="button secondary left" onClick={() => setMode('restore')} disabled={busy}><Upload size={18} /> Back-up herstellen</button>
         <button className="button secondary left" onClick={() => download(csv(data), 'vermogenteller-' + today() + '.csv', 'text/csv;charset=utf-8')}><Download size={18} /> Download als CSV</button>
-        <button className="button secondary left" onClick={() => setMode('csv')}><Upload size={18} /> CSV importeren</button>
+        <button className="button secondary left" onClick={() => setMode('csv')} disabled={busy}><Upload size={18} /> CSV importeren</button>
       </section>
     </div>
     {mode === 'export' && <ExportDialog data={data} close={() => setMode(null)} />}
