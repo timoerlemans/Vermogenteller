@@ -28,11 +28,11 @@ test('Bijwerken toont geen resterende inleg buiten het bereik en weigert dezelfd
   assert.equal(field.split?.remaining, undefined);
   assert.match(field.split?.error ?? '', /resterende inleg valt buiten/);
   assert.equal(plan.hasSplitError, true);
-  assert.throws(() => plan.apply(), { message: field.split?.error });
+  assert.throws(() => plan.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + field.split?.error });
   const withoutBalance = planUpdate(data, splitDate, {
     fund: { contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  assert.throws(() => withoutBalance.apply(), { message: field.split?.error });
+  assert.throws(() => withoutBalance.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + field.split?.error });
   assert.deepEqual(data, withPeriod(100_000_000_000_000));
 });
 
@@ -97,12 +97,12 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   assert.equal(invalidField.split?.remaining, undefined);
   assert.match(invalidField.split?.error ?? '', /resterende inleg valt buiten/);
   assert.equal(invalidSplit.hasSplitError, true);
-  assert.throws(() => invalidSplit.apply(), { message: invalidField.split?.error });
+  assert.throws(() => invalidSplit.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + invalidField.split?.error });
   const withoutBalance = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  assert.throws(() => withoutBalance.apply(), { message: invalidField.split?.error });
+  assert.throws(() => withoutBalance.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + invalidField.split?.error });
   assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
 });
 
@@ -306,8 +306,8 @@ test('Bijwerken geeft per post een melding bij een ongeldige inleg en noemt de p
 test('Bijwerken markeert een ontbrekend saldo bij een ingevulde inleg', () => {
   const data = withPeriod(90_000);
   const plan = planUpdate(data, '2026-04-30', { fund: { contribution: { mode: 'zero', amount: '' } } });
-  assert.equal(rowOf(plan, 'fund')?.balanceMissing, true);
-  assert.equal(rowOf(plan, 'cash')?.balanceMissing, false);
+  assert.equal(rowOf(plan, 'fund')?.balanceError, 'Vul ook het saldo in.');
+  assert.equal(rowOf(plan, 'cash')?.balanceError, undefined);
   assert.throws(() => plan.apply(), /Vul ook het saldo in voor Fonds/);
 });
 

@@ -74,7 +74,8 @@ function ContributionField({ field, error, debt = false, onChange }: {
   const label = debt ? 'Betaald (aflossing + rente)' : 'Netto-inleg';
   const split = field.kind === 'input' ? field.split : undefined;
   const typed = field.kind === 'input' && field.draft.mode === 'amount';
-  // A split that does not fit belongs to the amount, or to the choice when there is no amount field.
+  // A split that does not fit is shown at the amount, or at the choice when the user picked no amount.
+  // The choice is a select, which counts as left as soon as it changes.
   const choice = useFieldError(typed ? undefined : split?.error);
   if (field.kind === 'hidden') { return null; }
   if (field.kind === 'aggregate') { return <p className="field-note">Voor deze datum is alleen de totale inleg vanaf {dateLabel(field.from)} bekend. Bewerk een tussenliggende meting om de inleg te verdelen.</p>; }
@@ -82,7 +83,7 @@ function ContributionField({ field, error, debt = false, onChange }: {
   return <div className="flow-fields">
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
     <label className="field">{label}<select aria-label={label} value={draft.mode} {...choice.describe}
-      onChange={event => onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] })}>
+      onChange={event => { choice.onLeave(); onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] }); }}>
       <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option><option value="amount">Bedrag invoeren</option>
     </select>{choice.message}</label>
     {typed && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
@@ -121,7 +122,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   const [note, setNote] = useState(startNote);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { form, reveal, attempt } = useFormErrors();
+  const { form, reveal, failedSubmits } = useFormErrors();
   const plan = planUpdate(data, date, drafts, note);
   const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
 
@@ -150,9 +151,9 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   }
 
   if (!plan.rows.length) { return <Empty title="Geen openstaande posten">Kies een eerdere datum om historische saldi te corrigeren.</Empty>; }
-  return <form ref={form} onSubmit={submit} noValidate><FormErrors attempt={attempt}>
+  return <form ref={form} onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
     <div className="entry-grid">
-      {plan.rows.map(({ asset, previous, balance, balanceError, balanceMissing, contribution, contributionError, gain, calculated, debitDay }) => (
+      {plan.rows.map(({ asset, previous, balance, balanceError, contribution, contributionError, gain, calculated, debitDay }) => (
         <article key={asset.id} className="panel entry-card">
           <div className="entry-heading"><AssetIcon kind={asset.kind} /><div><h2>{asset.name}</h2><p>{kinds[asset.kind]}</p></div></div>
           <p className="entry-last">{previous
@@ -160,7 +161,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
             : 'Geen eerdere stand op deze peildatum.'}</p>
           <Amount label={isDebt(asset.kind) ? 'Openstaande schuld' : 'Saldo op de peildatum'} value={balance}
             calculated={!!calculated && drafts[asset.id]?.balance === undefined}
-            error={balanceError ?? (attempt > 0 && balanceMissing ? 'Vul ook het saldo in.' : undefined)}
+            error={balanceError}
             onChange={value => changeDraft(asset.id, { balance: value })} />
           {calculated && drafts[asset.id]?.balance === undefined && <p className="field-note">{'Berekend: ' + calculated.debits +
             (calculated.debits === 1 ? ' afschrijving' : ' afschrijvingen') + ' van ' + euros(calculated.payment) + ' sinds de vorige stand.'}</p>}
@@ -490,6 +491,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const [destinationFlow, setDestinationFlow] = useState<ContributionDraft>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, reveal, failedSubmits } = useFormErrors();
   const plan = planClosure(data, asset.id, date, {
     confirmed,
     contribution: sourceFlow,
@@ -499,10 +501,18 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
     setError('');
+    let next;
     try {
-      await save(plan.apply(), 'Post gesloten.');
+      next = plan.apply();
+    } catch (error) {
+      setError(errorText(error));
+      reveal();
+      return;
+    }
+    setBusy(true);
+    try {
+      await save(next, 'Post gesloten.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -511,7 +521,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   const { latest, recipient } = plan;
   if (!latest) { return null; }
   return <Dialog title={asset.name + ' sluiten'} onClose={onClose} busy={busy}>
-    <form className="form-stack" onSubmit={submit}>
+    <form ref={form} className="form-stack" onSubmit={submit}><FormErrors failedSubmits={failedSubmits}>
       <p>De laatst bekende stand is <strong>{euros(latest.cents)}</strong> op {dateLabel(latest.date)}.</p>
       <label className="field">Sluitingsdatum<input type="date" value={date} min={latest.date} max={today()}
         onChange={event => { setDate(event.target.value); setDestination(''); setConfirmed(false); setSourceFlow(undefined); }} required /></label>
@@ -528,7 +538,7 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         <ContributionField field={recipient.contribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <BusyButton className="button primary" busy={busy} busyLabel="Sluiten…" disabled={plan.hasSplitError}>Post sluiten</BusyButton></div>
-    </form>
+        <BusyButton className="button primary" busy={busy} busyLabel="Sluiten…">Post sluiten</BusyButton></div>
+    </FormErrors></form>
   </Dialog>;
 }
