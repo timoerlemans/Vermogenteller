@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
@@ -65,7 +65,7 @@ export function Settings({ data, save, restore, email }: {
   }
 
   return <>
-    <div className="section-heading"><div><h1>Instellingen</h1><p>Pas je meetritme aan en beheer je lokale administratie.</p></div></div>
+    <div className="section-heading"><div><h1>Instellingen</h1><p>Pas je meetritme aan en beheer je administratie.</p></div></div>
     <div className="settings-grid">
       <form className="panel settings-card form-stack" onSubmit={submit}>
         <h2>Voorkeuren</h2>
@@ -173,6 +173,8 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   const [file, setFile] = useState<File>();
   const [password, setPassword] = useState('');
   const [preview, setPreview] = useState<Ledger>();
+  const [backupBusy, setBackupBusy] = useState(false);
+  const backupId = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -199,15 +201,18 @@ function RestoreDialog({ data, restore, csvImport, close }: {
   }
 
   const diff = preview ? changes(data, preview) : [];
-  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy}>
+  return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy || backupBusy}>
     {preview ? <div className="form-stack">
-      <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Controleer de wijzigingen voordat je de lokale administratie vervangt.</p>
+      <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. Bevestigen vervangt je hele huidige administratie: {csvImport ? 'alle posten en metingen' : 'posten, metingen, voorkeuren, spaardoelen en notities'}. Dit kun je alleen ongedaan maken met een back-up.</p>
       {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
         : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
       {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
-      <details className="restore-backup"><summary>Maak eerst een back-up van de huidige administratie</summary><BackupForm data={data} /></details>
+      <section className="restore-backup" aria-labelledby={backupId}>
+        <h3 id={backupId}>Maak eerst een back-up van je huidige administratie</h3>
+        <BackupForm data={data} onBusy={setBackupBusy} />
+      </section>
       <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy}>Annuleren</button>
-        <button className="button primary" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
+        <button type="button" className="button danger" onClick={confirm} disabled={busy}>{csvImport ? 'Import bevestigen' : 'Herstel bevestigen'}</button></div>
     </div> : <form className="form-stack" onSubmit={check}>
       {csvImport ? <>
         <p className="field-note">Kies een CSV die je eerder met „Download als CSV” hebt gemaakt. Je ziet eerst wat er verandert.</p>
