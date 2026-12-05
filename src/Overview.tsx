@@ -48,11 +48,32 @@ const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false}
 const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
 
-function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
-  return <div className="segmented" aria-label={label}>
-    {ranges.map(({ value, label, short }) =>
-      <button key={value} type="button" aria-pressed={range === value} aria-label={label} onClick={() => setRange(value)}>{short}</button>)}
+/**
+ * A row of toggle buttons that choose what a chart shows. Each button's name starts with its visible text, so voice
+ * control can say what is on screen ("click 3M"). A name that only extends the text, such as "Totaal vermogen", is the
+ * button's name; a meaning that the text abbreviates, such as "3 maanden", is its title, read as the description.
+ */
+function Segmented<T extends string | number>({ label, options, value, onChoose }: {
+  label: string; options: readonly { value: T; short: string; name: string }[]; value: T; onChoose: (value: T) => void;
+}) {
+  return <div className="segmented" role="group" aria-label={label}>
+    {options.map(option => {
+      const explained = !option.name.toLowerCase().startsWith(option.short.toLowerCase());
+      return <button key={option.value} type="button" aria-pressed={value === option.value}
+        aria-label={explained ? undefined : option.name} title={explained ? option.name : undefined} onClick={() => onChoose(option.value)}>{option.short}</button>;
+    })}
   </div>;
+}
+
+function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
+  return <Segmented label={label} options={ranges.map(({ value, label, short }) => ({ value, short, name: label }))} value={range} onChoose={setRange} />;
+}
+
+/** The text version of a chart: the points it shows, folded away under a summary. */
+function ChartData({ summary, rows }: { summary: string; rows: { key: string; label: string; value: string }[] }) {
+  return <details className="chart-data"><summary>{summary}</summary>
+    <ul className="holdings">{rows.map(row => <li key={row.key}><span>{row.label}</span><strong>{row.value}</strong></li>)}</ul>
+  </details>;
 }
 
 function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current']['rows'] }) {
@@ -200,10 +221,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
             <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
-            <div className="segmented" aria-label="Grafiekreeks">
-              {chartSeriesKeys.map(key =>
-                <button key={key} type="button" aria-pressed={shownSeries === key} aria-label={chartSeriesLabels[key].name} onClick={() => setShownSeries(key)}>{chartSeriesLabels[key].short}</button>)}
-            </div>
+            <Segmented label="Grafiekreeks" options={chartSeriesKeys.map(key => ({ value: key, ...chartSeriesLabels[key] }))}
+              value={shownSeries} onChoose={setShownSeries} />
           </div>
         </div>
         {chart.length ? <div className="main-chart" role="group" aria-label={'Grafiek ' + shownLabel.name.toLowerCase()}>
@@ -221,9 +240,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
         {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
-        {chart.length > 0 && <details className="chart-data"><summary>Peildata en bedragen</summary>
-          <ul className="holdings">{chart.map(point => <li key={point.date}><span>{dateLabel(point.date)}</span><strong>{euros(point[shownSeries])}</strong></li>)}</ul>
-        </details>}
+        {chart.length > 0 && <ChartData summary="Peildata en bedragen"
+          rows={chart.map(point => ({ key: point.date, label: dateLabel(point.date), value: euros(point[shownSeries]) }))} />}
       </article>
 
       <article className="panel distribution-panel">
@@ -278,14 +296,19 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
 
       {view.hasContributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
-        {monthly.length > 0 && <><div className="secondary-chart">
+        {monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={monthly} margin={{ right: 12 }}>
             {grid}{xAxis('month', shortDate)}{yAxis}
             <Tooltip formatter={chartTip} labelFormatter={month => monthYear.format(new Date(month + '-01'))} />
             <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart></ResponsiveContainer>
-        </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div></>}
+        </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div>
+          <ChartData summary="Maanden en bedragen" rows={monthly.filter(row => row.contribution !== null || row.gain !== null).map(row => ({
+            key: row.month, label: monthYear.format(new Date(row.month + '-01')),
+            value: 'Inleg ' + (row.contribution === null ? 'onbekend' : signed(row.contribution))
+              + ' · Rendement ' + (row.gain === null ? 'onbekend' : signed(row.gain)),
+          }))} /></>}
         {periodRows.length ? <details open={monthly.length === 0}><summary>Bekijk de gemeten perioden</summary>
           <ul className="holdings">{periodRows.map(row => <li key={row.assetId + row.from + row.to}>
             <div><b>{row.name}</b><span>{dateLabel(row.from)} t/m {dateLabel(row.to)}</span>
@@ -299,7 +322,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <label className="field trend-select">Post<select value={selectedAsset?.id ?? ''} onChange={event => setTrendAsset(event.target.value)}>
           {data.assets.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-        {selectedAsset && assetChart.length > 0 ? <div className="secondary-chart">
+        {selectedAsset && assetChart.length > 0 ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + selectedAsset.name}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={assetChart} margin={{ right: 12, top: 8 }}>
               {grid}{xAxis()}{yAxis}
@@ -308,7 +331,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                 strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
-        </div> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
+        </div>
+          <ChartData summary="Peildata en standen" rows={assetChart.map(point => ({ key: point.date, label: dateLabel(point.date), value: euros(point.balance) }))} />
+        </> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
 
       {statement.rows.length > 0 && <Statement statement={statement} />}
@@ -317,10 +342,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
           <div className="chart-controls">
             <RangePicker label="Periode schuldverloop" range={debtRange} setRange={setDebtRange} />
-            {view.hasLoansAndMortgage && <div className="segmented" aria-label="Schuldreeks">
-              {debtSeriesKeys.map(key =>
-                <button key={key} type="button" aria-pressed={debtSeries === key} aria-label={debtSeriesLabels[key].name} onClick={() => setDebtSeries(key)}>{debtSeriesLabels[key].short}</button>)}
-            </div>}
+            {view.hasLoansAndMortgage && <Segmented label="Schuldreeks" options={debtSeriesKeys.map(key => ({ value: key, ...debtSeriesLabels[key] }))}
+              value={debtSeries} onChoose={setDebtSeries} />}
           </div>
         </div>
         {debtChart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
@@ -328,7 +351,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}</>
+          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}
+          <ChartData summary="Peildata en openstaande bedragen"
+            rows={debtChart.map(point => ({ key: point.date, label: dateLabel(point.date), value: euros(point[debtSeries] ?? 0) }))} /></>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
