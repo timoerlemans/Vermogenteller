@@ -28,11 +28,11 @@ test('Bijwerken toont geen resterende inleg buiten het bereik en weigert dezelfd
   assert.equal(field.split?.remaining, undefined);
   assert.match(field.split?.error ?? '', /resterende inleg valt buiten/);
   assert.equal(plan.hasSplitError, true);
-  assert.throws(() => plan.apply(), { message: field.split?.error });
+  assert.throws(() => plan.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + field.split?.error });
   const withoutBalance = planUpdate(data, splitDate, {
     fund: { contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  assert.throws(() => withoutBalance.apply(), { message: field.split?.error });
+  assert.throws(() => withoutBalance.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + field.split?.error });
   assert.deepEqual(data, withPeriod(100_000_000_000_000));
 });
 
@@ -97,12 +97,12 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
   assert.equal(invalidField.split?.remaining, undefined);
   assert.match(invalidField.split?.error ?? '', /resterende inleg valt buiten/);
   assert.equal(invalidSplit.hasSplitError, true);
-  assert.throws(() => invalidSplit.apply(), { message: invalidField.split?.error });
+  assert.throws(() => invalidSplit.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + invalidField.split?.error });
   const withoutBalance = planClosure(maximum, 'cash', splitDate, {
     ...draft,
     recipient: { contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  assert.throws(() => withoutBalance.apply(), { message: invalidField.split?.error });
+  assert.throws(() => withoutBalance.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + invalidField.split?.error });
   assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
 });
 
@@ -290,4 +290,29 @@ test('Bijwerken meldt een ongeldig saldo bij het veld en noemt de post bij opsla
   const pasted = planUpdate(data, splitDate, { fund: { balance: '€ 2 500,00' } });
   assert.equal(rowOf(pasted, 'fund')?.balanceError, undefined);
   assert.equal(history(pasted.apply(), 'fund').find(row => row.date === splitDate)?.cents, 250_000);
+});
+
+test('Bijwerken geeft per post een melding bij een ongeldige inleg en noemt de post bij opslaan', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, '2026-04-30', { fund: { balance: '3100', contribution: { mode: 'amount', amount: '12,3,4' } } });
+  const fund = rowOf(plan, 'fund')!;
+  assert.match(fund.contributionError ?? '', /Vul een bedrag in/);
+  assert.equal(rowOf(plan, 'cash')?.contributionError, undefined);
+  assert.throws(() => plan.apply(), /^Error: Controleer de netto-inleg van Fonds\. Vul een bedrag in/);
+  const empty = planUpdate(data, '2026-04-30', { fund: { balance: '3100', contribution: { mode: 'amount', amount: ' ' } } });
+  assert.match(rowOf(empty, 'fund')?.contributionError ?? '', /Vul een bedrag in/);
+});
+
+test('Bijwerken markeert een ontbrekend saldo bij een ingevulde inleg', () => {
+  const data = withPeriod(90_000);
+  const plan = planUpdate(data, '2026-04-30', { fund: { contribution: { mode: 'zero', amount: '' } } });
+  assert.equal(rowOf(plan, 'fund')?.balanceError, 'Vul ook het saldo in.');
+  assert.equal(rowOf(plan, 'cash')?.balanceError, undefined);
+  assert.throws(() => plan.apply(), /Vul ook het saldo in voor Fonds/);
+});
+
+test('Bijwerken noemt bij een schuld het betaalde bedrag', () => {
+  const start = addAsset(blank(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
+  const plan = planUpdate(start, splitDate, { loan: { balance: '490', contribution: { mode: 'amount', amount: 'tien' } } });
+  assert.throws(() => plan.apply(), /^Error: Controleer het betaalde bedrag van Studieschuld\./);
 });

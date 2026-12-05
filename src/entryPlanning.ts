@@ -79,8 +79,14 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   return { field: { kind: 'input', draft, ...labels, split: { from, to, cents, ...result } }, read };
 }
 
-function splitError(field?: ContributionField) {
-  return field?.kind === 'input' ? field.split?.error : undefined;
+/** The error of a contribution split that does not fit, with the field and the asset, for the summary of a form. */
+function splitError(asset: Asset, field?: ContributionField) {
+  const error = field?.kind === 'input' ? field.split?.error : undefined;
+  return error && 'Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + error;
+}
+
+function contributionName(asset: Asset) {
+  return isDebt(asset.kind) ? 'het betaalde bedrag' : 'de netto-inleg';
 }
 
 function attempt<T>(run: () => T) {
@@ -109,14 +115,19 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
       { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
     const field = contribution.field;
     const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
-    const balanceError = balance.trim() && cents === undefined ? failure(() => parseCents(balance)) : undefined;
+    const typed = draft?.contribution;
+    // A contribution without a balance cannot be saved; the field shows this once it is left or the form is submitted.
+    const balanceError = balance.trim() ? cents === undefined ? failure(() => parseCents(balance)) : undefined
+      : typed !== undefined ? 'Vul ook het saldo in.' : undefined;
+    // Only the user's own amount can be invalid; a proposed or saved contribution always parses.
+    const contributionError = typed?.mode === 'amount' ? failure(() => parseCents(typed.amount)) : undefined;
     const flow = attempt(contribution.read);
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
       ? netChange(asset, previous.cents, cents) - flow : null;
     return {
       row: {
-        asset, previous, balance, balanceError, contribution: field, gain, flow: typeof flow === 'number' ? flow : null,
+        asset, previous, balance, balanceError, contribution: field, contributionError, gain, flow: typeof flow === 'number' ? flow : null,
         ...(proposal ? { calculated: { debits: proposal.debits, payment: proposal.payment } } : {}),
         debitDay: isDebitDay(asset, date),
       },
@@ -127,12 +138,12 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
           return;
         }
         if (balanceError) { throw new Error('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
+        if (contributionError) { throw new Error('Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + contributionError); }
         return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
       },
     };
   });
   const latest = data.measurements.reduce((last, row) => row.date > last ? row.date : last, '');
-  const error = entries.map(entry => splitError(entry.row.contribution)).find(message => message !== undefined);
   const rows = entries.map(entry => entry.row);
   const changedNote = note !== undefined && note.trim() !== noteOn(data, date);
   const preview = attempt(() => {
@@ -143,7 +154,7 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
   return {
     rows,
     nextDate: latest ? nextMeasurement(latest, data.preferences.rhythm) : undefined,
-    hasSplitError: error !== undefined,
+    hasSplitError: rows.some(row => splitError(row.asset, row.contribution) !== undefined),
     totals: {
       contribution: counted.reduce((sum, row) => sum + (row.flow ?? 0), 0),
       gain: counted.reduce((sum, row) => sum + (row.gain ?? 0), 0),
@@ -151,8 +162,12 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
       total: preview?.total ?? null,
     },
     apply() {
-      if (error !== undefined) { throw new Error(error); }
-      const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined);
+      // Per asset in screen order, so the summary names the same asset as the first field that shows an error.
+      const edits = entries.map(entry => {
+        const split = splitError(entry.row.asset, entry.row.contribution);
+        if (split) { throw new Error(split); }
+        return entry.edit();
+      }).filter(edit => edit !== undefined);
       if (!edits.length && !changedNote) { throw new Error('Vul minstens één nieuw of aangepast saldo in.'); }
       const next = edits.length ? applyRound(data, date, edits) : data;
       return changedNote ? setNote(next, date, note!) : next;
@@ -167,7 +182,7 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
   const target = recipients.find(row => row.id === draft.recipientId);
   const sourceContribution = asset && planContribution(data, asset, date, draft.contribution);
   const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution);
-  const error = splitError(sourceContribution?.field) ?? splitError(targetContribution?.field);
+  const error = (asset && splitError(asset, sourceContribution?.field)) ?? (target && splitError(target, targetContribution?.field)) ?? undefined;
   return {
     latest,
     recipients,

@@ -121,6 +121,56 @@ export function useReportUnsaved(unsaved: boolean) {
   return useCallback(() => report(owner, false), [owner, report]);
 }
 
+/** How many times the form around a field was submitted with errors; each new submit shows every field's error. */
+const FailedSubmits = createContext(0);
+
+/** Gives the fields inside the number of failed submits of their form; failedSubmits comes from useFormErrors. */
+export function FormErrors({ failedSubmits, children }: { failedSubmits: number; children: ReactNode }) {
+  return <FailedSubmits.Provider value={failedSubmits}>{children}</FailedSubmits.Provider>;
+}
+
+/**
+ * The errors of a form: wrap the fields in FormErrors with failedSubmits, and call reveal when a submit finds an error.
+ * Without FormErrors the fields only show their errors once they are left.
+ * reveal shows the error of every field, including fields the user did not touch yet, and moves the focus to the
+ * first invalid field.
+ */
+export function useFormErrors() {
+  const [failedSubmits, setFailedSubmits] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  const reveal = useCallback(() => {
+    setFailedSubmits(count => count + 1);
+    // A submit is a discrete event, so React has rendered the messages before the next frame.
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  }, []);
+  return { form, reveal, failedSubmits };
+}
+
+/**
+ * The error of one field: shown once the user has left the field or the form was submitted, and hidden again while
+ * the user types in it until the next blur or submit. A field that only just appeared, such as an empty amount, stays
+ * quiet until then. Spread describe on the input, call onType on a change and onLeave on blur, and render message.
+ * The message is hidden from the field's name, because it often sits inside the label, and read as its description.
+ */
+export function useFieldError(error: string | undefined) {
+  const id = useId();
+  const submits = useContext(FailedSubmits);
+  const [left, setLeft] = useState(false);
+  // The failed submit count while the user typed; a later failed submit shows the error again.
+  const [typingAt, setTypingAt] = useState<number | null>(null);
+  const shown = error && typingAt !== submits && (left || submits > 0) ? error : undefined;
+  return {
+    shown,
+    describe: { 'aria-invalid': shown ? true : undefined, 'aria-describedby': shown ? id : undefined },
+    onType: () => setTypingAt(submits),
+    onLeave: () => {
+      setLeft(true);
+      setTypingAt(null);
+    },
+    message: shown ? <span className="field-error" id={id} aria-hidden="true">{shown}</span> : null,
+  };
+}
+
 export type Toast = { text: string; id: number };
 
 /**
