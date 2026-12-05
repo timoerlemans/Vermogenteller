@@ -232,6 +232,8 @@ dialog::backdrop { background: #26183978; }
 .restore-diff { font-size: .84rem; padding: 8px 8px 8px 25px; max-height: 215px; overflow: auto; border-radius: 9px; background: #f7f4fa; }
 .restore-diff li { padding: 3px 0; overflow-wrap: anywhere; }
 .backup-form { margin-top: 10px; }
+/* Fixed, so the always present region is no grid item of .shell; z-index keeps the toast above the mobile navigation. */
+.toast-region { position: fixed; z-index: 3; }
 .toast { position: fixed; z-index: 3; bottom: 20px; right: 20px; padding: 12px 17px; border-radius: 10px; background: #482f74; color: #fff; font-size: .84rem; box-shadow: 0 5px 24px #30184738; }
 .loading { color: var(--muted); }
 @media (min-width: 1420px) {
