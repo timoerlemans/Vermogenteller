@@ -14,7 +14,7 @@ export interface Database {
 }
 
 export class ConflictError extends Error {
-  constructor() { super('De administratie is gewijzigd in een ander venster of op een ander apparaat. Vernieuw de pagina en probeer opnieuw.'); }
+  constructor() { super('De administratie is gewijzigd in een ander venster of op een ander apparaat.'); }
 }
 
 /** Email addresses are stored trimmed and in lower case, so Ann@example.nl and ann@example.nl are one user. */

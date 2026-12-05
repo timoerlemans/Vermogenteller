@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical } from 'lucide-react';
 import { Overview } from './Overview.tsx';
@@ -9,12 +9,26 @@ import { today, type Ledger } from './ledger.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
-import { useToast } from './ui.tsx';
+import { UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import './styles.css';
 
+const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
+
 function App() {
-  const [route, navigate] = useRoute();
+  // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
+  const unsaved = useRef(false);
+  const reportUnsaved = useCallback((value: boolean) => { unsaved.current = value; }, []);
+  const [route, navigate] = useRoute(() => !unsaved.current || window.confirm(leaveQuestion));
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (unsaved.current) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
   const ledger = useLedger({ onLoaded: stored => {
@@ -77,7 +91,7 @@ function App() {
         <Brand size={20} className="brand mobile-brand" />
         <span className={error ? 'status-pill offline' : 'status-pill'}><i />{error ? 'Niet verbonden' : 'Online opgeslagen'}</span>
       </header>
-      <main id="inhoud" tabIndex={-1}>
+      <UnsavedReport.Provider value={reportUnsaved}><main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
           <button className="text-button" onClick={() => personal()}>Start je administratie <ArrowRight size={16} /></button>
         </div>}
@@ -96,7 +110,7 @@ function App() {
             save={preferences => save({ ...state.data, preferences }, 'Voorkeuren opgeslagen.')}
             restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
             email={email} />}
-      </main>
+      </main></UnsavedReport.Provider>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
     {legacy && <MigrationDialog local={legacy} close={ledger.closeMigration} skip={ledger.skipMigration}

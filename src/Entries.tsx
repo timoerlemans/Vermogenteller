@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListP
 import { parseBalanceLines, planClosure, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, addAsset, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, noteOn, parseCents, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, colors, Dialog, Empty, errorText } from './ui.tsx';
+import { AssetIcon, assetColor, colors, Dialog, Empty, errorText, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -110,10 +110,13 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
   data: Ledger; date: string; save: Save; complete: () => void;
   drafts: Record<string, EntryDraft>; setDrafts: Dispatch<SetStateAction<Record<string, EntryDraft>>>;
 }) {
-  const [note, setNote] = useState(() => noteOn(data, date));
+  // The note as the form started with it; a note changed elsewhere (after a save conflict) does not count as input.
+  const [startNote] = useState(() => noteOn(data, date));
+  const [note, setNote] = useState(startNote);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const plan = planUpdate(data, date, drafts, note);
+  const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
 
   function changeDraft(assetId: string, patch: EntryDraft) {
     setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }));
@@ -125,6 +128,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
     setBusy(true);
     try {
       await save(plan.apply(), 'Standen opgeslagen.');
+      markSaved();
       complete();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
