@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { changes, csv, decrypt, encrypt, minPasswordLength, parseCsv } from './backup.ts';
 import { allowsZeroGoal, euros, inputCents, milestoneSteps, parseCents, today, type Goal, type Ledger, type Preferences } from './ledger.ts';
-import { hasPendingChoice, withoutAttempt, type Choices } from './choices.ts';
+import { withoutAttempt, type Choices } from './choices.ts';
 import { BusyButton, Dialog, errorText, useReportUnsaved } from './ui.tsx';
 
 type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
@@ -27,10 +27,11 @@ function download(contents: string, filename: string, mimeType: string) {
 }
 
 export function Settings({ data, save, restore, email }: {
-  data: Ledger; save: (preferences: Preferences, notice: string) => Promise<void>; restore: (next: Ledger) => Promise<void>; email: string;
+  data: Ledger; save: (change: (preferences: Preferences) => Preferences, notice: string) => Promise<void>;
+  restore: (next: Ledger) => Promise<void>; email: string;
 }) {
   const saved = data.preferences;
-  // Choices the user made that are not saved yet; each one is saved right away, one save at a time.
+  // Choices the user made whose save has not finished yet; the ledger session saves them one after another.
   const [draft, setDraft] = useState<Partial<Choices>>({});
   const choices: Choices = { ...saved, ...draft };
   const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(saved.goals));
@@ -38,32 +39,16 @@ export function Settings({ data, save, restore, email }: {
   const [choiceError, setChoiceError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const pending = hasPendingChoice(saved, draft);
-  // A choice that waits for an earlier save is not stored yet, so leaving the page warns about it too.
-  useReportUnsaved(pending || !sameGoals(goals, goalDrafts(saved.goals)));
-
-  useEffect(() => {
-    if (busy) {
-      return;
-    }
-    if (!pending) {
-      if (Object.keys(draft).length) {
-        setDraft({});
-      }
-      return;
-    }
-    setBusy(true);
-    setChoiceError('');
-    const attempt = draft;
-    // The ledger state, and so saved, is updated before save resolves; busy only drops after that,
-    // so the next run of this effect saves on top of the new revision.
-    save({ ...saved, ...attempt }, 'Voorkeur opgeslagen.')
-      .catch(failure => { setChoiceError(errorText(failure)); setDraft(current => withoutAttempt(current, attempt)); })
-      .finally(() => setBusy(false));
-  }, [busy, pending, draft, saved, save]);
+  // A choice that is being saved keeps saving on another page, so only the goals count as unsaved input.
+  useReportUnsaved(!sameGoals(goals, goalDrafts(saved.goals)));
 
   function choose(patch: Partial<Choices>) {
     setDraft(current => ({ ...current, ...patch }));
+    setChoiceError('');
+    save(preferences => ({ ...preferences, ...patch }), 'Voorkeur opgeslagen.')
+      .catch(failure => setChoiceError(errorText(failure)))
+      // Saved or not, the draft no longer holds this choice; a newer choice for the same field stays.
+      .finally(() => setDraft(current => withoutAttempt(current, patch)));
   }
 
   function changeGoal(id: string, patch: Partial<GoalDraft>) {
@@ -85,7 +70,7 @@ export function Settings({ data, save, restore, email }: {
         }
         return { id, name: name.trim(), cents, assetIds };
       });
-      await save({ ...saved, goals: savedGoals }, 'Spaardoelen opgeslagen.');
+      await save(preferences => ({ ...preferences, goals: savedGoals }), 'Spaardoelen opgeslagen.');
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }

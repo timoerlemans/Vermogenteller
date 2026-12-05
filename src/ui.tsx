@@ -90,8 +90,8 @@ export function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Er is iets misgegaan.';
 }
 
-/** Receives from the current screen whether it holds unsaved changes; the app provides it. */
-export const UnsavedReport = createContext<(unsaved: boolean) => void>(() => {});
+/** Receives from a form whether it holds unsaved changes; the app provides it. owner tells the forms apart. */
+export const UnsavedReport = createContext<(owner: object, unsaved: boolean) => void>(() => {});
 
 /**
  * Tells the app whether a form holds unsaved changes, and that it no longer does once the form goes away.
@@ -99,9 +99,10 @@ export const UnsavedReport = createContext<(unsaved: boolean) => void>(() => {})
  */
 export function useReportUnsaved(unsaved: boolean) {
   const report = useContext(UnsavedReport);
-  useEffect(() => { report(unsaved); }, [unsaved, report]);
-  useEffect(() => () => report(false), [report]);
-  return useCallback(() => report(false), [report]);
+  const [owner] = useState(() => ({}));
+  useEffect(() => { report(owner, unsaved); }, [owner, unsaved, report]);
+  useEffect(() => () => report(owner, false), [owner, report]);
+  return useCallback(() => report(owner, false), [owner, report]);
 }
 
 /** A short-lived status message that disappears by itself. */

@@ -4,11 +4,6 @@ import type { Preferences } from './ledger.ts';
 export type Choices = Pick<Preferences, 'rhythm' | 'chart' | 'includeDebtReturn' | 'milestoneStep'>;
 export const choiceKeys = ['rhythm', 'chart', 'includeDebtReturn', 'milestoneStep'] as const;
 
-/** Whether the draft holds a choice that differs from the saved preferences. */
-export function hasPendingChoice(saved: Choices, draft: Partial<Choices>) {
-  return choiceKeys.some(key => key in draft && draft[key] !== saved[key]);
-}
-
 /** Drops the choices of a failed save from the draft, but keeps choices made while that save was running. */
 export function withoutAttempt(draft: Partial<Choices>, attempt: Partial<Choices>): Partial<Choices> {
   const next: Partial<Choices> = { ...draft };

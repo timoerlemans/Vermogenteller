@@ -44,6 +44,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
   const [balance, setBalance] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useReportUnsaved(name.trim() !== '' || balance.trim() !== '');
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -265,6 +266,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
   const problems = lines.filter(line => 'error' in line).length + plan.checks.filter(check => check.status === 'invalid').length;
   const skipped = plan.checks.filter(check => check.status === 'skip').length;
   const debt = isDebt(asset.kind);
+  useReportUnsaved(text.trim() !== '');
 
   function addYears() {
     setError('');

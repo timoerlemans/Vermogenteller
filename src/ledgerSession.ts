@@ -1,0 +1,141 @@
+import { blank, type Ledger, type Stored } from './ledger.ts';
+import { loadFailure, type LoadFailure } from './loadFailure.ts';
+import { ConflictError } from './storage.ts';
+
+/** Where the ledger is kept: the fetch adapter in storage.ts in the app, an in-memory one in tests. */
+export interface LedgerStore {
+  load(): Promise<Stored & { email: string }>;
+  /** Saves data on top of revision expected; rejects with a ConflictError when the stored revision is another one. */
+  store(expected: number, data: Ledger): Promise<Stored>;
+}
+
+/**
+ * A change to save. A whole ledger is based on the version the caller saw, so it is refused when that version is no longer
+ * the newest. A function is applied to the newest version when its turn comes, so it never overwrites an earlier save.
+ */
+export type Change = Ledger | ((current: Ledger) => Ledger);
+
+export type SessionState = {
+  stored: Stored;
+  email: string;
+  loading: boolean;
+  loadError: LoadFailure | null;
+  /** Whether saves are waiting or running. */
+  saving: boolean;
+  /** Whether the last save failed; the next successful save clears it. */
+  saveFailed: boolean;
+};
+
+export type LedgerSession = ReturnType<typeof createLedgerSession>;
+
+const conflict = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
+const conflictNotReloaded = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd, maar de nieuwste versie kon niet worden geladen. Je invoer staat er nog: probeer het zo opnieuw.';
+
+/**
+ * The ledger as this browser knows it: loading, saving one change at a time on top of the newest revision, recovering
+ * from a conflict, the save status, and the input on screen that is not saved yet. Free of React; useLedger subscribes to it.
+ */
+export function createLedgerSession(store: LedgerStore) {
+  let state: SessionState = { stored: { revision: 0, data: blank() }, email: '', loading: true, loadError: null, saving: false, saveFailed: false };
+  const listeners = new Set<() => void>();
+  let loading: Promise<(Stored & { email: string }) | null> | null = null;
+  let queue: Promise<unknown> = Promise.resolve();
+  let waiting = 0;
+  const inputs = new Set<object>();
+
+  function set(patch: Partial<SessionState>) {
+    state = { ...state, ...patch };
+    for (const listener of listeners) {
+      listener();
+    }
+  }
+
+  /**
+   * Loads the ledger, unless a load is already running; resolves with the loaded ledger, or null when loading failed.
+   * received runs before the session stops loading, so whatever it changes is there in the same render; if it throws,
+   * the load counts as failed.
+   */
+  function load(received: (loaded: Stored & { email: string }) => void = () => {}) {
+    if (loading) {
+      return loading;
+    }
+    set({ loading: true, loadError: null });
+    loading = store.load().then(loaded => {
+      received(loaded);
+      set({ stored: { revision: loaded.revision, data: loaded.data }, email: loaded.email, loading: false });
+      return loaded;
+    }).catch(failure => {
+      set({ loadError: loadFailure(failure), loading: false });
+      return null;
+    }).finally(() => {
+      loading = null;
+    });
+    return loading;
+  }
+
+  function finish(ok: boolean, patch: Partial<SessionState> = {}) {
+    waiting -= 1;
+    set({ ...patch, saving: waiting > 0, saveFailed: !ok });
+  }
+
+  async function attempt(change: Change, base: number | null): Promise<Stored> {
+    const expected = base ?? state.stored.revision;
+    let stored: Stored;
+    try {
+      stored = await store.store(expected, typeof change === 'function' ? change(state.stored.data) : change);
+    } catch (failure) {
+      if (!(failure instanceof ConflictError)) {
+        finish(false);
+        throw failure;
+      }
+      let latest: Stored;
+      try {
+        const { revision, data } = await store.load();
+        latest = { revision, data };
+      } catch {
+        finish(false);
+        throw new Error(conflictNotReloaded);
+      }
+      // The next save goes on top of the newest version, while the page keeps what the user typed.
+      finish(false, { stored: latest });
+      throw new Error(conflict);
+    }
+    finish(true, { stored });
+    return stored;
+  }
+
+  /**
+   * Saves a change after the saves before it. Resolves with the saved ledger; rejects with a message for the user.
+   * After a conflict the newest version is loaded first, so a next save does not fail on the same conflict.
+   */
+  function save(change: Change): Promise<Stored> {
+    const base = typeof change === 'function' ? null : state.stored.revision;
+    waiting += 1;
+    set({ saving: true });
+    const run = queue.then(() => attempt(change, base));
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    load,
+    save,
+    /** A form tells whether it holds input that is not saved yet; owner is any object that identifies the form. */
+    reportInput(owner: object, unsaved: boolean) {
+      if (unsaved) {
+        inputs.add(owner);
+      } else {
+        inputs.delete(owner);
+      }
+    },
+    /** Whether a form on screen holds input that is not saved; leaving the page would lose it. */
+    hasUnsavedInput: () => inputs.size > 0,
+    /** Whether closing the browser now would lose something: unsaved input, or saves that have not finished. */
+    hasUnsavedWork: () => inputs.size > 0 || state.saving,
+  };
+}

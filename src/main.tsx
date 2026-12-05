@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
 import { Overview } from './Overview.tsx';
 import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
-import { today, type Ledger } from './ledger.ts';
+import { today } from './ledger.ts';
+import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { needsOwnLedger, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
@@ -29,22 +30,8 @@ function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) 
 }
 
 function App() {
-  // Whether the current page holds changes that are not saved yet; a ref so that navigation can read it right away.
-  const unsaved = useRef(false);
-  const reportUnsaved = useCallback((value: boolean) => { unsaved.current = value; }, []);
   // Read by the route guard, which can run before a new value of own has been rendered.
   const ownNow = useRef(false);
-  const [route, navigate] = useRoute(next => (!unsaved.current || window.confirm(leaveQuestion))
-    && (!needsOwnLedger(next) || confirmLeaveExample()));
-  useEffect(() => {
-    function onBeforeUnload(event: BeforeUnloadEvent) {
-      if (unsaved.current) {
-        event.preventDefault();
-      }
-    }
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
   const ledger = useLedger({ own, onLoaded: stored => {
@@ -52,8 +39,20 @@ function App() {
       makeOwn();
     }
   } });
-  const { state, loading, loadError, email, legacy, status } = ledger;
+  const { session, state, loading, loadError, email, legacy, status } = ledger;
   ownNow.current = own;
+  // Saves keep running on another page, so only input that is not submitted yet makes leaving a page lose something.
+  const [route, navigate] = useRoute(next => (!session.hasUnsavedInput() || window.confirm(leaveQuestion))
+    && (!needsOwnLedger(next) || confirmLeaveExample()));
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (session.hasUnsavedWork()) {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [session]);
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -108,8 +107,8 @@ function App() {
     navigate('bijwerken');
   }
 
-  async function save(data: Ledger, notice: string) {
-    await ledger.save(data);
+  async function save(change: Change, notice: string) {
+    await ledger.save(change);
     setMessage(notice);
   }
 
@@ -121,7 +120,7 @@ function App() {
     return false;
   }
 
-  return <div className="shell">
+  return <UnsavedReport.Provider value={session.reportInput}><div className="shell">
     <a className="skip-link" href="#inhoud" onClick={event => { event.preventDefault(); document.getElementById('inhoud')?.focus(); }}>Naar inhoud</a>
     <Sidebar route={route} email={email} status={status} intercept={intercept} />
 
@@ -131,7 +130,7 @@ function App() {
         <Brand size={20} className="brand mobile-brand" />
         <span className={'status-pill ' + saveStatusTone[status]}><i />{saveStatusLabels[status]}</span>
       </header>
-      <UnsavedReport.Provider value={reportUnsaved}><main id="inhoud" tabIndex={-1}>
+      <main id="inhoud" tabIndex={-1}>
         {!own && !loading && <div className="example-banner"><div><FlaskConical size={18} /><span><b>Voorbeeldgegevens</b><small>Bekijk hoe je overzicht eruit kan zien.</small></span></div>
           <button className="text-button" onClick={() => personal()}>Start je administratie <ArrowRight size={16} /></button>
         </div>}
@@ -147,10 +146,11 @@ function App() {
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
             save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
           : <Settings key={settingsVersion} data={state.data}
-            save={(preferences, notice) => save({ ...state.data, preferences }, notice)}
-            restore={async next => { await save(next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
+            save={(change, notice) => save(current => ({ ...current, preferences: change(current.preferences) }), notice)}
+            // A restore replaces the ledger on purpose, so it goes on top of the newest version.
+            restore={async next => { await save(() => next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
             email={email} />}
-      </main></UnsavedReport.Provider>
+      </main>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
     {legacy && <MigrationDialog local={legacy} close={ledger.closeMigration} skip={ledger.skipMigration}
@@ -160,7 +160,7 @@ function App() {
         setMessage('Lokale administratie overgezet.');
       }} />}
     {message && <div className="toast" role="status">{message}</div>}
-  </div>;
+  </div></UnsavedReport.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
