@@ -1,7 +1,8 @@
 import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { parseBalanceLines, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, planMeasurements, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, today, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { proposeBalanceText, saveBalances } from './balances.ts';
+import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { availabilityLabels, defaultAvailability, type Availability, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, today, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
 import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
@@ -296,12 +297,10 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
   const [lastYear, setLastYear] = useState(() => String(new Date().getFullYear() - 1));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const lines = parseBalanceLines(text);
-  const entries = lines.flatMap(line => 'entry' in line ? [line.entry] : []);
-  const plan = planMeasurements(data, asset.id, entries, overwrite);
-  const checks = new Map(entries.map((entry, index) => [entry, plan.checks[index]]));
-  const problems = lines.filter(line => 'error' in line).length + plan.checks.filter(check => check.status === 'invalid').length;
-  const skipped = plan.checks.filter(check => check.status === 'skip').length;
+  const proposal = proposeBalanceText(data, asset.id, text, overwrite);
+  const problems = proposal.counts.invalid;
+  const skipped = proposal.counts.skip;
+  const count = proposal.applied;
   const debt = isDebt(asset.kind);
   const yearErrors = yearRangeErrors(firstYear, lastYear);
   const problemsId = useId();
@@ -318,11 +317,11 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || problems || !plan.result || !plan.count) { return; }
+    if (busy || problems || !count) { return; }
     setBusy(true);
     setError('');
     try {
-      await save(plan.result, plan.count === 1 ? '1 stand opgeslagen.' : plan.count + ' standen opgeslagen.');
+      await save(saveBalances(proposal), count === 1 ? '1 stand opgeslagen.' : count + ' standen opgeslagen.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -345,14 +344,14 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
           disabled={!firstYear || !lastYear || !!yearErrors.first || !!yearErrors.last}>Datums toevoegen</button>
       </div>
       <label className="checkbox"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Bestaande standen overschrijven</label>
-      {lines.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
+      {proposal.rows.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
         <thead><tr><th scope="col">Peildatum</th><th scope="col">{debt ? 'Schuld' : 'Saldo'}</th><th scope="col">{debt ? 'Aflossing' : 'Inleg'}</th><th scope="col">Status</th></tr></thead>
-        <tbody>{lines.map(line => {
-          if ('error' in line) {
-            return <tr key={line.line} className="invalid"><th scope="row">Regel {line.line}</th><td colSpan={2}>{line.text}</td><td>{line.error}</td></tr>;
+        <tbody>{proposal.rows.map((row, index) => {
+          if ('error' in row) {
+            return <tr key={row.line} className="invalid"><th scope="row">Regel {row.line}</th><td colSpan={2}>{row.text}</td><td>{row.error}</td></tr>;
           }
-          const check = checks.get(line.entry)!;
-          return <tr key={line.line} className={check.status}>
+          const check = row.check;
+          return <tr key={row.line ?? index} className={check.status}>
             <th scope="row">{dateLabel(check.date)}</th><td>{euros(check.cents)}</td>
             <td>{check.contribution != null ? signed(check.contribution) : '–'}</td>
             <td>{statusLabels[check.status]}
@@ -366,8 +365,8 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
       {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={problems > 0 || !plan.count}><Check size={17} />
-          {plan.count ? (plan.count === 1 ? '1 stand opslaan' : plan.count + ' standen opslaan') : 'Opslaan'}</BusyButton></div>
+        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={problems > 0 || !count}><Check size={17} />
+          {count ? (count === 1 ? '1 stand opslaan' : count + ' standen opslaan') : 'Opslaan'}</BusyButton></div>
     </form>
   </Dialog>;
 }
