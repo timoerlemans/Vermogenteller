@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseBalanceLines, parseDate, planClosure, planNewAsset, planUpdate, yearEndLines } from '../src/entryPlanning.ts';
+import { parseBalanceLines, parseDate, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from '../src/entryPlanning.ts';
 import { addAsset, applyRound, blank, history, inputCents, noteOn, setLoan, type Ledger } from '../src/ledger.ts';
 import { loanDraft, type LoanTerm } from '../src/loan.ts';
 
@@ -102,7 +102,8 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
     ...draft,
     recipient: { contribution: { mode: 'amount', amount: '-0,01' } },
   });
-  assert.throws(() => withoutBalance.apply(), { message: 'Controleer de netto-inleg van Fonds. ' + invalidField.split?.error });
+  // Screen order: the balance of the recipient comes before its contribution.
+  assert.throws(() => withoutBalance.apply(), { message: 'Controleer het nieuwe saldo van Fonds. Vul een bedrag in, bijvoorbeeld 1.250,50.' });
   assert.equal(maximum.assets.find(asset => asset.id === 'cash')?.closedOn, undefined);
 });
 
@@ -222,6 +223,48 @@ test('de snelkeuze vult 31-12 van elk jaar in', () => {
   assert.equal(yearEndLines(2022, 2024), '31-12-2022\t\n31-12-2023\t\n31-12-2024\t');
   assert.throws(() => yearEndLines(2025, 2024), /beginjaar/);
   assert.throws(() => yearEndLines(Number.NaN, 2024), /beginjaar/);
+});
+
+test('Post sluiten geeft per veld een melding en noemt het veld bij opslaan', () => {
+  const data = withPeriod(90_000);
+  const early = planClosure(data, 'cash', '2026-01-01', { confirmed: false });
+  assert.equal(early.errors.date, 'Kies een sluitingsdatum op of na de laatste stand van 31 januari 2026.');
+  assert.equal(early.errors.confirmed, 'Bevestig de eindstand van € 0.');
+  assert.throws(() => early.apply(), /^Error: Kies een sluitingsdatum op of na/);
+  assert.equal(planClosure(data, 'cash', '', { confirmed: true }).errors.date, 'Kies de sluitingsdatum.');
+  assert.throws(() => planClosure(data, 'cash', lastDate, { confirmed: false }).apply(), /Bevestig de eindstand/);
+
+  const recipient = planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: 'veel' } });
+  assert.equal(recipient.errors.balance, 'Vul een bedrag in, bijvoorbeeld 1.250,50.');
+  assert.throws(() => recipient.apply(), /^Error: Controleer het nieuwe saldo van Fonds\. Vul een bedrag in/);
+  const typed = planClosure(data, 'cash', lastDate, { confirmed: true, contribution: { mode: 'amount', amount: 'x' } });
+  assert.ok(typed.errors.contribution);
+  assert.throws(() => typed.apply(), /^Error: Controleer de netto-inleg van Spaarrekening\./);
+  assert.equal(planClosure(data, 'cash', '2999-01-01', { confirmed: true }).errors.date, 'Kies een sluitingsdatum tot en met vandaag.');
+  const withDebt = addAsset(data, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
+  const negative = planClosure(withDebt, 'cash', lastDate, { confirmed: true, recipientId: 'loan', recipient: { balance: '-10' } });
+  assert.equal(negative.errors.balance, 'Vul de openstaande schuld in als positief bedrag.');
+  assert.throws(() => negative.apply(), /^Error: Controleer het nieuwe saldo van Studieschuld\. Vul de openstaande schuld in als positief bedrag\./);
+  const targetFlow = planClosure(data, 'cash', lastDate, {
+    confirmed: true, recipientId: 'fund', recipient: { balance: '4.000', contribution: { mode: 'amount', amount: 'x' } },
+  });
+  assert.ok(targetFlow.errors.recipientContribution);
+  assert.throws(() => targetFlow.apply(), /^Error: Controleer de netto-inleg van Fonds\./);
+  assert.deepEqual(planClosure(data, 'cash', lastDate, { confirmed: true, recipientId: 'fund', recipient: { balance: '4.000' } }).errors,
+    { date: undefined, confirmed: undefined, contribution: undefined, balance: undefined, recipientContribution: undefined });
+});
+
+test('het jaarbereik geeft per veld een melding', () => {
+  assert.deepEqual(yearRangeErrors('2015', '2024'), { first: undefined, last: undefined });
+  assert.deepEqual(yearRangeErrors('15', '2024'), { first: 'Vul een jaartal in, bijvoorbeeld 2015.', last: undefined });
+  assert.equal(yearRangeErrors('2025', '2024').last, 'Kies een eindjaar op of na het beginjaar.');
+  assert.equal(yearRangeErrors('1800', '2024').last, 'Kies hoogstens 200 jaar.');
+  assert.equal(yearRangeErrors('2015', 'x').last, 'Vul een jaartal in, bijvoorbeeld 2024.');
+  assert.deepEqual(yearRangeErrors('0999', '2024'), { first: 'Vul een jaartal vanaf 1000 in.', last: undefined });
+  assert.equal(yearRangeErrors('1824', '2024').last, undefined);
+  assert.equal(yearRangeErrors('1823', '2024').last, 'Kies hoogstens 200 jaar.');
+  assert.throws(() => yearEndLines(1823, 2024), /beginjaar/);
+  assert.equal(yearEndLines(1824, 2024).split('\n').length, 201);
 });
 
 function withLoan(cents = 20_000_000, term: LoanTerm = { from: '2026-01-01', rate: 3875, payment: 100_000 }): Ledger {

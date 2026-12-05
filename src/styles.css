@@ -221,6 +221,8 @@ details summary { cursor: pointer; }
 .goal-editor > legend { max-width: 100%; overflow-wrap: anywhere; }
 .goal-editor .text-button { justify-self: start; }
 .checkbox { display: flex; align-items: flex-start; gap: 7px; font-size: .85rem; margin: 5px 0; }
+.checkbox-field { margin: 5px 0; }
+.checkbox-field .checkbox { margin: 0; }
 .checkbox input { accent-color: var(--purple); width: 16px; height: 16px; flex: 0 0 16px; }
 .form-actions { justify-content: flex-end; }
 dialog { width: min(94vw, 520px); max-height: 88dvh; overflow: auto; border: 1px solid #e5deeb; border-radius: 18px; color: var(--ink); padding: 22px; box-shadow: 0 18px 55px #34214f35; }

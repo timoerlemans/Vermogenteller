@@ -1,9 +1,9 @@
 import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { parseBalanceLines, planClosure, planNewAsset, planUpdate, yearEndLines, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, moveMeasurement, nameError, noteOn, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { parseBalanceLines, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { availabilityLabels, defaultAvailability, type Availability, planMeasurements, changeCategory, dateLabel, deleteAsset, deleteImpact, editAsset, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, setLoan, signed, today, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, BusyButton, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
+import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -300,10 +300,13 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
   const problems = lines.filter(line => 'error' in line).length + plan.checks.filter(check => check.status === 'invalid').length;
   const skipped = plan.checks.filter(check => check.status === 'skip').length;
   const debt = isDebt(asset.kind);
+  const yearErrors = yearRangeErrors(firstYear, lastYear);
+  const problemsId = useId();
   useReportUnsaved(text.trim() !== '');
 
   function addYears() {
     setError('');
+    if (yearErrors.first || yearErrors.last) { return; }
     try {
       const added = yearEndLines(Number(firstYear), Number(lastYear));
       setText(old => old.trim() ? old.replace(/\s+$/, '') + '\n' + added : added);
@@ -325,14 +328,18 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
   return <Dialog title={'Standen invoeren voor ' + asset.name} onClose={onClose} wide busy={busy}>
     <form className="form-stack" onSubmit={submit}>
       <label className="field">Standen<textarea value={text} rows={7} autoFocus spellCheck={false}
+        aria-invalid={problems > 0 || undefined} aria-describedby={problems > 0 ? problemsId : undefined}
         onChange={event => { setText(event.target.value); setError(''); }}
         placeholder={'31-12-2022\t12.500,00\n31-12-2023\t14.250,00\t1.200,00'} /></label>
       <p className="field-note">Eén regel per peildatum: datum, {debt ? 'openstaande schuld' : 'saldo'} en optioneel de {debt ? 'netto-aflossing' : 'netto-inleg'} sinds de vorige stand,
         gescheiden door een tab of puntkomma. Je kunt kolommen uit een spreadsheet plakken.</p>
       <div className="year-fill">
-        <label className="field">Elk jaar per 31-12 van<input inputMode="numeric" value={firstYear} placeholder="2015" onChange={event => setFirstYear(event.target.value)} /></label>
-        <label className="field">tot en met<input inputMode="numeric" value={lastYear} onChange={event => setLastYear(event.target.value)} /></label>
-        <button type="button" className="button secondary" onClick={addYears} disabled={!firstYear || !lastYear}>Datums toevoegen</button>
+        <InputField label="Elk jaar per 31-12 van" inputMode="numeric" autoComplete="off" value={firstYear} placeholder="2015"
+          error={firstYear ? yearErrors.first : undefined} onValue={setFirstYear} />
+        <InputField label="tot en met" inputMode="numeric" autoComplete="off" value={lastYear}
+          error={lastYear ? yearErrors.last : undefined} onValue={setLastYear} />
+        <button type="button" className="button secondary" onClick={addYears}
+          disabled={!firstYear || !lastYear || !!yearErrors.first || !!yearErrors.last}>Datums toevoegen</button>
       </div>
       <label className="checkbox"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Bestaande standen overschrijven</label>
       {lines.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
@@ -352,7 +359,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
           </tr>;
         })}</tbody>
       </table></div>}
-      {problems > 0 && <p className="error" role="alert">{problems === 1 ? '1 regel is' : problems + ' regels zijn'} ongeldig. Pas ze aan voordat je opslaat.</p>}
+      {problems > 0 && <p className="error" id={problemsId} role="alert">{problems === 1 ? '1 regel is' : problems + ' regels zijn'} ongeldig. Pas ze aan voordat je opslaat.</p>}
       {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
@@ -368,10 +375,18 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   const [date, setDate] = useState(point.date);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, reveal, failedSubmits } = useFormErrors();
+  // An unchanged date is not an error: saving is then simply off, also for the closing balance that cannot move.
+  const dateError = date === point.date ? undefined : !date ? 'Kies de nieuwe peildatum.'
+    : failure(() => moveMeasurement(data, asset.id, point.date, date));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || date === point.date) { return; }
+    if (dateError) {
+      reveal();
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -382,14 +397,14 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   }
 
   return <Dialog title="Peildatum wijzigen" onClose={onClose} busy={busy}>
-    <form className="form-stack" onSubmit={submit}>
+    <form ref={form} className="form-stack" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
       <p><strong>{asset.name}</strong> · {euros(point.cents)}</p>
-      <label className="field">Nieuwe peildatum<input type="date" value={date} max={today()} autoFocus required
-        onChange={event => { setDate(event.target.value); setError(''); }} /></label>
+      <InputField label="Nieuwe peildatum" type="date" value={date} max={today()} autoFocus error={dateError}
+        onValue={value => { setDate(value); setError(''); }} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
-        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={!date || date === point.date}><Check size={17} /> Opslaan</BusyButton></div>
-    </form>
+        <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…" disabled={date === point.date}><Check size={17} /> Opslaan</BusyButton></div>
+    </FormErrors></form>
   </Dialog>;
 }
 
@@ -543,10 +558,10 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   return <Dialog title={asset.name + ' sluiten'} onClose={onClose} busy={busy}>
     <form ref={form} className="form-stack" onSubmit={submit}><FormErrors failedSubmits={failedSubmits}>
       <p>De laatst bekende stand is <strong>{euros(latest.cents)}</strong> op {dateLabel(latest.date)}.</p>
-      <label className="field">Sluitingsdatum<input type="date" value={date} min={latest.date} max={today()}
-        onChange={event => { setDate(event.target.value); setDestination(''); setConfirmed(false); setSourceFlow(undefined); }} required /></label>
-      <label className="checkbox"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required /> Ik bevestig een eindstand van € 0 op deze datum.</label>
-      {plan.contribution && <ContributionField field={plan.contribution} debt={isDebt(asset.kind)} onChange={setSourceFlow} />}
+      <InputField label="Sluitingsdatum" type="date" value={date} min={latest.date} max={today()} error={plan.errors.date}
+        onValue={value => { setDate(value); setDestination(''); setConfirmed(false); setSourceFlow(undefined); }} />
+      <CheckboxField label="Ik bevestig een eindstand van € 0 op deze datum." checked={confirmed} error={plan.errors.confirmed} onValue={setConfirmed} />
+      {plan.contribution && <ContributionField field={plan.contribution} error={plan.errors.contribution} debt={isDebt(asset.kind)} onChange={setSourceFlow} />}
       <label className="field">Tegenrekening<select value={destination} onChange={event => {
         setDestination(event.target.value);
         setBalance('');
@@ -554,8 +569,8 @@ function CloseDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
       }}>
         <option value="">Geen tegenrekening</option>{plan.recipients.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></label>
-      {recipient && <><Amount label={'Nieuw saldo van ' + recipient.asset.name} value={balance} onChange={setBalance} required />
-        <ContributionField field={recipient.contribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
+      {recipient && <><Amount label={'Nieuw saldo van ' + recipient.asset.name} value={balance} onChange={setBalance} error={plan.errors.balance} />
+        <ContributionField field={recipient.contribution} error={plan.errors.recipientContribution} debt={isDebt(recipient.asset.kind)} onChange={setDestinationFlow} /></>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={onClose} disabled={busy}>Annuleren</button>
         <BusyButton className="button primary" busy={busy} busyLabel="Sluiten…">Post sluiten</BusyButton></div>
