@@ -13,6 +13,8 @@ export const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
+  // Browsers ignore this header over plain HTTP, so local development is not affected.
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
 function json(body: unknown, status = 200) {
