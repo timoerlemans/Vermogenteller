@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements, goalErrors, readGoals } from '../src/ledger.ts';
+import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, addMeasurements, goalErrors, readGoals, wholeEuros } from '../src/ledger.ts';
 import { BackupPasswordError, encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 
 function fixture() {
@@ -499,4 +499,10 @@ test('het back-upformulier geeft per wachtwoordveld een melding', () => {
   assert.equal(passwordErrors('a'.repeat(minPasswordLength), '').password, undefined);
   assert.ok(passwordErrors('🔑'.repeat(minPasswordLength - 1), '').password);
   assert.equal(passwordErrors('🔑'.repeat(minPasswordLength), '').password, undefined);
+});
+
+test('wholeEuros laat ,00 weg bij hele euro’s en houdt centen', () => {
+  assert.equal(wholeEuros(250_000_00), '€ 250.000');
+  assert.equal(wholeEuros(-5_000_00), '€ -5.000');
+  assert.equal(wholeEuros(1_234_50), '€ 1.234,50');
 });

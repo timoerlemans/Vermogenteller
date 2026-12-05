@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, Plus, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
-import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, type Ledger } from './ledger.ts';
+import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, wholeEuros, type Ledger } from './ledger.ts';
 import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty } from './ui.tsx';
@@ -32,7 +32,6 @@ const debtSeriesLabels: Record<DebtSeries, { short: string; extra?: string; name
   mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
 };
 
-/** A choice between chart series that is remembered in this browser. */
 /** A chart choice that this browser remembers between visits. */
 function useStoredSeries<T extends string | number>(storageKey: string, parse: (value: string | null) => T) {
   const [shown, setShown] = useState(() => parse(localStorage.getItem(storageKey)));
@@ -118,11 +117,11 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
       </dl> : <p className="chart-empty">Leg inleg vast om je rendement te zien.</p>}
     </article>
     {marks && <article className="panel insight-card"><h2>Mijlpalen</h2>
-      <p className="insight-sub">Elke {euros(marks.step).replace(',00', '')} nettovermogen</p>
-      <p className="milestone-next"><strong>{euros(marks.next.remaining)}</strong> tot {euros(marks.next.cents).replace(',00', '')}</p>
+      <p className="insight-sub">Elke {wholeEuros(marks.step)} nettovermogen</p>
+      <p className="milestone-next"><strong>{euros(marks.next.remaining)}</strong> tot {wholeEuros(marks.next.cents)}</p>
       <progress max={100} value={Math.max(0, marks.next.pct)} aria-label={'Voortgang naar ' + euros(marks.next.cents)}>{marks.next.pct}%</progress>
       {marks.reached.length > 0 ? <ul className="milestones">{marks.reached.slice(-4).reverse().map(mark =>
-        <li key={mark.cents}><Flag size={14} /><b>{euros(mark.cents).replace(',00', '')}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
+        <li key={mark.cents}><Flag size={14} /><b>{wholeEuros(mark.cents)}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
         : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
     </article>}
   </section>;
@@ -139,7 +138,7 @@ function Statement({ statement }: { statement: MonthStatement }) {
   }
   return <article className="panel statement-panel">
     <div className="card-heading"><div><h2>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
-      <button type="button" className="button secondary" onClick={download}><Download size={17} /> Download</button></div>
+      <button type="button" className="button secondary" onClick={download}><Download size={17} /> Download als afbeelding</button></div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="table-scroll"><table className="statement">
       <thead><tr><th scope="col">Post</th><th scope="col">Saldo</th><th scope="col">Verschil</th><th scope="col">Inleg</th><th scope="col">Rendement</th></tr></thead>
@@ -193,7 +192,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       <div><h1>Vermogensoverzicht</h1><p>Volg je bezittingen, schulden en doelen op één plek.</p></div>
       <div className="heading-actions">
         <DateControl ariaLabel="Peildatum overzicht" value={date} max={max} onChange={setDate} />
-        <button className="button primary" onClick={update}><Plus size={19} /> Bijwerken</button>
+        <button className="button primary" onClick={update}><PencilLine size={19} /> Bijwerken</button>
       </div>
     </div>
 
@@ -277,8 +276,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
       </article>
 
-      <article className="panel goal-panel"><div className="card-heading">
-        <div><h2>Spaardoelen</h2><p>Voortgang op de gekozen peildatum</p></div><span className="summary-icon peach"><Flag size={19} /></span>
+      {/* Without goals only an invitation, so the panel keeps to its content instead of matching the row's height. */}
+      <article className={'panel goal-panel' + (goals.length ? '' : ' compact')}><div className="card-heading">
+        <div><h2>Spaardoelen</h2>{goals.length > 0 && <p>Voortgang op de gekozen peildatum</p>}</div><span className="summary-icon peach"><Flag size={19} /></span>
       </div>
         {goals.map(goal => <section className="goal-progress" key={goal.id}>
           <h3>{goal.name}</h3>
