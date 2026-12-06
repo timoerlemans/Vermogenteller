@@ -18,7 +18,8 @@
     "bench:overview": "node scripts/bench-overview.ts",
     "lint": "eslint .",
     "knip": "knip",
-    "anonimiseer": "node scripts/anonimiseer-rabobank.ts"
+    "anonimiseer": "node scripts/anonimiseer-rabobank.ts",
+    "bench:save": "node scripts/bench-save.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
