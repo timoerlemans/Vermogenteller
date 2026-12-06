@@ -2,8 +2,8 @@ import { useId, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
-import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, wholeEuros, type Ledger } from './ledger.ts';
-import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
+import { dateLabel, euros, kinds, signed, wholeEuros, type Ledger } from './ledger.ts';
+import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type Overview as OverviewView, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
 
@@ -44,7 +44,7 @@ function useStoredSeries<T extends string | number>(storageKey: string, parse: (
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
 const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
-const xAxis = (key = 'label', format?: (value: string) => string) => <XAxis dataKey={key} tickFormatter={format} axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
+const xAxis = () => <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
 
 /**
@@ -82,32 +82,26 @@ function dateRows<T extends { date: string }>(points: readonly T[], cents: (poin
   });
 }
 
-function Breakdown({ rows }: { rows: ReturnType<typeof deriveOverview>['current']['rows'] }) {
+function Breakdown({ rows }: { rows: OverviewView['current']['rows'] }) {
   return <details className="balance-details"><summary>Meetellende posten ({rows.length})</summary>
     {rows.length > 0 && <ul className="holdings">{rows.map(row =>
-      <li key={row.id}><span>{row.name}</span><b>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</b></li>
+      <li key={row.id}><span>{row.name}</span><b>{euros(row.shown)}</b></li>
     )}</ul>}
   </details>;
 }
 
-function Insights({ data, date }: { data: Ledger; date: string }) {
-  const month = lastCompleteMonth(data, date);
-  const lifetime = lifetimeReturn(data, date);
-  const marks = milestones(data, date);
+function Insights({ insights: { month, lifetime, milestones: marks } }: { insights: NonNullable<OverviewView['insights']> }) {
   const label = (value: string) => monthYear.format(new Date(value + '-01'));
-  const compare = (now: number | null, before: number | null | undefined) =>
-    now === null || before === undefined || before === null ? null : now - before;
-  if (month.contribution === null && !lifetime && !marks) { return null; }
   return <section className="insight-grid" aria-label="Voortgang">
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
         {/* The explanation sits in the dd of its value, the only content a dl group may hold besides dt and dd. */}
         <div><dt>Inleg</dt><dd><span>{signed(month.contribution)}</span>
-          {compare(month.contribution, month.previous?.contribution) !== null &&
-            <small>{signed(compare(month.contribution, month.previous?.contribution)!)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
+          {month.change.contribution !== null &&
+            <small>{signed(month.change.contribution)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
         <div><dt>Rendement</dt><dd><span className={month.gain! < 0 ? 'negative' : 'positive'}>{signed(month.gain!)}</span>
-          {compare(month.gain, month.previous?.gain) !== null &&
-            <small>{signed(compare(month.gain, month.previous?.gain)!)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
+          {month.change.gain !== null &&
+            <small>{signed(month.change.gain)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
       </dl>}
     </article>
     <article className="panel insight-card"><h2>Totaal rendement</h2><p className="insight-sub">Over alle bekende perioden</p>
@@ -120,7 +114,7 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
     {marks && <article className="panel insight-card"><h2>Mijlpalen</h2>
       <p className="insight-sub">Elke {wholeEuros(marks.step)} nettovermogen</p>
       <p className="milestone-next"><strong>{euros(marks.next.remaining)}</strong> tot {wholeEuros(marks.next.cents)}</p>
-      <progress max={100} value={Math.max(0, marks.next.pct)} aria-label={'Voortgang naar ' + euros(marks.next.cents)}>{marks.next.pct}%</progress>
+      <progress max={100} value={marks.bar} aria-label={'Voortgang naar ' + euros(marks.next.cents)}>{marks.next.pct}%</progress>
       {marks.reached.length > 0 ? <ul className="milestones">{marks.reached.slice(-4).reverse().map(mark =>
         <li key={mark.cents}><Flag size={14} /><b>{wholeEuros(mark.cents)}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
         : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
@@ -146,7 +140,7 @@ function Statement({ statement }: { statement: MonthStatement }) {
       <thead><tr><th scope="col">Post</th><th scope="col">Saldo</th><th scope="col">Verschil</th><th scope="col">Inleg</th><th scope="col">Rendement</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><i className="asset-swatch" style={{ background: assetColor(row) }} aria-hidden="true" />{row.name}{row.closed && <small> (gesloten)</small>}</th>
-        <td>{amount(row.debt ? -row.balance : row.balance)}</td>
+        <td>{amount(row.shown)}</td>
         <td className={tone(row.change)}>{amount(row.change, true)}</td>
         <td>{amount(row.contribution, true)}</td>
         <td className={tone(row.gain)}>{amount(row.gain, true)}</td>
@@ -169,19 +163,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   const [range, setRange] = useStoredSeries<OverviewRange>('vermogenteller.grafiekperiode', value => rangeOf(value, 12));
   const [debtRange, setDebtRange] = useStoredSeries<OverviewRange>('vermogenteller.schuldperiode', value => rangeOf(value, 'all'));
   const [trendAsset, setTrendAsset] = useState('');
-  const [shownSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
+  const [storedSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
   const [storedDebtSeries, setDebtSeries] = useStoredSeries('vermogenteller.schuldreeks', debtSeriesOf);
-  const shownLabel = chartSeriesLabels[shownSeries];
-  const view = deriveOverview(data, date, range, trendAsset, debtRange);
-  const shortDate = (date: string) => chartLabel(date, range);
-  const { current, hasStand, delta, grouped, splitTotal, goals, selectedAsset, monthly, periodRows } = view;
-  const statement = monthStatement(data, lastCompleteMonthEnd(date));
-  const chart = view.chart.map(row => ({ ...row, label: shortDate(row.date) }));
-  const assetChart = view.assetChart.map(row => ({ ...row, label: shortDate(row.date) }));
-  const debtSeries = view.hasLoansAndMortgage ? storedDebtSeries : 'debt';
-  const debtChart = view.debtChart.filter(row => row[debtSeries] !== null).map(row => ({ ...row, label: chartLabel(row.date, debtRange) }));
-  const debtChange = view.debtChange[debtSeries];
-  const debtLabel = debtSeriesLabels[debtSeries];
+  const view = overviewOf(data, date, { range, debtRange, trendAssetId: trendAsset, series: storedSeries, debtSeries: storedDebtSeries });
+  const { current, hasStand, delta, grouped, splitTotal, goals, statement, insights, debt, contributions } = view;
+  const shownLabel = chartSeriesLabels[view.wealth.series];
+  const chart = view.wealth.points;
+  const { selected: selectedAsset, points: assetChart } = view.asset;
 
   if (!data.assets.length) { return <><div className="section-heading"><div><h1>Vermogensoverzicht</h1></div></div>
     <Empty title="Je vermogen begint hier"
@@ -222,7 +210,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       </article>
     </section>
 
-    {hasStand && <Insights data={data} date={date} />}
+    {insights && <Insights insights={insights} />}
 
     <section className="dashboard-grid">
       <article className="panel chart-panel">
@@ -230,7 +218,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           <div className="chart-controls">
             <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
             <Segmented label="Grafiekreeks" options={chartSeriesKeys.map(key => ({ value: key, ...chartSeriesLabels[key] }))}
-              value={shownSeries} onChoose={setShownSeries} />
+              value={view.wealth.series} onChoose={setShownSeries} />
           </div>
         </div>
         {chart.length ? <div className="main-chart" role="group" aria-label={'Grafiek ' + shownLabel.name.toLowerCase()}>
@@ -242,13 +230,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
               {grid}{xAxis()}{yAxis}
               <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
               {data.preferences.chart === 'line'
-                ? <Area name={shownLabel.name} dataKey={shownSeries} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
-                : <Bar name={shownLabel.name} dataKey={shownSeries} fill={shownLabel.fill} radius={[5, 5, 0, 0]} isAnimationActive={false} />}
+                ? <Area name={shownLabel.name} dataKey={view.wealth.series} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                : <Bar name={shownLabel.name} dataKey={view.wealth.series} fill={shownLabel.fill} radius={[5, 5, 0, 0]} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div> : <p className="chart-empty">Geen metingen in deze periode.</p>}
         {view.note && <p className="overview-note"><b>Notitie bij {dateLabel(view.note.date)}</b> {view.note.text}</p>}
-        <ChartData summary="Peildata en bedragen" rows={dateRows(chart, point => point[shownSeries])} />
+        <ChartData summary="Peildata en bedragen" rows={dateRows(chart, point => point[view.wealth.series])} />
       </article>
 
       <article className="panel distribution-panel">
@@ -274,7 +262,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </div>
         {current.rows.length ? <ul className="holdings">{current.rows.map(row => <li key={row.id}>
           <AssetIcon kind={row.kind} /><div><b>{row.name}</b><span>{kinds[row.kind]} · {dateLabel(row.date)}</span></div>
-          <strong>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</strong>
+          <strong>{euros(row.shown)}</strong>
         </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
       </article>
 
@@ -294,7 +282,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                   <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
               </>}</>
             : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
-              <progress max={100} value={Math.min(100, Math.max(goal.pct, 0))} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
+              <progress max={100} value={goal.bar} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
               <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
           <p>{goal.assetNames.join(', ')}</p>
         </section>)}
@@ -305,24 +293,24 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       {/* Right after the current state and before the detailed charts, so on a phone it is not at the bottom of a long page. */}
       {statement.rows.length > 0 && <Statement statement={statement} />}
 
-      {view.hasContributions && <article className="panel chart-panel">
+      {contributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
-        {monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
-          <ResponsiveContainer width="100%" height="100%"><BarChart data={monthly} margin={{ right: 12 }}>
-            {grid}{xAxis('month', shortDate)}{yAxis}
-            <Tooltip formatter={chartTip} labelFormatter={month => monthYear.format(new Date(month + '-01'))} />
+        {contributions.monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
+          <ResponsiveContainer width="100%" height="100%"><BarChart data={contributions.monthly} margin={{ right: 12 }}>
+            {grid}{xAxis()}{yAxis}
+            <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? monthYear.format(new Date(payload[0].payload.month + '-01')) : ''} />
             <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart></ResponsiveContainer>
         </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div>
           {/* Months without any amount are gaps in the chart; over a long range they would fill the list, so it skips them. */}
-          <ChartData summary="Maanden en bedragen" rows={monthly.filter(row => row.contribution !== null || row.gain !== null).map(row => ({
+          <ChartData summary="Maanden en bedragen" rows={contributions.monthly.filter(row => row.contribution !== null || row.gain !== null).map(row => ({
             key: row.month, label: monthYear.format(new Date(row.month + '-01')),
             value: 'Inleg ' + (row.contribution === null ? 'onbekend' : signed(row.contribution))
               + ' · Rendement ' + (row.gain === null ? 'onbekend' : signed(row.gain)),
           }))} /></>}
-        {periodRows.length ? <details open={monthly.length === 0}><summary>Bekijk de gemeten perioden</summary>
-          <ul className="holdings">{periodRows.map(row => <li key={row.assetId + row.from + row.to}>
+        {contributions.periods.length ? <details open={contributions.monthly.length === 0}><summary>Bekijk de gemeten perioden</summary>
+          <ul className="holdings">{contributions.periods.map(row => <li key={row.assetId + row.from + row.to}>
             <div><b>{row.name}</b><span>{dateLabel(row.from)} t/m {dateLabel(row.to)}</span>
               <span>Waardeverandering {signed(row.delta)}{row.contribution !== null && ' · Inleg ' + signed(row.contribution)}</span></div>
             <strong>{row.gain === null ? 'Rendement onbekend' : signed(row.gain)}</strong>
@@ -348,21 +336,21 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </> : <p className="chart-empty">Geen metingen voor deze post in de gekozen periode.</p>}
       </article>
 
-      {view.hasDebt && <article className="panel chart-panel">
+      {debt && <article className="panel chart-panel">
         <div className="card-heading wealth-heading"><div><h2>Schuldverloop</h2><p>Openstaand bedrag en verandering tussen metingen</p></div>
           <div className="chart-controls">
             <RangePicker label="Periode schuldverloop" range={debtRange} setRange={setDebtRange} />
-            {view.hasLoansAndMortgage && <Segmented label="Schuldreeks" options={debtSeriesKeys.map(key => ({ value: key, ...debtSeriesLabels[key] }))}
-              value={debtSeries} onChoose={setDebtSeries} />}
+            {debt.choosable && <Segmented label="Schuldreeks" options={debtSeriesKeys.map(key => ({ value: key, ...debtSeriesLabels[key] }))}
+              value={debt.series} onChoose={setDebtSeries} />}
           </div>
         </div>
-        {debtChart.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtLabel.name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={debtChart} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
-            <Area type="stepAfter" dataKey={debtSeries} name={debtLabel.name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
+        {debt.points.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtSeriesLabels[debt.series].name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={debt.points} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
+            <Area type="stepAfter" dataKey={debt.series} name={debtSeriesLabels[debt.series].name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debtChange && <p className="chart-foot">{signed(debtChange.cents)} sinds {monthYear.format(new Date(debtChange.from))}</p>}
-          <ChartData summary="Peildata en openstaande bedragen" rows={dateRows(debtChart, point => point[debtSeries])} /></>
+          {debt.change && <p className="chart-foot">{signed(debt.change.cents)} sinds {monthYear.format(new Date(debt.change.from))}</p>}
+          <ChartData summary="Peildata en openstaande bedragen" rows={dateRows(debt.points, point => point[debt.series])} /></>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>

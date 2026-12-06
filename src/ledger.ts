@@ -50,6 +50,11 @@ export function isDebt(kind: Kind) {
   return kind === 'debt' || kind === 'mortgage';
 }
 
+/** A balance as the app shows it: a debt is stored as a positive amount and shown as a negative one. */
+export function shownCents(kind: Kind, cents: number) {
+  return isDebt(kind) ? -cents : cents;
+}
+
 export function allowsZeroGoal(assets: readonly Asset[], assetIds: readonly string[]) {
   return assetIds.length > 0 && assetIds.every(id => assets.some(asset => asset.id === id && isDebt(asset.kind)));
 }
