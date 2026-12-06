@@ -5,7 +5,7 @@ import { today } from './clock.ts';
 import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
 import { availabilityLabels, defaultAvailability, type Availability, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
 import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
-import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
+import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, TableScroll, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
@@ -346,7 +346,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
           disabled={!firstYear || !lastYear || !!yearErrors.first || !!yearErrors.last}>Datums toevoegen</button>
       </div>
       <label className="checkbox"><input type="checkbox" checked={overwrite} onChange={event => setOverwrite(event.target.checked)} /> Bestaande standen overschrijven</label>
-      {proposal.rows.length > 0 && <div className="table-scroll"><table className="statement balance-preview">
+      {proposal.rows.length > 0 && <TableScroll label="Voorvertoning van de standen"><table className="statement balance-preview">
         <thead><tr><th scope="col">Peildatum</th><th scope="col">{debt ? 'Schuld' : 'Saldo'}</th><th scope="col">{debt ? 'Aflossing' : 'Inleg'}</th><th scope="col">Status</th></tr></thead>
         <tbody>{proposal.rows.map(row => {
           if ('error' in row) {
@@ -362,7 +362,7 @@ function BalancesDialog({ asset, data, save, onClose }: { asset: Asset; data: Le
               {check.status !== 'invalid' && check.status !== 'skip' && check.contributionFrom && <small> · inleg vanaf {dateLabel(check.contributionFrom)}</small>}</td>
           </tr>;
         })}</tbody>
-      </table></div>}
+      </table></TableScroll>}
       {problems > 0 && <p className="error" id={problemsId} role="alert">{problems === 1 ? '1 regel is' : problems + ' regels zijn'} ongeldig. Pas ze aan voordat je opslaat.</p>}
       {skipped > 0 && <p className="field-note">{skipped === 1 ? '1 datum heeft' : skipped + ' datums hebben'} al een stand en {skipped === 1 ? 'wordt' : 'worden'} overgeslagen.</p>}
       {error && <p className="error" role="alert">{error}</p>}

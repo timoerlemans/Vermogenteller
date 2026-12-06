@@ -51,6 +51,27 @@ export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: st
   </label>{check.message}</div>;
 }
 
+/**
+ * Scrolls a wide table sideways on a narrow screen. It is a named region, and a tab stop while the table overflows,
+ * so the table can be scrolled with the arrow keys; without overflow it adds no tab stop.
+ */
+export function TableScroll({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = ref.current!;
+    const measure = () => setOverflows(element.scrollWidth > element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (element.firstElementChild) {
+      observer.observe(element.firstElementChild);
+    }
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} className="table-scroll" role="region" aria-label={label} tabIndex={overflows ? 0 : undefined}>{children}</div>;
+}
+
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return <div className="empty panel">
     <span className="empty-icon"><CircleDollarSign size={30} strokeWidth={1.5} /></span>

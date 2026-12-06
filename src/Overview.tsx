@@ -5,7 +5,7 @@ import type { NameType, ValueType } from 'recharts/types/component/DefaultToolti
 import { dateLabel, euros, isDebt, kinds, lifetimeReturn, signed, wholeEuros, type Ledger } from './ledger.ts';
 import { chartLabel, chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, deriveOverview, lastCompleteMonthEnd, milestones, monthStatement, rangeOf, lastCompleteMonth, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
-import { AssetIcon, assetColor, colors, DateControl, Empty } from './ui.tsx';
+import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
 
 const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
 const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -101,19 +101,20 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
   return <section className="insight-grid" aria-label="Voortgang">
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
-        <div><dt>Inleg</dt><dd>{signed(month.contribution)}</dd>
+        {/* The explanation sits in the dd of its value, the only content a dl group may hold besides dt and dd. */}
+        <div><dt>Inleg</dt><dd><span>{signed(month.contribution)}</span>
           {compare(month.contribution, month.previous?.contribution) !== null &&
-            <small>{signed(compare(month.contribution, month.previous?.contribution)!)} t.o.v. {label(month.previous!.month)}</small>}</div>
-        <div><dt>Rendement</dt><dd className={month.gain! < 0 ? 'negative' : 'positive'}>{signed(month.gain!)}</dd>
+            <small>{signed(compare(month.contribution, month.previous?.contribution)!)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
+        <div><dt>Rendement</dt><dd><span className={month.gain! < 0 ? 'negative' : 'positive'}>{signed(month.gain!)}</span>
           {compare(month.gain, month.previous?.gain) !== null &&
-            <small>{signed(compare(month.gain, month.previous?.gain)!)} t.o.v. {label(month.previous!.month)}</small>}</div>
+            <small>{signed(compare(month.gain, month.previous?.gain)!)} t.o.v. {label(month.previous!.month)}</small>}</dd></div>
       </dl>}
     </article>
     <article className="panel insight-card"><h2>Totaal rendement</h2><p className="insight-sub">Over alle bekende perioden</p>
       {lifetime ? <dl>
-        <div><dt>Ingelegd</dt><dd>{signed(lifetime.contribution)}</dd></div>
-        <div><dt>Rendement</dt><dd className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}</dd>
-          {lifetime.pct !== null && <small>{lifetime.pct.toLocaleString('nl-NL')}% van beginsaldo plus inleg</small>}</div>
+        <div><dt>Ingelegd</dt><dd><span>{signed(lifetime.contribution)}</span></dd></div>
+        <div><dt>Rendement</dt><dd><span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}</span>
+          {lifetime.pct !== null && <small>{lifetime.pct.toLocaleString('nl-NL')}% van beginsaldo plus inleg</small>}</dd></div>
       </dl> : <p className="chart-empty">Leg inleg vast om je rendement te zien.</p>}
     </article>
     {marks && <article className="panel insight-card"><h2>Mijlpalen</h2>
@@ -140,7 +141,7 @@ function Statement({ statement }: { statement: MonthStatement }) {
     <div className="card-heading"><div><h2>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
       <button type="button" className="button secondary" onClick={download}><Download size={17} /> Download als afbeelding</button></div>
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="table-scroll"><table className="statement">
+    <TableScroll label={statementTitle(statement)}><table className="statement">
       <thead><tr><th scope="col">Post</th><th scope="col">Saldo</th><th scope="col">Verschil</th><th scope="col">Inleg</th><th scope="col">Rendement</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><i className="asset-swatch" style={{ background: assetColor(row) }} aria-hidden="true" />{row.name}{row.closed && <small> (gesloten)</small>}</th>
@@ -151,7 +152,7 @@ function Statement({ statement }: { statement: MonthStatement }) {
       </tr>)}</tbody>
       <tfoot><tr><th scope="row">Vermogen</th><td>{euros(totals.total)}</td><td className={tone(totals.change)}>{amount(totals.change, true)}</td>
         <td>{amount(totals.contribution, true)}</td><td className={tone(totals.gain)}>{amount(totals.gain, true)}</td></tr></tfoot>
-    </table></div>
+    </table></TableScroll>
     <dl className="statement-totals">
       <div><dt>Bezittingen</dt><dd>{euros(totals.assets)}</dd></div>
       <div><dt>Schulden</dt><dd>{euros(totals.debts)}</dd></div>
