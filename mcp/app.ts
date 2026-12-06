@@ -5,7 +5,7 @@ import type { Source } from './sources.ts';
 import { addBalances, ledgerInfo, openAccount, performance, schema, sql, wealth, type Account } from './tools.ts';
 
 const readInstructions = 'Leest de Vermogenteller-administratie van één gebruiker (Cloudflare D1). Bedragen zijn integer centen, datums YYYY-MM-DD. Schulden (kind debt, mortgage) zijn positieve bedragen die van het vermogen afgaan. Gebruik eerst vermogen of rendement; gebruik sql voor andere vragen en raadpleeg dan schema.';
-const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning.';
+const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning. Zet overschrijven alleen aan als de gebruiker bestaande standen uitdrukkelijk wil vervangen.';
 
 /** Only VERMOGENTELLER_WRITE=1 turns writing on; any other value keeps the server read-only. */
 export function writeEnabled(env: Record<string, string | undefined>) {
@@ -77,12 +77,12 @@ export function createServer(db: Source, { email, write = false }: { email?: str
     const wholeCents = z.number().int();
     server.registerTool('standen_toevoegen', {
       title: 'Standen toevoegen',
-      description: 'Voegt een saldoverloop toe aan één bestaande post. Bedragen zijn integer centen; een schuld is een positief bedrag. '
+      description: 'Voegt een saldoverloop toe aan één bestaande post. Let op: met overschrijven wijzig je bestaande bedragen en kun je inleg verwijderen. Bedragen zijn integer centen; een schuld is een positief bedrag. '
         + 'inleg is de netto-inleg sinds de vorige stand (weglaten als die onbekend is of ongewijzigd moet blijven). '
         + 'Met inleg: null en overschrijven verwijder je de inleg die op die datum eindigt; de voorvertoning toont die als removedContribution. '
         + 'Zonder opslaan komt er alleen een voorvertoning met per regel de status (new, overwrite, skip, invalid) en de huidige revisie. '
         + 'Sla op met opslaan: true en die revisie; is er een regel ongeldig of is de administratie intussen gewijzigd, dan wordt er niets opgeslagen. '
-        + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat: dan wijzig je bestaande bedragen en kun je inleg verwijderen.',
+        + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat.',
       inputSchema: {
         post: z.string().min(1).describe('De id of de exacte naam van de post (hoofdletterongevoelig)'),
         standen: z.array(z.object({

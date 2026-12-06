@@ -197,7 +197,8 @@ test('met schrijfvlag voegt standen_toevoegen standen toe na een voorvertoning',
   assert.equal(tool.annotations?.readOnlyHint, false);
   // With overschrijven the tool changes stored balances and removes contributions, so a client should warn about it.
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-  assert.match(tool.description ?? '', /overschrijven.*wijzig.*verwijder/i);
+  assert.match(tool.description ?? '', /Let op: met overschrijven wijzig je bestaande bedragen en kun je inleg verwijderen\./);
+  assert.match(client.getInstructions() ?? '', /overschrijven alleen aan als de gebruiker/);
   assert.ok(tools.filter(item => item !== tool).every(item => item.annotations?.readOnlyHint === true));
   assert.match(client.getInstructions() ?? '', /standen_toevoegen/);
 
