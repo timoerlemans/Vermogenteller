@@ -9,9 +9,10 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // React gets its own chunk; the chart library follows the lazily loaded overview into its chunk.
         manualChunks(id) {
-          if (id.includes('/node_modules/')) {
-            return /\/node_modules\/(react|react-dom|scheduler)\//.test(id) ? 'react' : 'charts';
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
+            return 'react';
           }
         },
       },

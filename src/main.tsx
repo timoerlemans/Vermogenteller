@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
-import { Overview } from './Overview.tsx';
 import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
@@ -9,13 +8,33 @@ import { today } from './clock.ts';
 import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { canLogout } from './logout.ts';
-import { needsOwnLedger, routeTitle, useRoute, type Route } from './routes.ts';
+import { needsOwnLedger, routeFromHash, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
 import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
+
+// The overview holds the charts, so the chart library is only fetched by a screen that shows it.
+const loadOverview = () => import('./Overview.tsx');
+// A page that opens on the overview starts the fetch now, instead of after the first render.
+if (routeFromHash(location.hash) === 'overzicht') { loadOverview().catch(() => {}); }
+const Overview = lazy(() => loadOverview().then(module => ({ default: module.Overview })));
+
+/** Catches a screen that could not be fetched, for example after a new version replaced its files, and offers a reload. */
+class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed
+      ? <div className="load-error"><p role="alert" className="error">Dit scherm kon niet worden geladen.</p>
+        <button className="button primary" onClick={() => location.reload()}><RotateCw size={17} /> Pagina vernieuwen</button></div>
+      : this.props.children;
+  }
+}
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
 const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administratie starten? Je kunt later terug naar het voorbeeld zolang je nog geen posten hebt.';
@@ -144,9 +163,11 @@ function App() {
           <FlaskConical size={17} /> Bekijk voorbeeldgegevens</button>}
         {loading ? <p role="status" className="loading">Administratie openen…</p>
           : loadError ? <LoadError failure={loadError} retry={ledger.retry} />
-          : route === 'overzicht' ? <Overview data={own ? state.data : example} date={own ? date : demoDate}
-            setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
-            start={begin} update={() => update()} settings={() => navigate('instellingen')} assets={() => navigate('bezittingen')} />
+          : route === 'overzicht' ? <ScreenBoundary><Suspense fallback={<p role="status" className="loading">Overzicht laden…</p>}>
+            <Overview data={own ? state.data : example} date={own ? date : demoDate}
+              setDate={own ? setDate : setDemoDate} max={own ? today() : exampleDate}
+              start={begin} update={() => update()} settings={() => navigate('instellingen')} assets={() => navigate('bezittingen')} />
+          </Suspense></ScreenBoundary>
           : route === 'bezittingen' ? <Assets data={own ? state.data : example} add={begin}
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
