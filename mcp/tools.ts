@@ -165,7 +165,7 @@ export function findAsset(data: Ledger, key: string): Asset {
  * One balance as the MCP tool receives it: date, amount in cents and the optional net contribution since the previous balance.
  * Without inleg an existing contribution stays; inleg null removes the contribution that ends on an overwritten date.
  */
-export type BalanceInput = { datum: string; centen: number; inleg?: number | null };
+type BalanceInput = { datum: string; centen: number; inleg?: number | null };
 export type BalanceRequest = { post: string; standen: BalanceInput[]; overschrijven?: boolean; opslaan?: boolean; revisie?: number };
 
 /** One row of the preview: the balance, its status and, where relevant, the existing amount, the contribution period, the removed contribution or the error. */

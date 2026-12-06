@@ -32,8 +32,6 @@ export type SessionState = {
   saveFailed: boolean;
 };
 
-export type LedgerSession = ReturnType<typeof createLedgerSession>;
-
 const conflict = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
 const outdated = 'Je administratie is net bijgewerkt terwijl je dit invulde. Je invoer staat er nog: controleer die en sla opnieuw op.';
 const otherAccount = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';

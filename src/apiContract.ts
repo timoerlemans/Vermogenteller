@@ -4,7 +4,7 @@ import * as z from 'zod/mini';
 import type { Ledger } from './ledger.ts';
 
 /** A revision of a ledger: a safe, non-negative integer. */
-export const revision = z.int().check(z.nonnegative());
+const revision = z.int().check(z.nonnegative());
 
 /**
  * The body of PUT /api/ledger. The id of the ledger is compared with the account before anything else, and the ledger is
