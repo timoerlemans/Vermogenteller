@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseBalanceLines, parseDate, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from '../src/entryPlanning.ts';
+import { parseBalanceLines, parseDate } from '../src/balances.ts';
+import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from '../src/entryPlanning.ts';
 import { inputCents } from '../src/format.ts';
 import { blank } from '../src/ledger/model.ts';
 import { addAsset, applyRound, setLoan } from '../src/ledger/operations.ts';

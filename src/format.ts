@@ -18,7 +18,7 @@ export function decimal(value: number) { return value.toLocaleString('nl-NL'); }
 /** A file size in megabytes with at most one decimal: 2,5 MB. */
 export function megabytes(bytes: number) { return (bytes / 1_000_000).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' MB'; }
 
-/** A date in full: 6 december 2026. */
+/** A full date (YYYY-MM-DD) written out: 6 december 2026. */
 export function dateLabel(date: string) { return longDate.format(new Date(date)); }
 /** The month and year of a date or a month (YYYY-MM): december 2026. */
 export function monthYear(date: string) { return longMonth.format(new Date(date.slice(0, 7) + '-01')); }

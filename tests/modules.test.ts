@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
+import { availabilityLabels, kinds } from '../src/labels.ts';
+import { availabilityKeys, kindKeys } from '../src/ledger/model.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -11,22 +14,42 @@ function sources(dir: string): string[] {
     .map(entry => relative(root, join(entry.parentPath, entry.name)));
 }
 
-/** Every local file a module loads at run time, following its imports; type-only imports load nothing. */
-function reach(start: string, seen = new Set<string>()) {
+// Static imports and re-exports, also of a module only for its side effects, and dynamic imports. Type-only imports
+// and re-exports load nothing at run time.
+const loads = /^\s*(?:import|export)\s+(?!type\b)(?:[^;'"]*?\sfrom\s+)?['"](\.[^'"]+)['"]|\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/gm;
+
+/** Every local file a module loads at run time, following its imports, as paths relative to base. */
+function reach(start: string, base = root, seen = new Set<string>()) {
   if (seen.has(start)) {
     return seen;
   }
   seen.add(start);
-  const code = readFileSync(join(root, start), 'utf8');
-  for (const [, from] of code.matchAll(/^import (?!type )[^;]*? from '(\.[^']+)';/gm)) {
-    reach(relative(root, resolve(root, dirname(start), from)), seen);
+  for (const [, from, dynamic] of readFileSync(join(base, start), 'utf8').matchAll(loads)) {
+    reach(relative(base, resolve(base, dirname(start), from ?? dynamic)), base, seen);
   }
   return seen;
 }
 
+test('het volgen van imports ziet herexports, imports zonder namen en dynamische imports, maar geen type-imports', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'modules-'));
+  const files: Record<string, string> = {
+    'start.ts': "import { a } from './a.ts';\nimport type { T } from './types.ts';\nexport { b } from \"./b.ts\";\nimport './c.ts';\n" +
+      "export type { U } from './types.ts';\nconst d = () => import('./d.ts');\nvoid a; void d;\n",
+    'a.ts': 'export const a = 1;\n', 'b.ts': 'export const b = 1;\n', 'c.ts': '\n', 'd.ts': '\n', 'types.ts': 'export type T = 1;\n',
+  };
+  for (const [name, code] of Object.entries(files)) {
+    writeFileSync(join(dir, name), code);
+  }
+  try {
+    assert.deepEqual([...reach('start.ts', dir)].sort(), ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'start.ts']);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
 test('alleen src/format.ts maakt bedragen, datums en getallen op met Intl', () => {
-  const formatting = ['src', 'worker', 'mcp'].flatMap(sources)
-    .filter(file => file !== 'src/format.ts' && /\bIntl\.|toLocale\w*String\(/.test(readFileSync(join(root, file), 'utf8')));
+  const formatting = ['src', 'worker', 'mcp', 'db', 'scripts'].flatMap(sources)
+    .filter(file => file !== 'src/format.ts' && /\bIntl\b|toLocale\w*String\(/.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(formatting, []);
 });
 
@@ -36,7 +59,20 @@ test('de Worker laadt geen opmaak of labels', () => {
   assert.deepEqual(loaded.filter(file => file === 'src/format.ts' || file === 'src/labels.ts'), []);
 });
 
-test('de rekenlogica en de MCP-server laden geen labels', () => {
-  const loaded = [...sources('src/ledger'), 'mcp/server.ts'].flatMap(file => [...reach(file)]);
-  assert.deepEqual([...new Set(loaded.filter(file => file === 'src/labels.ts'))], []);
+test('de MCP-server laadt geen labels, schermen of invoerplanning; opmaak alleen voor de meldingen bij standen', () => {
+  const loaded = [...reach('mcp/server.ts')];
+  assert.ok(loaded.includes('src/balances.ts'), 'de MCP-server voegt standen toe met src/balances.ts');
+  assert.deepEqual(loaded.filter(file => file === 'src/labels.ts' || file === 'src/entryPlanning.ts' || file === 'src/loan.ts' ||
+    file.endsWith('.tsx')), []);
+});
+
+test('de rekenlogica laadt geen opmaak of labels', () => {
+  const loaded = new Set(sources('src/ledger').flatMap(file => [...reach(file)]));
+  assert.ok(loaded.has('src/domain/money.ts'));
+  assert.deepEqual([...loaded].filter(file => file === 'src/format.ts' || file === 'src/labels.ts'), []);
+});
+
+test('de soorten en beschikbaarheden die validate accepteert, zijn precies die met een label, in dezelfde volgorde', () => {
+  assert.deepEqual(kindKeys, Object.keys(kinds));
+  assert.deepEqual(availabilityKeys, Object.keys(availabilityLabels));
 });
