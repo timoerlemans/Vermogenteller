@@ -3,17 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { asBound, sqliteBatch, sqliteExecute, statements, type Batch, type Execute } from '../db/sqlite.ts';
-import type { Database, Statement } from '../worker/repository.ts';
+import { asBound, sqliteBatch, sqliteExecute, statements } from '../db/sqlite.ts';
+import type { Statement } from '../worker/types/database.ts';
+import type { D1Response, QueryLimits, Source } from './types/sources.ts';
+import type { Batch, Execute } from '../db/types.ts';
 
-/**
- * A database source that the Worker storage layer can read from and that can run raw SQL. query runs the SQL of the
- * sql tool, within the limits of the source.
- */
-export type Source = Database & { query(sql: string): Promise<Record<string, unknown>[]> };
-
-/** How long a query of the sql tool may run, and how many bytes its result may take on the way to the MCP server. */
-type QueryLimits = { timeoutMs: number; maxBytes: number };
 const queryLimits: QueryLimits = { timeoutMs: 10_000, maxBytes: 5_000_000 };
 
 const tooSlow = ({ timeoutMs }: QueryLimits) => new Error('De query duurde langer dan '
@@ -119,8 +113,6 @@ export function localFile(root: string) {
   if (files.length !== 1) { throw new Error('Geen lokale D1 gevonden. Draai eerst `npm run db:migrate:local`.'); }
   return join(directory, files[0]);
 }
-
-type D1Response<T> = { success: boolean; errors?: { message: string }[]; result?: { results: T[] }[] };
 
 /**
  * The real D1 via the Cloudflare REST API. Reading needs an API token with D1 Read, writing one with D1 Edit.

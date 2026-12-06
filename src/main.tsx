@@ -5,7 +5,6 @@ import { AddDialog, Assets, Update } from './Entries.tsx';
 import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
 import { today } from './clock.ts';
-import type { Change } from './ledgerSession.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { canLogout } from './logout.ts';
 import { needsOwnLedger, routeFromHash, routeTitle, useRoute, type Route } from './routes.ts';
@@ -13,8 +12,8 @@ import { Brand, Sidebar } from './Sidebar.tsx';
 import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
 import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
-import type { LoadFailure } from './loadFailure.ts';
 import './styles.css';
+import type { Change, LoadFailure } from './types/session.ts';
 
 // The overview holds the charts, so the chart library is only fetched by a screen that shows it.
 const loadOverview = () => import('./Overview.tsx');

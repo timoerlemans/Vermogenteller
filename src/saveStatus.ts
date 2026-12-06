@@ -1,5 +1,4 @@
-/** What the app tells the user about where their data stands; shared by the sidebar and the top bar. */
-export type SaveStatus = 'loading' | 'offline' | 'example' | 'saving' | 'failed' | 'saved';
+import type { SaveStatus } from './types/session.ts';
 
 export const saveStatusLabels: Record<SaveStatus, string> = {
   loading: 'Verbinden…',

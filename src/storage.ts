@@ -17,9 +17,6 @@ export class ConflictError extends Error {}
 /** The tab is logged in as another account than the one whose ledger it loaded, so the save was refused. */
 export class AccountChangedError extends Error {}
 
-/** A ledger as loaded: with the email address of the account and the id of its ledger. */
-export type Loaded = LoadResponse;
-
 const unexpected = 'De server gaf een onverwacht antwoord. Vernieuw de pagina en probeer het opnieuw.';
 
 async function call<T>(schema: z.ZodMiniType<T>, init?: RequestInit): Promise<T> {
@@ -55,9 +52,9 @@ async function call<T>(schema: z.ZodMiniType<T>, init?: RequestInit): Promise<T>
   return parsed.data;
 }
 
-export async function load(): Promise<Loaded> {
+export async function load(): Promise<LoadResponse> {
   // The server validated the ledger when it was saved; the schema checks its lists are there.
-  return await call(loadResponse) as Loaded;
+  return await call(loadResponse) as LoadResponse;
 }
 
 export async function store(expected: number, data: Ledger, ledger: string): Promise<Stored> {

@@ -2,7 +2,7 @@ import { useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAc
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { proposeBalanceText, saveBalances } from './balances.ts';
 import { today } from './clock.ts';
-import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
+import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from './entryPlanning.ts';
 import { dateLabel, decimal, euros, monthYear, signed } from './format.ts';
 import { availabilityLabels, kinds } from './labels.ts';
 import { defaultAvailability, isDebt } from './ledger/model.ts';
@@ -10,12 +10,12 @@ import { assetUnchanged, sameCategory, deleteAsset, moveAsset, failure, moveMeas
 import { deleteImpact, history, noteOn } from './ledger/queries.ts';
 import { lifetimeReturn } from './ledger/returns.ts';
 import type { Availability, Asset, Kind, Ledger, Measurement } from './types/ledger.ts';
-import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type LoanDraft } from './loan.ts';
+import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft } from './loan.ts';
 import type { InterestMethod } from './types/ledger.ts';
 import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, TableScroll, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
-
-type Save = (next: Ledger, message: string) => Promise<void>;
-
+import type { LoanDraft } from './types/loan.ts';
+import type { ContributionDraft, ContributionField as ContributionFieldPlan, EntryDraft } from './types/entryPlanning.ts';
+import type { NoteDraft, Save } from './types/ui.ts';
 
 /** An amount in euros with its own error; the euro sign makes it differ from InputField. */
 function Amount({ label, value, onChange, required = false, calculated = false, error }: {
@@ -163,11 +163,6 @@ export function Update({ data, date, setDate, save, add, complete }: {
   </>;
 }
 
-/**
- * A note typed on Bijwerken, with the stored note at the moment typing started: a note changed elsewhere since (after a
- * save conflict) does not count as input.
- */
-type NoteDraft = { start: string; text: string };
 const noteChanged = (draft: NoteDraft) => draft.text.trim() !== draft.start;
 
 function UpdateForm({ data, date, drafts, setDrafts, note: draftNote, setNote, save, complete }: {

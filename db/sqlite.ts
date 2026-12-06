@@ -3,12 +3,8 @@
 // since it reads their SQL and values back (asBound).
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { Database, Statement } from '../worker/repository.ts';
-
-/** A statement that remembers its SQL and bound values, so a batch can run it later. */
-export type BoundStatement = Statement & { sql: string; values: unknown[] };
-export type Execute = <T>(sql: string, values: unknown[]) => Promise<T[]>;
-export type Batch = Database['batch'];
+import type { Database, Statement } from '../worker/types/database.ts';
+import type { Batch, BoundStatement, Execute } from './types.ts';
 
 /** Builds the D1 statement interface on top of a function that runs SQL with values and returns the rows. */
 export function statements(execute: Execute) {

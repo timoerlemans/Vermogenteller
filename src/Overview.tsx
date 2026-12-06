@@ -8,6 +8,7 @@ import type { Ledger } from './types/ledger.ts';
 import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewModel, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
+import type { ChartRow } from './types/overview.ts';
 
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
 const ranges = [
@@ -63,8 +64,6 @@ function Segmented<T extends string | number>({ label, options, value, onChoose 
 function RangePicker({ label, range, setRange }: { label: string; range: OverviewRange; setRange: (range: OverviewRange) => void }) {
   return <Segmented label={label} options={ranges} value={range} onChoose={setRange} />;
 }
-
-type ChartRow = { key: string; label: string; value: string };
 
 /** The text version of a chart: the points it shows, folded away under a summary. Shows nothing without rows. */
 function ChartData({ summary, rows }: { summary: string; rows: ChartRow[] }) {

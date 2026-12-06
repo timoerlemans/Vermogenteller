@@ -5,6 +5,7 @@ import { isDebt, shownCents } from './ledger/model.ts';
 import { activeOn, history, snapshot } from './ledger/queries.ts';
 import { lifetimeReturn, monthlyReturns, netChange, returns } from './ledger/returns.ts';
 import type { Kind, Ledger } from './types/ledger.ts';
+import type { Month, OverviewChoices } from './types/overview.ts';
 
 const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
@@ -30,7 +31,6 @@ export type DebtSeries = (typeof debtSeriesKeys)[number];
 export function debtSeriesOf(value: string | null): DebtSeries {
   return debtSeriesKeys.find(key => key === value) ?? 'debt';
 }
-type Month = { month: string; contribution: number | null; gain: number | null };
 
 function firstDate(date: string, range: OverviewRange, dates: string[]) {
   if (range === 'all') { return dates[0] ?? date; }
@@ -100,11 +100,6 @@ function snapshots(data: Ledger) {
     return values;
   };
 }
-
-/** What the overview page lets the user choose; the debt chart has its own period, which defaults to that of the other charts. */
-export type OverviewChoices = {
-  range: OverviewRange; debtRange?: OverviewRange; trendAssetId?: string; series?: ChartSeries; debtSeries?: DebtSeries;
-};
 
 /**
  * Everything the overview page shows, for the given choices and ready to render: chart points with their axis labels,

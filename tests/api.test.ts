@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { blank } from '../src/ledger/model.ts';
 import { setLoan } from '../src/ledger/operations.ts';
-import { api, type ApiEnv } from '../worker/api.ts';
+import { api } from '../worker/api.ts';
 import { authenticate } from '../worker/auth.ts';
 import { memoryDatabase } from '../db/sqlite.ts';
 import { sample, sorted } from './fixtures.ts';
+import type { ApiEnv } from '../worker/types/env.ts';
 
 const team = 'mijnteam.cloudflareaccess.com';
 const aud = 'vermogenteller-aud';

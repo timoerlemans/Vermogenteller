@@ -1,9 +1,4 @@
-/** The history a dialog needs; window in the browser, a fake in the tests. */
-export type DialogHistoryWindow = {
-  history: { readonly state: unknown; pushState(state: unknown, unused: string): void; back(): void };
-  addEventListener(type: 'popstate', listener: (event: { state: unknown }) => void): void;
-  removeEventListener(type: 'popstate', listener: (event: { state: unknown }) => void): void;
-};
+import type { DialogHistoryWindow } from './types/ui.ts';
 
 /** How many dialogs are open; a dialog's depth tells its history entry apart from that of a dialog it opened. */
 let openDialogs = 0;

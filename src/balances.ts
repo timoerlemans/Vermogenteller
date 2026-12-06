@@ -6,8 +6,7 @@ import { applyRound, contributionEntry } from './ledger/operations.ts';
 import { activeOn, find, history } from './ledger/queries.ts';
 import { validate } from './ledger/validate.ts';
 import type { BalanceCheck, BalanceEntry, Ledger } from './types/ledger.ts';
-
-export type ParsedLine = { line: number; text: string } & ({ entry: BalanceEntry } | { error: string });
+import type { BalanceError, BalanceProposal, BalanceStatus, CheckedRow, ParsedLine, TextRow } from './types/balances.ts';
 
 /** Reads a date as YYYY-MM-DD or as D-M-YYYY (also with / or . as separator). */
 export function parseDate(raw: string) {
@@ -101,24 +100,6 @@ export function planMeasurements(data: Ledger, assetId: string, rows: readonly B
   const valid = checks.every(check => check.status !== 'invalid');
   return { checks, result: valid ? result : null };
 }
-
-type BalanceStatus = BalanceCheck['status'];
-
-type CheckedRow = { check: BalanceCheck };
-type TextRow = (CheckedRow & { line: number }) | { line: number; text: string; error: string };
-type BalanceError = ({ date: string } | { line: number }) & { message: string };
-
-/** What saving a series of balances for one asset would do; build it with proposeBalances and apply it with saveBalances. */
-type BalanceProposal<Row> = {
-  readonly rows: readonly Row[];
-  /** Rows per status; unreadable lines count as invalid. */
-  readonly counts: Readonly<Record<BalanceStatus, number>>;
-  /** The number of balances that saving adds or overwrites, or zero when saving is blocked. */
-  readonly applied: number;
-  /** Errors in row order, each with its date or line number. */
-  readonly errors: readonly BalanceError[];
-  readonly result: Ledger | null;
-};
 
 function proposal<Row extends CheckedRow | TextRow>(rows: Row[], result: Ledger | null): BalanceProposal<Row> {
   const counts: Record<BalanceStatus, number> = { new: 0, overwrite: 0, skip: 0, invalid: 0 };

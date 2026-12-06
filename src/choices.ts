@@ -1,7 +1,5 @@
-import type { Preferences } from './types/ledger.ts';
+import type { Choices } from './types/ledger.ts';
 
-/** The preferences on the settings page that are saved as soon as they change. */
-export type Choices = Pick<Preferences, 'rhythm' | 'chart' | 'includeDebtReturn' | 'milestoneStep'>;
 const choiceKeys = ['rhythm', 'chart', 'includeDebtReturn', 'milestoneStep'] as const;
 
 /** Drops the choices of a finished save from the draft, but keeps choices made while that save was running. */

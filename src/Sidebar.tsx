@@ -1,7 +1,8 @@
 import { ChartNoAxesCombined, Cloud, CloudAlert, LayoutDashboard, LogOut, PencilLine, Settings2, Wallet, type LucideIcon } from 'lucide-react';
 import { logoutUrl } from './logout.ts';
 import { routes, type Route } from './routes.ts';
-import { saveStatusLabels, saveStatusTone, type SaveStatus } from './saveStatus.ts';
+import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
+import type { SaveStatus } from './types/session.ts';
 
 const icons: Record<Route, LucideIcon> = {
   overzicht: LayoutDashboard,

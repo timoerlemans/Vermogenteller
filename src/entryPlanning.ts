@@ -5,24 +5,9 @@ import { isDebt } from './ledger/model.ts';
 import { addAsset, applyRound, failure, nameError, closeAsset, contributionEntry, setNote } from './ledger/operations.ts';
 import { activeOn, history, noteOn, snapshot } from './ledger/queries.ts';
 import { netChange } from './ledger/returns.ts';
-import type { Availability, Kind, Asset, Edit, Ledger } from './types/ledger.ts';
+import type { Asset, Edit, Ledger } from './types/ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
-
-/** 'zero' means no net contribution, so the whole change in value counts as return. */
-export type ContributionDraft = { mode: 'unknown' | 'zero' | 'amount'; amount: string };
-export type EntryDraft = { balance?: string; contribution?: ContributionDraft };
-type ClosureDraft = { confirmed: boolean; contribution?: ContributionDraft; recipientId?: string; recipient?: EntryDraft };
-
-export type ContributionField = { kind: 'hidden' } | { kind: 'aggregate'; from: string } | {
-  kind: 'input';
-  draft: ContributionDraft;
-  suggested?: boolean;
-  /** Proposed from the monthly payment of a loan. */
-  calculated?: boolean;
-  /** The 'zero' choice is offered as calculating the return automatically. */
-  automatic?: boolean;
-  split?: { from: string; to: string; cents: number; remaining?: number; error?: string };
-};
+import type { ClosureDraft, ContributionDefaults, ContributionDraft, ContributionField, EntryDraft, NewAssetDraft } from './types/entryPlanning.ts';
 
 function initialContribution(saved?: number): ContributionDraft {
   if (saved === undefined) { return { mode: 'unknown', amount: '' }; }
@@ -34,16 +19,6 @@ function lastContribution(data: Ledger, assetId: string, date: string) {
   return data.contributions.filter(row => row.assetId === assetId && row.to < date)
     .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents;
 }
-
-type ContributionDefaults = {
-  /** Proposes the contribution of the previous period, like a fixed monthly contribution. */
-  suggest?: boolean;
-  /** Offers 'zero' as an automatic return and, for a new balance, picks it by default. */
-  automatic?: boolean;
-  newBalance?: boolean;
-  /** The amount paid on a loan since the previous balance, which goes before the previous period's contribution. */
-  calculated?: number;
-};
 
 /** The contribution used while the user has not chosen one, and whether it was proposed from the previous period. */
 function defaultContribution(data: Ledger, asset: Asset, date: string, unsaved: boolean, defaults: ContributionDefaults) {
@@ -176,8 +151,6 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     },
   };
 }
-
-export type NewAssetDraft = { name: string; kind: Kind; availability?: Availability; date: string; balance: string };
 
 /** The form to add an asset: the error of each field, and the ledger with the new asset when every field is valid. */
 export function planNewAsset(data: Ledger, draft: NewAssetDraft, now: string) {

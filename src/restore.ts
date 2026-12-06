@@ -7,16 +7,8 @@ import { availabilityLabels, kinds } from './labels.ts';
 import { allowsZeroGoal, defaultAvailability, isDebt } from './ledger/model.ts';
 import { LedgerError, validate } from './ledger/validate.ts';
 import type { Asset, Availability, Contribution, Kind, Ledger, Measurement } from './types/ledger.ts';
-import { BackupPasswordError, csvHeader, decrypt, readImport, type ImportFormat } from './backup.ts';
-
-/** What a chosen file holds: a CSV is read again on top of each newer version, a decrypted backup stays as it is. */
-export type RestoreSource = { csv: string } | { backup: Ledger };
-
-/** Why a chosen file did not open, at the field the user can fix it in. */
-export type RestoreFailure = { field: 'file' | 'password'; text: string };
-
-/** The ledger a restore would save, with the changes to the current one that the user confirms. */
-export type Proposal = { data: Ledger; changes: string[] };
+import { BackupPasswordError, csvHeader, decrypt, readImport } from './backup.ts';
+import type { ImportFormat, Proposal, RestoreFailure, RestoreSource } from './types/backup.ts';
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Er is iets misgegaan.';
 
