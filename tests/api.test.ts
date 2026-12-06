@@ -107,7 +107,10 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
     assert.deepEqual([refused.status, (await refused.json()).error], [400, 'De revisie van de administratie ontbreekt.']);
   }
   // A body that is no object is a page from before ledger ids, and the save without a ledger is a broken ledger.
-  assert.deepEqual(await (await api(request('PUT', jwt, null), settings, keys)).json(), { error: (await (await api(request('PUT', jwt, {}), settings, keys)).json()).error, reason: 'account' });
+  for (const body of [null, {}]) {
+    const outdated = await api(request('PUT', jwt, body), settings, keys);
+    assert.deepEqual([outdated.status, (await outdated.json()).reason], [409, 'account']);
+  }
   const missing = await api(request('PUT', jwt, { ledger, expected: 1 }), settings, keys);
   assert.equal(missing.status, 400);
   assert.match((await missing.json()).error, /^De administratie is ongeldig en is niet opgeslagen: /);

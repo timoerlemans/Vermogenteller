@@ -47,6 +47,8 @@ test('een geldig antwoord wordt geaccepteerd en een afwijkend succesvol antwoord
     // A refusal without a readable message still gets a Dutch one.
     respond(500, { fout: 'x' });
     await assert.rejects(store(3, blank(), 'ann'), /^Error: Opslaan is mislukt\./);
+    respond(409, { error: 'Elders gewijzigd.', reason: 'iets nieuws' });
+    await assert.rejects(store(3, blank(), 'ann'), error => error instanceof ConflictError && error.message === 'Elders gewijzigd.');
     respond(409, null);
     await assert.rejects(store(3, blank(), 'ann'), ConflictError);
     // The Access login page in place of the API is still an expired session.
