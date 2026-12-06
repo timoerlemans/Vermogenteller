@@ -123,12 +123,13 @@ main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .featured .summary-icon { background: #654e8d; color: #f6f0ff; }
 .change { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; color: #d4f9e7; background: #ffffff1e; font-weight: 700; }
 .change.negative { color: #ffded1; }
-.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px; align-items: start; }
-.dashboard-grid > article { align-self: stretch; }
-.overview-current { grid-template-columns: minmax(0, 1.87fr) minmax(255px, 1fr); margin-bottom: 19px; }
-.wealth-panel, .overview-analysis > .chart-panel:last-child:nth-child(odd of .chart-panel) { grid-column: 1 / -1; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px; }
+.dashboard-grid, .holdings-panel { margin-bottom: 19px; }
+/* The first chart spans both columns, so an even last card starts an incomplete row. */
+.wealth-panel, .dashboard-grid > :last-child:nth-child(even) { grid-column: 1 / -1; }
 .panel { padding: 20px; }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
+.wealth-heading { flex-wrap: wrap; }
 .card-heading p, .entry-heading p { margin-top: 4px; color: var(--muted); font-size: .82rem; }
 .chart-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 /* Text for screen readers only, such as what a short button text stands for. */
@@ -284,7 +285,7 @@ dialog::backdrop { background: #26183978; }
 @media (max-width: 650px) {
   main { padding-top: 15px; }
   .dashboard-grid, .entry-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .overview-current { margin-bottom: 12px; }
+  .dashboard-grid, .holdings-panel { margin-bottom: 12px; }
   .settings-column { gap: 12px; }
   .panel { padding: 15px; }
   .asset-details { padding: 0; }
@@ -304,7 +305,6 @@ dialog::backdrop { background: #26183978; }
   .summary-note { font-size: .73rem; }
   .card-heading h2 { font-size: 1rem; }
   .card-heading p { font-size: .76rem; }
-  .wealth-heading { flex-wrap: wrap; }
   .wealth-heading .chart-controls { align-items: flex-start; }
   .main-chart { height: 230px; }
   .date-control input { max-width: 130px; }
@@ -358,7 +358,6 @@ dialog::backdrop { background: #26183978; }
 .button.danger { background: #b04a2f; color: #fff; border-color: #b04a2f; }
 .asset-actions .icon-button:disabled { opacity: .35; cursor: default; }
 .move-buttons { display: inline-flex; gap: 2px; }
-.statement-panel { grid-column: 1 / -1; }
 .table-scroll { overflow-x: auto; margin-top: 14px; }
 .statement { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
 .statement th, .statement td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
