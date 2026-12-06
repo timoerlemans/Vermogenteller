@@ -118,13 +118,21 @@ export function Update({ data, date, setDate, save, add, complete }: {
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
   // Typed notes per measurement date, so that changing the date and coming back shows them again.
   const [notes, setNotes] = useState<Record<string, NoteDraft>>({});
+  // Read when a save completes, which can be after renders that the save callback itself did not see.
   const latestNotes = useRef(notes);
   latestNotes.current = notes;
   const markNotesSaved = useReportUnsaved(Object.values(notes).some(noteChanged));
 
-  /** Drops the draft of a saved date; with no other changed note left, leaving the page asks nothing. */
-  function noteSaved(saved: string) {
-    const rest = Object.fromEntries(Object.entries(latestNotes.current).filter(([date]) => date !== saved));
+  /**
+   * After a save of savedOn with the note text saved: drops its draft, unless the user typed on during the save, and
+   * with no other changed note left, leaving the page asks nothing.
+   */
+  function noteSaved(savedOn: string, text: string) {
+    const rest = Object.fromEntries(Object.entries(latestNotes.current).filter(([day]) => day !== savedOn));
+    const typed = latestNotes.current[savedOn]?.text;
+    if (typed !== undefined && typed !== text) {
+      rest[savedOn] = { start: text.trim(), text: typed };
+    }
     if (!Object.values(rest).some(noteChanged)) {
       markNotesSaved();
     }
@@ -137,7 +145,12 @@ export function Update({ data, date, setDate, save, add, complete }: {
     </div>
     {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts}
       note={notes[date]} setNote={text => setNotes(old => ({ ...old, [date]: { start: old[date]?.start ?? noteOn(data, date), text } }))}
-      save={save} complete={() => { noteSaved(date); complete(); }} />
+      save={save} complete={savedNote => {
+        // Every typed balance went into this save; a user who stays after the warning starts afresh.
+        setDrafts({});
+        noteSaved(date, savedNote);
+        complete();
+      }} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
         Daarna kun je op elke peildatum een stand vastleggen.
       </Empty>}
@@ -152,7 +165,7 @@ type NoteDraft = { start: string; text: string };
 const noteChanged = (draft: NoteDraft) => draft.text.trim() !== draft.start;
 
 function UpdateForm({ data, date, drafts, setDrafts, note: draftNote, setNote, save, complete }: {
-  data: Ledger; date: string; save: Save; complete: () => void;
+  data: Ledger; date: string; save: Save; complete: (savedNote: string) => void;
   drafts: Record<string, EntryDraft>; setDrafts: Dispatch<SetStateAction<Record<string, EntryDraft>>>;
   note: NoteDraft | undefined; setNote: (text: string) => void;
 }) {
@@ -183,7 +196,7 @@ function UpdateForm({ data, date, drafts, setDrafts, note: draftNote, setNote, s
     try {
       await save(next, 'Standen opgeslagen.');
       markSaved();
-      complete();
+      complete(note);
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }

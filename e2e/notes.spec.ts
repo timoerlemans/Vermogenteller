@@ -58,3 +58,33 @@ test('zonder andere conceptnotities vraagt opslaan niets, en een lege notitie ve
   expect(questions).toEqual([]);
   expect((await stored(request)).notes).toEqual([]);
 });
+
+test('wie na het opslaan blijft, begint opnieuw en krijgt bij nieuwe invoer weer de waarschuwing', async ({ page, request }) => {
+  await seed(request, savings());
+  await page.goto('/#bijwerken');
+  const date = page.getByLabel('Peildatum bijwerken');
+  const note = page.getByRole('textbox', { name: 'Notitie bij deze peildatum' });
+  await date.fill('2026-02-28');
+  await note.fill('Nog niet klaar');
+  await date.fill('2026-03-31');
+  await page.getByLabel('Saldo op de peildatum').fill('1250');
+
+  page.once('dialog', dialog => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Standen opslaan' }).click();
+  await expect(page.getByText('Standen opgeslagen.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bijwerken' })).toBeVisible();
+  // The saved balance is no draft any more, also not on another date.
+  await date.fill('2026-04-30');
+  await expect(page.getByLabel('Saldo op de peildatum')).toHaveValue('');
+
+  await page.getByLabel('Saldo op de peildatum').fill('1300');
+  await date.fill('2026-02-28');
+  await note.fill('');
+  // The menu asks on the hash change that follows the click, so the test waits for the question.
+  const question = page.waitForEvent('dialog');
+  await page.getByRole('link', { name: 'Overzicht', exact: true }).click();
+  const dialog = await question;
+  expect(dialog.message()).toContain('niet zijn opgeslagen');
+  await dialog.dismiss();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bijwerken' })).toBeVisible();
+});
