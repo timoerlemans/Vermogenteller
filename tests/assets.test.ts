@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, deleteAsset, deleteImpact, editAsset, moveAsset, validate } from '../src/ledger.ts';
-import { changes } from '../src/backup.ts';
+import { changes } from '../src/restore.ts';
 import { setLoan } from '../src/ledger.ts';
 import { sample } from './fixtures.ts';
 

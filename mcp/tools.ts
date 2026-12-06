@@ -233,7 +233,7 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   catch (error) {
     if (error instanceof ConflictError) { throw conflictError(); }
     // The proposal is valid by construction, so this only happens after a bug; it names what was refused.
-    if (error instanceof InvalidLedgerError) { throw new Error('De nieuwe standen maken de administratie ongeldig; er is niets opgeslagen.', { cause: error }); }
+    if (error instanceof InvalidLedgerError) { throw new Error('De nieuwe standen maken de administratie ongeldig; er is niets opgeslagen. ' + error.message, { cause: error }); }
     throw error;
   }
   return { saved: true, revisie: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };

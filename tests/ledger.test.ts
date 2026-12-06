@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, goalErrors, readGoals, wholeEuros } from '../src/ledger.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
-import { BackupPasswordError, encrypt, decrypt, changes, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
+import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
+import { changes } from '../src/restore.ts';
 
 /** Proposes and saves balances in one step, which also validates the ledger. */
 function addMeasurements(...args: Parameters<typeof proposeBalances>) {

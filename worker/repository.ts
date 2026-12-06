@@ -1,4 +1,4 @@
-import { blank, validate, type Ledger, type Stored } from '../src/ledger.ts';
+import { blank, LedgerError, validate, type Ledger, type Stored } from '../src/ledger.ts';
 
 /** The part of the D1 API that the storage uses; in tests node:sqlite fills this role. */
 export interface Statement {
@@ -103,7 +103,7 @@ export class ConflictError extends Error {
 }
 
 export class InvalidLedgerError extends Error {
-  constructor(cause: unknown) { super('De administratie is ongeldig en is niet opgeslagen.', { cause }); }
+  constructor(cause: LedgerError) { super('De administratie is ongeldig en is niet opgeslagen: ' + cause.reason + '.', { cause }); }
 }
 
 /** Email addresses are stored trimmed and in lower case, so Ann@example.nl and ann@example.nl are one user. */
@@ -155,8 +155,8 @@ export async function saveLedger(db: Database, user: string, expected: number, v
   let data: Ledger;
   try { data = validate(value); }
   catch (error) {
-    // validate rejects with a plain Error; a TypeError or the like is a bug, not a bad ledger, and stays a 500.
-    if (!(error instanceof Error) || error.constructor !== Error) { throw error; }
+    // Any other error, such as a TypeError, is a bug and not a bad ledger, so it stays a 500.
+    if (!(error instanceof LedgerError)) { throw error; }
     throw new InvalidLedgerError(error);
   }
   const rows = toRows(data);
