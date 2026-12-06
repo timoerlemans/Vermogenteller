@@ -10,7 +10,8 @@ export const test = base.extend<{ coverage: void }>({
       await use();
       return;
     }
-    // Before the first navigation, and kept across navigations and reloads within the test.
+    // Only the page fixture of the test is measured, not pages or contexts a test would open itself. Started before the
+    // first navigation, and kept across navigations and reloads within the test.
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     try {
       await use();
