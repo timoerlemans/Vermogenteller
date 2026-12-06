@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { history, isDebt, latestOn, netChange, returns, snapshot, validate, type Ledger } from '../src/ledger.ts';
+import { addAsset, applyRound, blank, closeAsset, history, isDebt, latestOn, netChange, returns, snapshot, validate, type Ledger } from '../src/ledger.ts';
 
 function ledger(): Ledger {
   const weeks = ['2026-01-01', '2026-01-08', '2026-01-15', '2026-01-22', '2026-01-29', '2026-02-05', '2026-02-12'];
@@ -97,6 +97,19 @@ test('rendement per periode is gelijk aan de eerdere berekening, ook met een ein
     ['loan', '2026-02-05', '2026-02-12', null, null],
   ]);
   for (const through of [undefined, '2026-01-01', '2026-01-15', '2026-01-22', '2026-02-04', '2026-02-05', '2026-02-12']) {
+    assert.deepEqual(returns(data, through), naiveReturns(data, through), `tot ${through ?? 'het einde'}`);
+  }
+});
+
+test('rendement blijft gelijk aan de eerdere berekening na bijwerken en sluiten in de app', () => {
+  let data = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 100_000);
+  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 20_000);
+  data = applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 104_000, contribution: 2_000 }, { assetId: 'cash', cents: 21_000 }]);
+  data = applyRound(data, '2026-03-31', [{ assetId: 'fund', cents: 103_000 }]);
+  data = applyRound(data, '2026-04-30', [{ assetId: 'fund', cents: 110_000, contribution: 5_000 }, { assetId: 'cash', cents: 22_000, contribution: 1_000 }]);
+  data = closeAsset(data, 'fund', '2026-05-31', { assetId: 'cash', cents: 135_000 }, 112_000);
+  assert.ok(returns(data).length > 3);
+  for (const through of [undefined, '2026-02-28', '2026-04-29', '2026-05-31']) {
     assert.deepEqual(returns(data, through), naiveReturns(data, through), `tot ${through ?? 'het einde'}`);
   }
 });
