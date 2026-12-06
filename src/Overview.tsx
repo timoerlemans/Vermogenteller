@@ -92,7 +92,7 @@ function Breakdown({ rows }: { rows: OverviewModel['current']['rows'] }) {
 
 function Insights({ insights: { month, lifetime, milestones: marks } }: { insights: NonNullable<OverviewModel['insights']> }) {
   const label = (value: string) => monthYear.format(new Date(value + '-01'));
-  return <section className="insight-grid" aria-label="Voortgang">
+  return <>
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
         {/* The explanation sits in the dd of its value, the only content a dl group may hold besides dt and dd. */}
@@ -119,7 +119,7 @@ function Insights({ insights: { month, lifetime, milestones: marks } }: { insigh
         <li key={mark.cents}><Flag size={14} /><b>{wholeEuros(mark.cents)}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
         : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
     </article>}
-  </section>;
+  </>;
 }
 
 function Statement({ statement }: { statement: MonthStatement }) {
@@ -210,10 +210,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       </article>
     </section>
 
-    {insights && <Insights insights={insights} />}
-
-    <section className="dashboard-grid">
-      <article className="panel chart-panel">
+    <section className="dashboard-grid" aria-label="Grafieken">
+      <article className="panel chart-panel wealth-panel">
         <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
             <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
@@ -256,50 +254,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </> : <p className="chart-empty">Geen positieve bezittingen op deze datum.</p>}
       </article>
 
-      <article className="panel holdings-panel">
-        <div className="card-heading"><div><h2>Je bezittingen en schulden</h2><p>Laatst gemeten stand per post</p></div>
-          <button className="text-button" onClick={assets}>Alle posten <ArrowRight size={16} /></button>
-        </div>
-        {current.rows.length ? <ul className="holdings">{current.rows.map(row => <li key={row.id}>
-          <AssetIcon kind={row.kind} /><div><b>{row.name}</b><span>{kinds[row.kind]} · {dateLabel(row.date)}</span></div>
-          <strong>{euros(row.shown)}</strong>
-        </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
-      </article>
-
-      {/* Without goals only an invitation, so the panel keeps to its content instead of matching the row's height. */}
-      <article className={'panel goal-panel' + (goals.length ? '' : ' compact')}><div className="card-heading">
-        <div><h2>Spaardoelen</h2>{goals.length > 0 && <p>Voortgang op de gekozen peildatum</p>}</div><span className="summary-icon peach"><Flag size={19} /></span>
-      </div>
-        {goals.map(goal => <section className="goal-progress" key={goal.id}>
-          <h3>{goal.name}</h3>
-          {goal.kind === 'debt-free'
-            ? <><p className="goal-balance">{goal.remaining === null ? 'Geen volledige stand op deze peildatum.'
-                : goal.remaining === 0 ? <strong>Schuldenvrij</strong>
-                  : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
-              {goal.pct !== null && <>
-                <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
-                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({goal.pct.toLocaleString('nl-NL')}%)</b>
-                  <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
-              </>}</>
-            : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
-              <progress max={100} value={goal.bar} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
-              <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
-          <p>{goal.assetNames.join(', ')}</p>
-        </section>)}
-        {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
-        <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
-      </article>
-
-      {/* Right after the current state and before the detailed charts, so on a phone it is not at the bottom of a long page. */}
-      {statement.rows.length > 0 && <Statement statement={statement} />}
-
       {contributions && <article className="panel chart-panel">
         <div className="card-heading"><div><h2>Inleg en rendement</h2><p>Bedragen toe te rekenen aan één kalendermaand</p></div></div>
         {contributions.monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={contributions.monthly} margin={{ right: 12 }}>
             {grid}{xAxis()}{yAxis}
             <Tooltip formatter={chartTip} labelFormatter={label => {
-              // A month without amounts has no payload, so the month is looked up by its axis label, which is unique within a period.
+              // The axis shows short labels; the tooltip looks the month up by its label, which is unique within a period.
               const month = contributions.monthly.find(row => row.label === label)?.month;
               return month ? monthYear.format(new Date(month + '-01')) : String(label);
             }} />
@@ -358,5 +319,45 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
     </section>
+
+    <article className="panel holdings-panel">
+      <div className="card-heading"><div><h2>Je bezittingen en schulden</h2><p>Laatst gemeten stand per post</p></div>
+        <button className="text-button" onClick={assets}>Alle posten <ArrowRight size={16} /></button>
+      </div>
+      {current.rows.length ? <ul className="holdings">{current.rows.map(row => <li key={row.id}>
+        <AssetIcon kind={row.kind} /><div><b>{row.name}</b><span>{kinds[row.kind]} · {dateLabel(row.date)}</span></div>
+        <strong>{euros(row.shown)}</strong>
+      </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
+    </article>
+
+    <section className="insight-grid" aria-label="Voortgang">
+      {insights && <Insights insights={insights} />}
+
+      {/* Without goals only an invitation, so the panel keeps to its content instead of matching the row's height. */}
+      <article className={'panel goal-panel' + (goals.length ? '' : ' compact')}><div className="card-heading">
+        <div><h2>Spaardoelen</h2>{goals.length > 0 && <p>Voortgang op de gekozen peildatum</p>}</div><span className="summary-icon peach"><Flag size={19} /></span>
+      </div>
+        {goals.map(goal => <section className="goal-progress" key={goal.id}>
+          <h3>{goal.name}</h3>
+          {goal.kind === 'debt-free'
+            ? <><p className="goal-balance">{goal.remaining === null ? 'Geen volledige stand op deze peildatum.'
+                : goal.remaining === 0 ? <strong>Schuldenvrij</strong>
+                  : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
+              {goal.pct !== null && <>
+                <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
+                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({goal.pct.toLocaleString('nl-NL')}%)</b>
+                  <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
+              </>}</>
+            : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
+              <progress max={100} value={goal.bar} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
+              <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
+          <p>{goal.assetNames.join(', ')}</p>
+        </section>)}
+        {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
+        <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
+      </article>
+    </section>
+
+    {statement.rows.length > 0 && <Statement statement={statement} />}
   </>;
 }
