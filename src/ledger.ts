@@ -91,6 +91,63 @@ export function readGoals(assets: readonly Asset[], goals: readonly GoalDraft[])
   return goals.map(({ id, name, amount, assetIds }) => ({ id, name: name.trim(), cents: parseCents(amount), assetIds }));
 }
 
+/** A goal that was changed both here and elsewhere since the version the form started from; undefined is a removed goal. */
+export type GoalConflict = { mine?: Goal; theirs?: Goal };
+
+/** Goals that cannot be merged without overwriting a change made elsewhere. */
+export class GoalConflictError extends Error {
+  readonly conflicts: GoalConflict[];
+  constructor(conflicts: GoalConflict[]) {
+    const names = conflicts.map(({ mine, theirs }) => '„' + (mine ?? theirs)!.name + '”').join(', ');
+    super((conflicts.length > 1 ? 'De spaardoelen ' : 'Het spaardoel ') + names + (conflicts.length > 1 ? ' zijn' : ' is')
+      + ' intussen ook in een ander venster of op een ander apparaat gewijzigd. Er is niets opgeslagen.');
+    this.conflicts = conflicts;
+  }
+}
+
+function sameGoal(a: Goal | undefined, b: Goal | undefined) {
+  if (!a || !b) {
+    return a === b;
+  }
+  return a.name === b.name && a.cents === b.cents && a.assetIds.length === b.assetIds.length
+    && a.assetIds.every(id => b.assetIds.includes(id));
+}
+
+/**
+ * Merges the goals edited here (mine) and the newest saved goals (theirs), both based on the goals the form started from.
+ * A goal changed on one side only takes that change; a goal changed differently on both sides, or one that would count
+ * a post that no longer exists, throws a GoalConflictError. Mine keep their order; new goals from elsewhere follow.
+ */
+export function mergeGoals(base: readonly Goal[], mine: readonly Goal[], theirs: readonly Goal[], assets: readonly Asset[]): Goal[] {
+  const byId = (goals: readonly Goal[]) => new Map(goals.map(goal => [goal.id, goal]));
+  const was = byId(base);
+  const own = byId(mine);
+  const other = byId(theirs);
+  const known = new Set(assets.map(asset => asset.id));
+  const merged: Goal[] = [];
+  const conflicts: GoalConflict[] = [];
+  for (const id of new Set([...own.keys(), ...other.keys()])) {
+    const before = was.get(id);
+    const here = own.get(id);
+    const there = other.get(id);
+    if (sameGoal(here, before) || sameGoal(here, there)) {
+      if (there) {
+        merged.push(there);
+      }
+    } else if (sameGoal(there, before) && here?.assetIds.every(assetId => known.has(assetId)) !== false) {
+      if (here) {
+        merged.push(here);
+      }
+    } else {
+      conflicts.push({ mine: here, theirs: there });
+    }
+  }
+  if (conflicts.length) {
+    throw new GoalConflictError(conflicts);
+  }
+  return merged;
+}
+
 export function blank(): Ledger {
   return {
     assets: [], measurements: [], contributions: [], notes: [],

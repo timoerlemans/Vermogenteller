@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
 import { today } from './clock.ts';
-import { allowsZeroGoal, goalErrors, inputCents, milestoneSteps, readGoals, wholeEuros, type Goal, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
+import { allowsZeroGoal, euros, GoalConflictError, goalErrors, inputCents, mergeGoals, milestoneSteps, readGoals, wholeEuros, type Asset, type Goal, type GoalConflict, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { OutdatedError } from './ledgerSession.ts';
 import { logoutUrl } from './logout.ts';
@@ -16,6 +16,15 @@ function sameGoals(a: GoalDraft[], b: GoalDraft[]) {
   return a.length === b.length && a.every((goal, index) => goal.id === b[index].id && goal.name === b[index].name
     && goal.amount === b[index].amount && goal.assetIds.length === b[index].assetIds.length
     && goal.assetIds.every((id, at) => id === b[index].assetIds[at]));
+}
+
+/** How a goal reads in a conflict: its name, amount and posts, or that it was removed. */
+function describeGoal(goal: Goal | undefined, assets: readonly Asset[]) {
+  if (!goal) {
+    return 'verwijderd';
+  }
+  const posts = goal.assetIds.map(id => assets.find(asset => asset.id === id)?.name ?? 'een verwijderde post');
+  return '„' + goal.name + '”, ' + euros(goal.cents) + ', met ' + posts.join(', ');
 }
 
 function download(contents: string, filename: string, mimeType: string) {
@@ -37,6 +46,9 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
   const [draft, setDraft] = useState<Partial<Choices>>({});
   const choices: Choices = { ...saved, ...draft };
   const [goals, setGoals] = useState<GoalDraft[]>(() => goalDrafts(saved.goals));
+  // The saved goals the form started from; a save merges the changes since then with changes made elsewhere.
+  const [goalBase, setGoalBase] = useState<Goal[]>(saved.goals);
+  const [conflicts, setConflicts] = useState<GoalConflict[]>([]);
   const [mode, setMode] = useState<'export' | 'restore' | 'csv' | null>(null);
   const [choiceError, setChoiceError] = useState('');
   const [error, setError] = useState('');
@@ -44,6 +56,11 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
   const { form, reveal, failedSubmits } = useFormErrors();
   // A choice that is being saved keeps saving on another page, so only the goals count as unsaved input.
   useReportUnsaved(!sameGoals(goals, goalDrafts(saved.goals)));
+  // A form without changes follows goals saved elsewhere.
+  if (goalBase !== saved.goals && !busy && sameGoals(goals, goalDrafts(goalBase))) {
+    setGoalBase(saved.goals);
+    setGoals(goalDrafts(saved.goals));
+  }
 
   function choose(patch: Partial<Choices>) {
     setDraft(current => ({ ...current, ...patch }));
@@ -73,10 +90,28 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
       return;
     }
     setBusy(true);
+    setConflicts([]);
+    let merged = savedGoals;
     try {
-      await save(preferences => ({ ...preferences, goals: savedGoals }), 'Spaardoelen opgeslagen.');
-    } catch (error) { setError(errorText(error)); }
-    finally { setBusy(false); }
+      // Applied to the newest version, also once more after a conflict, so goals saved elsewhere in between stay.
+      await save(preferences => {
+        merged = mergeGoals(goalBase, savedGoals, preferences.goals, data.assets);
+        return { ...preferences, goals: merged };
+      }, 'Spaardoelen opgeslagen.');
+      setGoalBase(merged);
+      setGoals(goalDrafts(merged));
+    } catch (error) {
+      setError(errorText(error));
+      if (error instanceof GoalConflictError) {
+        setConflicts(error.conflicts);
+        // The user has seen the other versions now, so saving again keeps their own.
+        const seen = new Set(error.conflicts.map(({ mine, theirs }) => (mine ?? theirs)!.id));
+        setGoalBase(base => [...base.filter(goal => !seen.has(goal.id)),
+          ...error.conflicts.flatMap(({ theirs }) => theirs ? [theirs] : [])]);
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <>
@@ -133,6 +168,11 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
               setGoals(list => [...list, goal]);
             }}><Plus size={17} /> Spaardoel toevoegen</button>
           {error && <p className="error" role="alert">{error}</p>}
+          {conflicts.length > 0 && <div className="form-stack">
+            <ul className="restore-diff">{conflicts.map(({ mine, theirs }) => <li key={(mine ?? theirs)!.id}>
+              Elders opgeslagen: {describeGoal(theirs, data.assets)}. Jouw versie: {describeGoal(mine, data.assets)}.</li>)}</ul>
+            <p className="field-note">Je eigen versie staat nog in het formulier. Sla opnieuw op om die te bewaren, of pas hem eerst aan.</p>
+          </div>}
           <div className="form-actions">
             <BusyButton className="button primary" busy={busy} busyLabel="Opslaan…"><Check size={17} /> Spaardoelen opslaan</BusyButton></div>
         </FormErrors></form>
