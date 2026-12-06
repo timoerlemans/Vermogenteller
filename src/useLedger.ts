@@ -62,7 +62,8 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     }
     await save(legacy);
     // The dialog stays open, to offer removing the local copy; the marker keeps it from being offered again.
-    localStorage.setItem(migrationMarker, today());
+    // The ledger is saved by now; a full or blocked storage only means the question may come back.
+    try { localStorage.setItem(migrationMarker, today()); } catch { /* the server is no longer empty, which also stops it */ }
   }
 
   /** Removes the local copy after a migration and closes the dialog. */

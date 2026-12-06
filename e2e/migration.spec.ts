@@ -37,7 +37,8 @@ async function fakeApi(page: Page, respond: (route: Route) => Promise<void>) {
   const saved: unknown[] = [];
   await page.route('**/api/ledger', async route => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ json: { revision: saved.length ? 1 : 0, data: blank(), email: 'e2e@example.nl', ledger: ledgerId } });
+      // Stays empty after a save, so only the marker of this browser keeps the question from coming back.
+      await route.fulfill({ json: { revision: 0, data: blank(), email: 'e2e@example.nl', ledger: ledgerId } });
       return;
     }
     saved.push(route.request().postDataJSON());
@@ -69,20 +70,28 @@ test('de migratie vraagt eerst om het doelaccount en biedt na het opslaan het ve
   expect(await legacyExists(page)).toBe(false);
 });
 
-test('wie de lokale kopie bewaart, houdt haar en krijgt de vraag niet opnieuw', async ({ page }) => {
+for (const [how, keep] of [
+  ['de knop', (page: Page) => page.getByRole('button', { name: 'Lokale kopie bewaren' }).click()],
+  ['Esc', (page: Page) => page.keyboard.press('Escape')],
+] as const) {
+test(`wie de lokale kopie met ${how} bewaart, houdt haar en krijgt de vraag niet opnieuw`, async ({ page }) => {
   await fakeApi(page, route => route.fulfill({ json: { revision: 1 } }));
   await putLegacy(page);
   await page.reload();
   const dialog = page.getByRole('dialog', { name: 'Oude administratie in deze browser' });
   await dialog.getByRole('button', { name: 'Gegevens bekijken' }).click();
+  // The focus moves to the text of the new step instead of dropping to the page.
+  await expect(dialog.getByText(/heeft 1 posten/)).toBeFocused();
   await dialog.getByRole('button', { name: 'Overzetten naar e2e@example.nl' }).click();
-  await dialog.getByRole('button', { name: 'Lokale kopie bewaren' }).click();
+  await expect(dialog.getByText(/staat nu online/)).toBeFocused();
+  await keep(page);
   await expect(dialog).toBeHidden();
   expect(await legacyExists(page)).toBe(true);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
+}
 
 test('annuleren zet niets over en laat de lokale kopie staan', async ({ page }) => {
   const saved = await fakeApi(page, route => route.fulfill({ json: { revision: 1 } }));
@@ -106,7 +115,9 @@ for (const [name, status, error] of [
     const dialog = page.getByRole('dialog', { name: 'Oude administratie in deze browser' });
     await dialog.getByRole('button', { name: 'Gegevens bekijken' }).click();
     await dialog.getByRole('button', { name: 'Overzetten naar e2e@example.nl' }).click();
-    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('alert')).toContainText(error);
+    // The account the user agreed to stays named, also when the session ended after an account switch.
+    await expect(dialog.getByRole('button', { name: 'Overzetten naar e2e@example.nl' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Lokale kopie verwijderen' })).toHaveCount(0);
     expect(await legacyExists(page)).toBe(true);
   });

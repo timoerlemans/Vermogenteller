@@ -36,14 +36,15 @@ export async function loadLegacy(): Promise<{ revision: number; data: Ledger } |
 
 /**
  * Removes the ledger from before the move to the server from this browser, once the user chose to after migrating.
- * Fails while another tab still holds the old database open, rather than waiting for it to close.
+ * While another tab still holds the old database open, it fails with that message; the browser then removes the
+ * database as soon as that tab closes, so the message says so instead of asking to try again.
  */
 export function deleteLegacy(): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase('vermogenteller');
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error ?? new Error('De lokale kopie kon niet worden verwijderd.'));
-    request.onblocked = () => reject(new Error('De lokale kopie is nog open in een ander tabblad. Sluit dat tabblad en probeer het opnieuw.'));
+    request.onblocked = () => reject(new Error('De lokale kopie is nog open in een ander tabblad van Vermogenteller. Zodra je dat tabblad sluit, wordt ze verwijderd.'));
   });
 }
 
