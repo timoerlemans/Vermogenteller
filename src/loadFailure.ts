@@ -1,3 +1,4 @@
+import { errorMessage } from './messages.ts';
 import { AccountChangedError, SessionExpiredError } from './storage.ts';
 import type { LoadFailure } from './types/session.ts';
 
@@ -11,5 +12,5 @@ export function loadFailure(failure: unknown): LoadFailure {
   if (failure instanceof AccountChangedError) {
     return { message: failure.message, action: 'reload' };
   }
-  return { message: failure instanceof Error ? failure.message : 'Er is iets misgegaan.', action: 'retry' };
+  return { message: errorMessage(failure), action: 'retry' };
 }

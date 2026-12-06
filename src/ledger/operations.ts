@@ -1,83 +1,77 @@
 import { isDate } from '../domain/dates.ts';
 import { validCents } from '../domain/money.ts';
+import { err, ok } from '../domain/result.ts';
 import { defaultAvailability, isColor, isDebt } from './model.ts';
 import { activeOn, find, history, snapshot } from './queries.ts';
 import { readLoan } from './validate.ts';
 import type { Asset, AssetChange, Availability, Contribution, Edit, Kind, Ledger, Loan } from '../types/ledger.ts';
+import type { LedgerEdit, LedgerProblem } from '../types/problems.ts';
+import type { Result } from '../types/result.ts';
 
-export function setNote(data: Ledger, date: string, text: string): Ledger {
-  if (!isDate(date)) { throw new Error('Kies een geldige peildatum.'); }
+export function setNote(data: Ledger, date: string, text: string): LedgerEdit {
+  if (!isDate(date)) { return err({ code: 'invalidDate' }); }
   const clean = text.trim();
-  if (clean.length > 1000) { throw new Error('Een notitie mag hoogstens 1000 tekens lang zijn.'); }
+  if (clean.length > 1000) { return err({ code: 'noteTooLong' }); }
   const notes = data.notes.filter(row => row.date !== date);
   if (clean) { notes.push({ date, text: clean }); }
-  return { ...data, notes: notes.sort((a, b) => a.date.localeCompare(b.date)) };
+  return ok({ ...data, notes: notes.sort((a, b) => a.date.localeCompare(b.date)) });
 }
 
-export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): Ledger {
+export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): LedgerEdit {
   const asset = data.assets.find(row => row.id === assetId);
-  if (!asset) { throw new Error('Deze post bestaat niet meer.'); }
+  if (!asset) { return err({ code: 'assetMissing' }); }
   const updated = { ...asset };
   if (loan) {
-    if (!isDebt(asset.kind)) { throw new Error('Rente en maandbedrag horen alleen bij een hypotheek of schuld.'); }
+    if (!isDebt(asset.kind)) { return err({ code: 'loanNotDebt' }); }
     const clean = readLoan({ ...loan, terms: [...loan.terms].sort((a, b) => a.from.localeCompare(b.from)) });
-    if (!clean) { throw new Error('Controleer de rente en het maandbedrag: elke periode heeft een eigen ingangsdatum, een rente tot 30% en een maandbedrag van € 0 of meer.'); }
+    if (!clean) { return err({ code: 'invalidLoan' }); }
     updated.loan = clean;
   } else {
     delete updated.loan;
   }
-  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
+  return ok({ ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) });
 }
 
-/** The error of the name of an asset, which may not be empty or only spaces. */
-export function nameError(name: string) {
-  return name.trim() ? undefined : 'Geef de post een naam.';
+/** The problem of the name of an asset, which may not be empty or only spaces. */
+export function nameError(name: string): LedgerProblem | undefined {
+  return name.trim() ? undefined : { code: 'nameMissing' };
 }
 
-/** The message of the error that run throws, or undefined when it succeeds; for checks on a single field. */
-export function failure(run: () => unknown) {
-  try {
-    run();
-    return undefined;
-  } catch (error) {
-    return error instanceof Error ? error.message : 'Ongeldige invoer.';
-  }
-}
-
-export function addAsset(data: Ledger, asset: Asset, date: string, cents: number): Ledger {
+export function addAsset(data: Ledger, asset: Asset, date: string, cents: number): LedgerEdit {
   const error = nameError(asset.name);
-  if (error) { throw new Error(error); }
-  if (data.assets.some(row => row.id === asset.id)) { throw new Error('Deze post bestaat al.'); }
+  if (error) { return err(error); }
+  if (data.assets.some(row => row.id === asset.id)) { return err({ code: 'assetExists' }); }
   const next = { ...data, assets: [...data.assets, asset] };
   return applyRound(next, date, [{ assetId: asset.id, cents }]);
 }
 
-export function changeCategory(data: Ledger, assetId: string, kind: Kind, availability?: Availability): Ledger {
+export function changeCategory(data: Ledger, assetId: string, kind: Kind, availability?: Availability): LedgerEdit {
   const asset = data.assets.find(row => row.id === assetId);
-  if (!asset) { throw new Error('Deze post bestaat niet meer.'); }
-  if (asset.kind === kind && asset.availability === availability) { return data; }
+  if (!asset) { return err({ code: 'assetMissing' }); }
+  if (asset.kind === kind && asset.availability === availability) { return ok(data); }
   if (isDebt(asset.kind) && !isDebt(kind) &&
       data.preferences.goals.some(goal => goal.cents === 0 && goal.assetIds.includes(assetId))) {
-    throw new Error('Pas eerst het schuldenvrije spaardoel aan waarin deze post meetelt.');
+    return err({ code: 'debtFreeGoal' });
   }
   if (isDebt(kind) && data.measurements.some(row => row.assetId === assetId && row.cents < 0)) {
-    throw new Error('Corrigeer eerst de negatieve standen voordat je deze post als hypotheek of schuld kunt indelen.');
+    return err({ code: 'negativeBalances' });
   }
   const updated = { ...asset, kind };
   if (availability && !isDebt(kind)) { updated.availability = availability; }
   else { delete updated.availability; }
   if (!isDebt(kind)) { delete updated.loan; }
-  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
+  return ok({ ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) });
 }
 
-export function editAsset(data: Ledger, assetId: string, { name, color }: { name: string; color?: string }): Ledger {
-  const asset = find(data, assetId);
+export function editAsset(data: Ledger, assetId: string, { name, color }: { name: string; color?: string }): LedgerEdit {
+  const found = find(data, assetId);
+  if (!found.ok) { return found; }
   const error = nameError(name);
-  if (error) { throw new Error(error); }
-  if (color !== undefined && !isColor(color)) { throw new Error('Kies een geldige kleur.'); }
-  const { color: _old, ...rest } = asset;
+  if (error) { return err(error); }
+  if (color !== undefined && !isColor(color)) { return err({ code: 'invalidColor' }); }
+  const { color: _old, ...rest } = found.value;
   const updated: Asset = { ...rest, name: name.trim(), ...(color ? { color: color.toLowerCase() } : {}) };
-  return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
+  return ok({ ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) });
 }
 
 /** Whether a category and availability match the asset; an availability equal to the default of its category counts as unset. */
@@ -97,41 +91,46 @@ export function assetUnchanged(asset: Asset, change: AssetChange): boolean {
  * Applies a whole edit of an asset and returns the same ledger when nothing changes.
  * A new category first drops a loan that no longer fits; only then is the given loan set, and only on a debt.
  */
-export function updateAsset(data: Ledger, assetId: string, change: AssetChange): Ledger {
-  const asset = find(data, assetId);
-  if (assetUnchanged(asset, change)) { return data; }
-  let next = editAsset(data, assetId, { name: change.name, color: change.color });
-  next = changeCategory(next, assetId, change.kind, change.availability);
-  if (change.loan !== undefined && isDebt(change.kind)) { next = setLoan(next, assetId, change.loan ?? undefined); }
-  return next;
+export function updateAsset(data: Ledger, assetId: string, change: AssetChange): LedgerEdit {
+  const found = find(data, assetId);
+  if (!found.ok) { return found; }
+  if (assetUnchanged(found.value, change)) { return ok(data); }
+  const edited = editAsset(data, assetId, { name: change.name, color: change.color });
+  if (!edited.ok) { return edited; }
+  const moved = changeCategory(edited.value, assetId, change.kind, change.availability);
+  if (!moved.ok || change.loan === undefined || !isDebt(change.kind)) { return moved; }
+  return setLoan(moved.value, assetId, change.loan ?? undefined);
 }
 
 // Moves an asset past its neighbours within its own group: assets or debts.
-export function moveAsset(data: Ledger, assetId: string, step: -1 | 1): Ledger {
-  const asset = find(data, assetId);
+export function moveAsset(data: Ledger, assetId: string, step: -1 | 1): LedgerEdit {
+  const found = find(data, assetId);
+  if (!found.ok) { return found; }
+  const asset = found.value;
   const index = data.assets.indexOf(asset);
   const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
   const neighbour = group[group.indexOf(asset) + step];
-  if (!neighbour) { return data; }
+  if (!neighbour) { return ok(data); }
   const assets = [...data.assets];
   const other = assets.indexOf(neighbour);
   assets[index] = neighbour;
   assets[other] = asset;
-  return { ...data, assets };
+  return ok({ ...data, assets });
 }
 
-export function deleteAsset(data: Ledger, assetId: string): Ledger {
-  find(data, assetId);
+export function deleteAsset(data: Ledger, assetId: string): LedgerEdit {
+  const found = find(data, assetId);
+  if (!found.ok) { return found; }
   const goals = data.preferences.goals
     .map(goal => ({ ...goal, assetIds: goal.assetIds.filter(id => id !== assetId) }))
     .filter(goal => goal.assetIds.length > 0);
-  return {
+  return ok({
     ...data,
     assets: data.assets.filter(row => row.id !== assetId),
     measurements: data.measurements.filter(row => row.assetId !== assetId),
     contributions: data.contributions.filter(row => row.assetId !== assetId),
     preferences: { ...data.preferences, goals },
-  };
+  });
 }
 
 function contributionContext(data: Ledger, assetId: string, date: string) {
@@ -143,11 +142,10 @@ function contributionContext(data: Ledger, assetId: string, date: string) {
   return { previous, ending, covering, aggregate };
 }
 
-function splitRemainder(total: number, entered: number) {
+/** What remains of a contribution period's total after the part entered up to a date inside it. */
+function splitRemainder(total: number, entered: number): Result<number, LedgerProblem> {
   const remaining = total - entered;
-  return validCents(remaining)
-    ? { remaining }
-    : { error: 'De resterende inleg valt buiten het ondersteunde bereik.' };
+  return validCents(remaining) ? ok(remaining) : err({ code: 'remainderRange' });
 }
 
 export function contributionEntry(data: Ledger, asset: Asset, date: string) {
@@ -167,68 +165,71 @@ export function contributionEntry(data: Ledger, asset: Asset, date: string) {
   } as const;
 }
 
-function editContribution(data: Ledger, edit: Edit, date: string): Contribution[] {
-  if (edit.contribution === undefined) { return data.contributions; }
+function editContribution(data: Ledger, edit: Edit, date: string): Result<Contribution[], LedgerProblem> {
+  if (edit.contribution === undefined) { return ok(data.contributions); }
   const { previous, ending, covering, aggregate } = contributionContext(data, edit.assetId, date);
   const periods = data.contributions;
-  if (aggregate) { return periods; }
+  if (aggregate) { return ok(periods); }
   if (covering) {
-    if (edit.contribution === null) { return periods; }
+    if (edit.contribution === null) { return ok(periods); }
     const split = splitRemainder(covering.cents, edit.contribution);
-    if (split.error !== undefined) { throw new Error(split.error); }
-    return [
+    if (!split.ok) { return split; }
+    return ok([
       ...periods.filter(row => row !== covering),
       { ...covering, to: date, cents: edit.contribution },
-      { ...covering, from: date, cents: split.remaining },
-    ];
+      { ...covering, from: date, cents: split.value },
+    ]);
   }
   const remaining = periods.filter(row => row !== ending);
-  if (!previous || edit.contribution === null) { return remaining; }
-  return [...remaining, { assetId: edit.assetId, from: previous.date, to: date, cents: edit.contribution }];
+  if (!previous || edit.contribution === null) { return ok(remaining); }
+  return ok([...remaining, { assetId: edit.assetId, from: previous.date, to: date, cents: edit.contribution }]);
 }
 
-export function applyRound(data: Ledger, date: string, edits: Edit[]): Ledger {
-  if (!isDate(date)) { throw new Error('Kies een geldige peildatum.'); }
-  if (new Set(edits.map(row => row.assetId)).size !== edits.length) { throw new Error('Elke post mag één keer voorkomen.'); }
-  return edits.reduce((current, edit) => {
+export function applyRound(data: Ledger, date: string, edits: Edit[]): LedgerEdit {
+  if (!isDate(date)) { return err({ code: 'invalidDate' }); }
+  if (new Set(edits.map(row => row.assetId)).size !== edits.length) { return err({ code: 'duplicateAsset' }); }
+  let current = data;
+  for (const edit of edits) {
     const asset = current.assets.find(row => row.id === edit.assetId);
-    if (!asset || !activeOn(asset, date)) { throw new Error('Deze post is op de gekozen datum gesloten.'); }
-    if (!validCents(edit.cents) || (isDebt(asset.kind) && edit.cents < 0)) {
-      throw new Error('Vul voor een schuld het openstaande bedrag als positief getal in.');
-    }
-    if (edit.contribution != null && !validCents(edit.contribution)) { throw new Error('Vul een geldige netto-inleg in.'); }
+    if (!asset || !activeOn(asset, date)) { return err({ code: 'assetClosed' }); }
+    if (!validCents(edit.cents) || (isDebt(asset.kind) && edit.cents < 0)) { return err({ code: 'negativeDebt' }); }
+    if (edit.contribution != null && !validCents(edit.contribution)) { return err({ code: 'invalidContribution' }); }
+    const contributions = editContribution(current, edit, date);
+    if (!contributions.ok) { return contributions; }
     const measurements = current.measurements.filter(row => row.assetId !== edit.assetId || row.date !== date);
-    return {
+    current = {
       ...current,
       measurements: [...measurements, { assetId: edit.assetId, date, cents: edit.cents }],
-      contributions: editContribution(current, edit, date),
+      contributions: contributions.value,
     };
-  }, data);
+  }
+  return ok(current);
 }
 
-export function closeAsset(data: Ledger, assetId: string, date: string, recipient?: Edit, contribution?: number | null): Ledger {
+export function closeAsset(data: Ledger, assetId: string, date: string, recipient?: Edit, contribution?: number | null): LedgerEdit {
   const asset = data.assets.find(row => row.id === assetId);
   const points = history(data, assetId);
   if (!asset || asset.closedOn || !points.length || date < points.at(-1)!.date || recipient?.assetId === assetId) {
-    throw new Error('Kies een sluitingsdatum op of na de laatste meting en een andere tegenrekening.');
+    return err({ code: 'invalidClosure' });
   }
   if (recipient && !snapshot(data, date).rows.some(row => row.id === recipient.assetId)) {
-    throw new Error('Kies een tegenrekening die op de sluitingsdatum actief is.');
+    return err({ code: 'recipientInactive' });
   }
   const next = applyRound(data, date, [{ assetId, cents: 0, contribution }, ...(recipient ? [recipient] : [])]);
-  return { ...next, assets: next.assets.map(row => row.id === assetId ? { ...row, closedOn: date } : row) };
+  if (!next.ok) { return next; }
+  return ok({ ...next.value, assets: next.value.assets.map(row => row.id === assetId ? { ...row, closedOn: date } : row) });
 }
 
-export function moveMeasurement(data: Ledger, assetId: string, { from, to, now }: { from: string; to: string; now: string }): Ledger {
-  if (!isDate(to) || to > now) { throw new Error('Kies een geldige peildatum tot en met vandaag.'); }
+export function moveMeasurement(data: Ledger, assetId: string, { from, to, now }: { from: string; to: string; now: string }): LedgerEdit {
+  if (!isDate(to) || to > now) { return err({ code: 'dateAfterToday' }); }
   const asset = data.assets.find(row => row.id === assetId);
   const points = history(data, assetId);
   const point = points.find(row => row.date === from);
-  if (!asset || !point) { throw new Error('Deze stand bestaat niet meer.'); }
-  if (asset.closedOn === from) { throw new Error('De datum van een sluitingsstand kan niet worden gewijzigd.'); }
-  if (from === to) { return data; }
-  if (!activeOn(asset, to)) { throw new Error('Deze post is op de gekozen datum gesloten.'); }
-  if (points.some(row => row.date === to)) { throw new Error('Deze post heeft al een stand op de gekozen datum.'); }
+  if (!asset || !point) { return err({ code: 'measurementMissing' }); }
+  if (asset.closedOn === from) { return err({ code: 'closingDateFixed' }); }
+  if (from === to) { return ok(data); }
+  if (!activeOn(asset, to)) { return err({ code: 'assetClosed' }); }
+  if (points.some(row => row.date === to)) { return err({ code: 'dateTaken' }); }
 
   const contributions = data.contributions.map(row => {
     if (row.assetId !== assetId) { return row; }
@@ -238,12 +239,11 @@ export function moveMeasurement(data: Ledger, assetId: string, { from, to, now }
   });
   const periods = contributions.filter(row => row.assetId === assetId).sort((a, b) => a.from.localeCompare(b.from));
   if (periods.some((row, index) => row.from >= row.to || (index > 0 && periods[index - 1].to > row.from))) {
-    throw new Error('De gekozen peildatum past niet bij de periodes met vastgelegde netto-inleg.');
+    return err({ code: 'contributionPeriods' });
   }
-  return {
+  return ok({
     ...data,
     measurements: data.measurements.map(row => row === point ? { ...row, date: to } : row),
     contributions,
-  };
+  });
 }
-

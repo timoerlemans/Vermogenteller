@@ -1,5 +1,8 @@
+import { err, ok } from '../domain/result.ts';
 import { defaultAvailability, isDebt } from './model.ts';
 import type { Asset, Ledger, Measurement } from '../types/ledger.ts';
+import type { LedgerProblem } from '../types/problems.ts';
+import type { Result } from '../types/result.ts';
 
 export function noteOn(data: Ledger, date: string) {
   return data.notes.find(row => row.date === date)?.text ?? '';
@@ -61,14 +64,13 @@ export function snapshot(data: Ledger, date: string, selected?: string[]) {
   };
 }
 
-export function find(data: Ledger, assetId: string) {
+export function find(data: Ledger, assetId: string): Result<Asset, LedgerProblem> {
   const asset = data.assets.find(row => row.id === assetId);
-  if (!asset) { throw new Error('Deze post bestaat niet meer.'); }
-  return asset;
+  return asset ? ok(asset) : err({ code: 'assetMissing' });
 }
 
+/** What deleting an asset removes with it; an asset that no longer exists removes nothing. */
 export function deleteImpact(data: Ledger, assetId: string) {
-  find(data, assetId);
   const goals = data.preferences.goals.filter(goal => goal.assetIds.includes(assetId));
   return {
     measurements: data.measurements.filter(row => row.assetId === assetId).length,

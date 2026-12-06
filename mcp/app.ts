@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { today } from '../src/clock.ts';
 import { schema } from '../db/sqlite.ts';
+import { errorMessage } from '../src/messages.ts';
 import { addBalances, ledgerInfo, openAccount, performance, sql, wealth } from './tools.ts';
 import type { Source } from './types/sources.ts';
 import type { Account } from './types/tools.ts';
@@ -38,7 +39,7 @@ export function createServer(db: Source, { email, write = false }: { email?: str
   }
   async function guarded(work: () => Promise<unknown>) {
     try { return result(await work()); }
-    catch (error) { return { ...result(error instanceof Error ? error.message : String(error)), isError: true }; }
+    catch (error) { return { ...result(error instanceof Error ? errorMessage(error) : String(error)), isError: true }; }
   }
   /** Runs a tool for the account of this server and turns its result or error into an MCP response. */
   function forAccount(work: (account: Account) => unknown) {

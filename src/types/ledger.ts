@@ -1,3 +1,4 @@
+import type { GoalFieldProblem } from './problems.ts';
 export type InterestMethod = 'nominal' | 'effective';
 /** One period of a loan: from this date on, the annual rate in thousandths of a percent and the monthly payment in cents. */
 export type LoanTerm = { from: string; rate: number; payment: number };
@@ -28,7 +29,7 @@ export type Edit = { assetId: string; cents: number; contribution?: number | nul
 /** A savings goal in the settings form, with the target amount as typed text. */
 export type GoalDraft = Omit<Goal, 'cents'> & { amount: string };
 /** The errors of the fields of one savings goal in the settings form. */
-export type GoalErrors = { name?: string; amount?: string; assetIds?: string };
+export type GoalErrors = { name?: GoalFieldProblem; amount?: GoalFieldProblem; assetIds?: GoalFieldProblem };
 
 /**
  * A goal that cannot be saved as it is: changed both here and elsewhere since the version the form started from, or

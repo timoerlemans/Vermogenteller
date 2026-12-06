@@ -1,4 +1,5 @@
 import { blank } from './ledger/model.ts';
+import { unwrap } from './domain/result.ts';
 import { addAsset, applyRound, setLoan } from './ledger/operations.ts';
 import type { Kind } from './types/ledger.ts';
 
@@ -20,13 +21,14 @@ const mortgage = { method: 'nominal' as const, debitDay: 0, terms: [{ from: '202
 
 const dates = ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31', '2026-06-30', '2026-07-31', '2026-08-31'];
 export const exampleDate = dates[dates.length - 1];
-export const example = setLoan(dates.slice(1).reduce((data, date, index) =>
-  applyRound(data, date, accounts.map(account => ({
+// The example is fixed and valid, so unwrap only throws after a bug.
+export const example = unwrap(setLoan(dates.slice(1).reduce((data, date, index) =>
+  unwrap(applyRound(data, date, accounts.map(account => ({
     assetId: account.id, cents: account.balances[index + 1] * 100,
     contribution: contribution(account, index + 1),
-  }))),
+  })))),
 accounts.reduce((data, { id, name, kind, balances }) =>
-  addAsset(data, { id, name, kind }, dates[0], balances[0] * 100), blank())), 'debt', mortgage);
+  unwrap(addAsset(data, { id, name, kind }, dates[0], balances[0] * 100)), blank())), 'debt', mortgage));
 
 example.preferences.goals = [{
   id: 'financial-freedom',

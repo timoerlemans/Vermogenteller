@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { unwrap } from '../src/domain/result.ts';
 import { blank } from '../src/ledger/model.ts';
 import { setLoan } from '../src/ledger/operations.ts';
 import { api } from '../worker/api.ts';
@@ -80,7 +81,7 @@ test('de API bewaart rente en maandbedrag van een schuld', async () => {
   const settings = env();
   const jwt = await token();
   const debt = sample().assets.find(row => row.kind === 'debt' || row.kind === 'mortgage')!;
-  const data = setLoan(sample(), debt.id, { method: 'effective', debitDay: 15, terms: [{ from: '2026-01-01', rate: 2500, payment: 50_000 }] });
+  const data = unwrap(setLoan(sample(), debt.id, { method: 'effective', debitDay: 15, terms: [{ from: '2026-01-01', rate: 2500, payment: 50_000 }] }));
   const saved = await api(request('PUT', jwt, { ledger: await ledgerOf(settings, jwt), expected: 0, data }), settings, keys);
   assert.equal(saved.status, 200);
   const loaded = await (await api(request('GET', jwt), settings, keys)).json();

@@ -1,8 +1,9 @@
 import { isDate } from './domain/dates.ts';
 import { parseCents } from './domain/money.ts';
 import { dateLabel, inputCents } from './format.ts';
-import { failure } from './ledger/operations.ts';
+import { unwrap } from './domain/result.ts';
 import { maxRate } from './ledger/model.ts';
+import { problemText } from './messages.ts';
 import type { Asset, Loan, Measurement } from './types/ledger.ts';
 import type { LoanDraft, LoanOutlook, LoanProposal, TermErrors } from './types/loan.ts';
 
@@ -32,13 +33,13 @@ const termFields = { from: 'de ingangsdatum', rate: 'de rente', payment: 'het ma
 export function draftErrors(draft: LoanDraft): TermErrors[] {
   return draft.terms.map((term, index) => {
     if (!draft.enabled) { return {}; }
-    const payment = failure(() => parseCents(term.payment));
+    const payment = parseCents(term.payment);
     return {
       from: !isDate(term.from) ? 'Kies de datum waarop deze periode begint.'
         : draft.terms.some((other, position) => position < index && other.from === term.from) ? 'Een andere periode begint al op deze datum.'
           : undefined,
-      rate: failure(() => parseRate(term.rate)),
-      payment: payment ?? (parseCents(term.payment) < 0 ? 'Vul een maandbedrag van € 0 of meer in.' : undefined),
+      rate: parseRate(term.rate) === undefined ? rateError : undefined,
+      payment: !payment.ok ? problemText(payment.error) : payment.value < 0 ? 'Vul een maandbedrag van € 0 of meer in.' : undefined,
     };
   });
 }
@@ -58,7 +59,7 @@ export function readDraft(draft: LoanDraft): Loan | undefined {
   });
   return {
     method: draft.method, debitDay: draft.debitDay,
-    terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate), payment: parseCents(term.payment) })),
+    terms: draft.terms.map(term => ({ from: term.from, rate: parseRate(term.rate)!, payment: unwrap(parseCents(term.payment)) })),
   };
 }
 
@@ -93,13 +94,14 @@ export function loanOutlook(asset: Asset, points: readonly Measurement[]): LoanO
   return { from: start.date, rate: term.rate, at, ...(paidOffOn ? { paidOffOn } : {}), horizonYears };
 }
 
-/** Reads a percentage such as 3,875 or 3.875 into thousandths of a percent, without floating point rounding. */
+/**
+ * Reads a percentage such as 3,875 or 3.875 into thousandths of a percent, without floating point rounding; undefined when
+ * it is not a percentage up to the highest rate.
+ */
 function parseRate(raw: string) {
   const match = /^(\d{1,2})(?:[.,](\d{1,3}))?$/.exec(raw.trim());
-  if (!match) { throw new Error(rateError); }
-  const rate = Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(3, '0'));
-  if (rate > maxRate) { throw new Error(rateError); }
-  return rate;
+  const rate = match ? Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(3, '0')) : undefined;
+  return rate !== undefined && rate <= maxRate ? rate : undefined;
 }
 
 function rateText(rate: number) {

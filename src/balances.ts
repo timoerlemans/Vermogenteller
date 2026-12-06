@@ -5,6 +5,7 @@ import { isDebt } from './ledger/model.ts';
 import { applyRound, contributionEntry } from './ledger/operations.ts';
 import { activeOn, find, history } from './ledger/queries.ts';
 import { validate } from './ledger/validate.ts';
+import { problemText } from './messages.ts';
 import type { BalanceCheck, BalanceEntry, Ledger } from './types/ledger.ts';
 import type { BalanceError, BalanceProposal, BalanceStatus, CheckedRow, ParsedLine, TextRow } from './types/balances.ts';
 
@@ -41,11 +42,15 @@ export function parseBalanceLines(text: string): ParsedLine[] {
     if (!day) { return fail('Vul een datum in, bijvoorbeeld 31-12-2024.'); }
     if (!balance) { return fail('Vul een saldo in.'); }
     if (rest.some(Boolean)) { return fail('Gebruik hoogstens drie kolommen: datum, saldo en netto-inleg.'); }
-    try {
-      const entry: BalanceEntry = { date: day, cents: parseAmount(balance) };
-      if (contribution) { entry.contribution = parseAmount(contribution); }
-      parsed.push({ line, text, entry });
-    } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
+    const cents = parseAmount(balance);
+    if (!cents.ok) { return fail(problemText(cents.error)); }
+    const entry: BalanceEntry = { date: day, cents: cents.value };
+    if (contribution) {
+      const flow = parseAmount(contribution);
+      if (!flow.ok) { return fail(problemText(flow.error)); }
+      entry.contribution = flow.value;
+    }
+    parsed.push({ line, text, entry });
   });
   return parsed;
 }
@@ -58,7 +63,9 @@ export function parseBalanceLines(text: string): ParsedLine[] {
  * An overwritten balance with a contribution of null loses the contribution period that ends on its date.
  */
 export function planMeasurements(data: Ledger, assetId: string, rows: readonly BalanceEntry[], overwrite = false, now: string) {
-  const asset = find(data, assetId);
+  const found = find(data, assetId);
+  if (!found.ok) { throw new Error(problemText(found.error)); }
+  const asset = found.value;
   const existing = new Map(history(data, assetId).map(row => [row.date, row.cents]));
   const checks: BalanceCheck[] = rows.map(row => ({ ...row, status: 'new' }));
   const invalid = (index: number, error: string) => { checks[index] = { ...rows[index], status: 'invalid', error }; };
@@ -93,9 +100,9 @@ export function planMeasurements(data: Ledger, assetId: string, rows: readonly B
       if (entry.kind === 'hidden') { invalid(index, 'Voor de eerste stand van een post kun je geen netto-inleg vastleggen.'); continue; }
       checks[index] = { ...check, contributionFrom: entry.kind === 'input' && entry.split ? entry.split.from : history(result, assetId).findLast(row => row.date < check.date)!.date } as BalanceCheck;
     }
-    try {
-      result = applyRound(result, check.date, [{ assetId, cents: check.cents, ...(check.contribution !== undefined ? { contribution: check.contribution } : {}) }]);
-    } catch (error) { invalid(index, error instanceof Error ? error.message : String(error)); }
+    const next = applyRound(result, check.date, [{ assetId, cents: check.cents, ...(check.contribution !== undefined ? { contribution: check.contribution } : {}) }]);
+    if (next.ok) { result = next.value; }
+    else { invalid(index, problemText(next.error)); }
   }
   const valid = checks.every(check => check.status !== 'invalid');
   return { checks, result: valid ? result : null };

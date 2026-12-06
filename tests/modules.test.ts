@@ -72,6 +72,12 @@ test('de rekenlogica laadt geen opmaak of labels', () => {
   assert.deepEqual([...loaded].filter(file => file === 'src/format.ts' || file === 'src/labels.ts'), []);
 });
 
+test('de rekenlogica en het domein geven codes terug en laden geen Nederlandse teksten', () => {
+  const loaded = new Set(['src/ledger', 'src/domain'].flatMap(sources).flatMap(file => [...reach(file)]));
+  assert.ok(loaded.has('src/domain/result.ts'));
+  assert.deepEqual([...loaded].filter(file => file === 'src/messages.ts'), []);
+});
+
 test('types staan in een eigen typesbestand, behalve types die van een waarde in de code afhangen', () => {
   const typeFiles = /^(src|worker|mcp)\/types\/|^db\/types\.ts$|\.d\.ts$/;
   // A type that is read off a value in the same file (typeof, ReturnType or z.infer) stays next to that value.

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { unwrap } from '../src/domain/result.ts';
 import { blank } from '../src/ledger/model.ts';
 import { moveAsset, setLoan } from '../src/ledger/operations.ts';
 import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId } from '../worker/repository.ts';
@@ -18,7 +19,7 @@ test('een nieuwe gebruiker begint met een lege administratie op revisie 0', asyn
 test('een administratie komt ongewijzigd terug uit de database', async () => {
   const db = memoryDatabase();
   const user = await userId(db, 'ann@example.nl');
-  const data = moveAsset(sample(), 'fund', -1);
+  const data = unwrap(moveAsset(sample(), 'fund', -1));
   data.preferences = { ...data.preferences, rhythm: 'week', chart: 'bar', includeDebtReturn: false, milestoneStep: 2_500_000,
     goals: [...data.preferences.goals, { id: 'vrij', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }] };
   data.preferences.goals[0].assetIds = ['fund', 'save'];
@@ -34,7 +35,7 @@ test('een lening verdwijnt uit D1 als je hem weghaalt', async () => {
   const db = memoryDatabase();
   const user = await userId(db, 'ann@example.nl');
   await saveLedger(db, user, 0, sample());
-  await saveLedger(db, user, 1, setLoan(sample(), 'loan', undefined));
+  await saveLedger(db, user, 1, unwrap(setLoan(sample(), 'loan', undefined)));
   assert.equal((await loadLedger(db, user)).data.assets.find(asset => asset.id === 'loan')?.loan, undefined);
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS count FROM loan_terms').get()?.count, 0);
 });

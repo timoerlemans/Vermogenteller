@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
+import { unwrap } from '../src/domain/result.ts';
 import { isDate, nextMeasurement } from '../src/domain/dates.ts';
 import { maxCents, parseCents } from '../src/domain/money.ts';
 import { euros, inputCents } from '../src/format.ts';
@@ -40,13 +41,13 @@ const dateRuns = { numRuns: 1000, examples: turns };
 
 test('een bedrag in centen komt via het invoerveld ongewijzigd terug', () => {
   fc.assert(fc.property(cents, value => {
-    assert.equal(parseCents(inputCents(value)), value);
+    assert.equal(unwrap(parseCents(inputCents(value))), value);
   }), { examples: [[0], [1], [-1], [99], [100_000_000_000_000], [-100_000_000_000_000]] });
 });
 
 test('een bedrag buiten het bereik wordt geweigerd', () => {
   for (const value of [maxCents + 1, -maxCents - 1]) {
-    assert.throws(() => parseCents(inputCents(value)), /buiten het ondersteunde bereik/);
+    assert.deepEqual(parseCents(inputCents(value)), { ok: false, error: { code: 'amountRange' } });
   }
 });
 
@@ -54,7 +55,7 @@ test('een bedrag zoals de app het toont, wordt bij plakken als hetzelfde bedrag 
   // A fixed example, so a wrong format that parseCents happens to accept still fails.
   assert.equal(euros(-123_456_789).replace(/\s/g, ' '), '€ -1.234.567,89');
   fc.assert(fc.property(cents, value => {
-    assert.equal(parseCents(euros(value)), value);
+    assert.equal(unwrap(parseCents(euros(value))), value);
   }), { examples: [[0], [-1], [123_456_789], [-100_000_000_000_000]] });
 });
 
