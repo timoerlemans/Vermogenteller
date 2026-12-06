@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from './backup.ts';
 import { prepare, readSource } from './restore.ts';
+import { newId, saveFile } from './browser.ts';
 import { today } from './clock.ts';
 import { euros, inputCents, wholeEuros } from './format.ts';
 import { ProblemError } from './domain/result.ts';
@@ -32,15 +33,6 @@ function describeGoal(goal: Goal | undefined, assets: readonly Asset[]) {
   }
   const posts = goal.assetIds.map(id => assets.find(asset => asset.id === id)?.name ?? 'een verwijderde post');
   return '„' + goal.name + '”, ' + euros(goal.cents) + ', met ' + posts.join(', ');
-}
-
-function download(contents: string, filename: string, mimeType: string) {
-  const url = URL.createObjectURL(new Blob([contents], { type: mimeType }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export function Settings({ data, revision, save, restore, email, showLogout }: {
@@ -174,7 +166,7 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
           {!data.assets.length && <p className="field-note">Voeg eerst een post toe om een spaardoel in te stellen.</p>}
           <button type="button" className="button secondary left" disabled={busy || !data.assets.length}
             onClick={() => {
-              const goal = { id: crypto.randomUUID(), name: '', amount: '', assetIds: [] };
+              const goal = { id: newId(), name: '', amount: '', assetIds: [] };
               setGoals(list => [...list, goal]);
             }}><Plus size={17} /> Spaardoel toevoegen</button>
           {error && <p className="error" role="alert">{error}</p>}
@@ -195,7 +187,7 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
         <p>Je administratie staat online in je eigen account{email ? ' (' + email + ')' : ''} en is op elk apparaat te openen waar je inlogt. Een versleutelde back-up of CSV is een eigen kopie voor als je die ergens anders wilt bewaren.</p>
         <button className="button secondary left" onClick={() => setMode('export')}><Download size={18} /> Versleutelde back-up maken</button>
         <button className="button secondary left" onClick={() => setMode('restore')} disabled={busy}><Upload size={18} /> Back-up herstellen</button>
-        <button className="button secondary left" onClick={() => download(csv(data), 'vermogenteller-' + today() + '.csv', 'text/csv;charset=utf-8')}><Download size={18} /> Download als CSV</button>
+        <button className="button secondary left" onClick={() => saveFile(new Blob([csv(data)], { type: 'text/csv;charset=utf-8' }), 'vermogenteller-' + today() + '.csv')}><Download size={18} /> Download als CSV</button>
         <button className="button secondary left" onClick={() => setMode('csv')} disabled={busy}><Upload size={18} /> CSV importeren</button>
         {showLogout && <a className="button secondary left" href={logoutUrl}><LogOut size={18} aria-hidden="true" /> Uitloggen</a>}
       </section>
@@ -247,7 +239,7 @@ function BackupFields({ data, onStart, onDone, onBusy }: {
     setBusy(true);
     try {
       const file = await encrypt(data, password);
-      download(file, 'vermogenteller-backup-' + today() + '.json', 'application/json');
+      saveFile(new Blob([file], { type: 'application/json' }), 'vermogenteller-backup-' + today() + '.json');
       setBusy(false);
       onDone();
     } catch (error) {

@@ -89,15 +89,9 @@ function drawStatement(statement: MonthStatement, scale = 2) {
   return canvas;
 }
 
-export function downloadStatement(statement: MonthStatement) {
-  return new Promise<void>((resolve, reject) => drawStatement(statement).toBlob(blob => {
-    if (!blob) { return reject(new Error('De afbeelding kon niet worden gemaakt.')); }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'vermogenteller-' + statement.month + '.png';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    resolve();
+/** The statement as a PNG image. */
+export function statementImage(statement: MonthStatement) {
+  return new Promise<Blob>((resolve, reject) => drawStatement(statement).toBlob(blob => {
+    if (blob) { resolve(blob); } else { reject(new Error('De afbeelding kon niet worden gemaakt.')); }
   }, 'image/png'));
 }
