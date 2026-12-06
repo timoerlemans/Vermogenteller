@@ -86,6 +86,24 @@ test('een vervanging op basis van een oudere voorvertoning wordt geweigerd en la
   assert.deepEqual(server.calls, ['load', 'store 1']);
 });
 
+test('een vervanging achter een nog lopende eigen opslag wordt geweigerd als die opslag de getoonde versie vervangt', async () => {
+  const { server, session } = await loaded();
+  const shown = session.getState().stored.revision;
+  const release = server.hold();
+  const earlier = session.save(data => withNote(data, 'eerder in de wachtrij'));
+  const replacement = session.save(withNote(blank(), 'uit de back-up'), shown);
+  release();
+  await earlier;
+  await assert.rejects(replacement, OutdatedError);
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['eerder in de wachtrij']);
+});
+
+test('een vervanging van een lege administratie op revisie 0 wordt opgeslagen', async () => {
+  const { server, session } = await loaded(memoryStore({ revision: 0, data: blank() }));
+  await session.save(withNote(blank(), 'uit de back-up'), 0);
+  assert.equal(server.stored.revision, 1);
+});
+
 test('een vervanging na een wijziging op een ander apparaat wordt niet opnieuw toegepast', async () => {
   const { server, session } = await loaded();
   const shown = session.getState().stored.revision;

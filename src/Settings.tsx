@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
 import { today } from './clock.ts';
@@ -226,6 +226,9 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
   const [source, setSource] = useState<RestoreSource>();
   // The revision the comparison on screen was made with; a confirmation only replaces that revision.
   const [shown, setShown] = useState(revision);
+  // The newest revision, also for a check that started on an older render.
+  const latest = useRef(revision);
+  latest.current = revision;
   // Whether the ledger changed after an earlier comparison was shown, so the user confirms the new one.
   const [changedMeanwhile, setChangedMeanwhile] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -279,7 +282,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
       } else {
         setSource({ backup: await decrypt(text, password) });
       }
-      setShown(revision);
+      setShown(latest.current);
       setChangedMeanwhile(false);
       setPassword('');
     } catch (error) {
@@ -303,7 +306,9 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
       close();
     } catch (error) {
       // Nothing was replaced; the newest version is loaded, and the comparison with it follows on the next render.
-      if (!(error instanceof OutdatedError)) {
+      if (error instanceof OutdatedError) {
+        setChangedMeanwhile(true);
+      } else {
         setError(errorText(error));
       }
     } finally {
@@ -337,7 +342,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
       </>}
       <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
     </FormErrors></form>}
-    {result.error && <p className="error" role="alert">{result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
+    {result.error && <p className="error" role="alert">Je administratie is intussen gewijzigd, en deze CSV past daar niet meer bij: {result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
 }
