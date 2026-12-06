@@ -1,0 +1,31 @@
+name: npm-securityadviezen
+
+# Checks the locked dependencies against the npm advisory database when they change, and daily on main, so that
+# advisories published later also show up. Only reads package-lock.json: no install, no scripts, no package changes.
+on:
+  pull_request:
+    paths: [package.json, package-lock.json, audit-exceptions.json, scripts/audit.ts, .github/workflows/audit.yml]
+  push:
+    branches: [main]
+    paths: [package.json, package-lock.json, audit-exceptions.json, scripts/audit.ts, .github/workflows/audit.yml]
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Exit code 1: an advisory above the threshold; 2: the advisory database could not be reached. Both fail the
+      # job, with a different annotation and summary, so an outage is not mistaken for an advisory or for a pass.
+      - run: npm run audit
