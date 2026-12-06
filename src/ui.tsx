@@ -328,8 +328,9 @@ export function useToast(duration = 3500) {
  * The live region for toasts. It is always in the page, because screen readers often skip a live region that appears
  * together with its text; a new key per message makes a repeated text a new announcement.
  */
-export function ToastRegion({ toast }: { toast: Toast | null }) {
+export function ToastRegion({ toast, children }: { toast: Toast | null; children?: ReactNode }) {
   return <div className="toast-region" role="status">
+    {children}
     {toast && <div className="toast" key={toast.id}>{toast.text}</div>}
   </div>;
 }

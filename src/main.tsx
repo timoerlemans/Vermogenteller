@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
 import { Assets, Update } from './Entries.tsx';
@@ -13,6 +13,7 @@ import { needsOwnLedger, routeFromHash, routeTitle, useRoute, type Route } from 
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
 import { useLedger, useMode } from './useLedger.ts';
+import { updatedSinceLastVisit, useNewVersion } from './serviceWorker.ts';
 import { saveStatusLabels, saveStatusTone } from './saveStatus.ts';
 import './styles.css';
 import type { Change, LoadFailure } from './types/session.ts';
@@ -73,6 +74,14 @@ function App() {
   // Leaving the page through the logout link warns about unsaved work like any other way of leaving.
   const showLogout = canLogout({ own, email, hostname: location.hostname });
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const newVersion = useNewVersion();
+
+  // Once after an update; not after the first install, nor on a visit to the same version.
+  useEffect(() => {
+    if (updatedSinceLastVisit()) {
+      showToast('Vermogenteller is bijgewerkt.');
+    }
+  }, [showToast]);
 
   function personal(next: Route = 'overzicht') {
     startOwn();
@@ -156,7 +165,11 @@ function App() {
         await ledger.deleteLocalCopy();
         showToast('Lokale kopie verwijderd.');
       }} />}
-    <ToastRegion toast={toast} />
+    <ToastRegion toast={toast}>
+      {/* A newer version took over; the page reloads only when the user asks, after the question about unsaved input. */}
+      {newVersion && <div className="toast update-notice">Nieuwe versie beschikbaar
+        <button type="button" onClick={() => { if (confirmLeave()) { location.reload(); } }}>Vernieuwen</button></div>}
+    </ToastRegion>
   </div></UnsavedReport.Provider>;
 }
 

@@ -64,11 +64,11 @@ export async function store(expected: number, data: Ledger, ledger: string): Pro
   return { revision, data };
 }
 
-/** Removes the service worker and caches from when the app worked offline. */
+/**
+ * Removes the caches from when the app kept the ledger offline. The service worker stays: it now only keeps the app
+ * shell (src/sw.ts), and its first activation removes these caches too; this also covers a browser that runs none.
+ */
 export async function removeOfflineCache() {
-  if ('serviceWorker' in navigator) {
-    for (const registration of await navigator.serviceWorker.getRegistrations()) { await registration.unregister(); }
-  }
   if ('caches' in globalThis) {
     for (const key of await caches.keys()) { if (key.startsWith('vermogenteller:')) { await caches.delete(key); } }
   }

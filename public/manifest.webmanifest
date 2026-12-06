@@ -1,15 +1,24 @@
 {
   "name": "Vermogenteller",
   "short_name": "Vermogenteller",
+  "description": "Volg je persoonlijke vermogen, bezittingen, schulden en doelen.",
   "lang": "nl",
+  "dir": "ltr",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "categories": ["finance"],
   "background_color": "#f8f7fa",
   "theme_color": "#f8f7fa",
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Overzicht", "url": "./#overzicht", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Bezittingen", "url": "./#bezittingen", "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

@@ -136,7 +136,8 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
+/* With viewport-fit=cover the page runs under the notch and the home indicator of a phone; the insets keep text clear. */
+body { margin: 0; min-width: 320px; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .63; }
@@ -181,7 +182,7 @@ svg { flex-shrink: 0; }
 .workspace { min-width: 0; }
 .topbar {
   display: flex; justify-content: space-between; align-items: center; min-height: 70px;
-  padding: 0 clamp(18px, 3vw, 42px); background: var(--surface-bar); border-bottom: 1px solid var(--line);
+  padding: env(safe-area-inset-top) clamp(18px, 3vw, 42px) 0; background: var(--surface-bar); border-bottom: 1px solid var(--line);
 }
 .breadcrumb { display: flex; align-items: center; gap: 12px; font-size: .86rem; color: var(--muted); }
 .breadcrumb b { color: var(--ink); }
@@ -377,8 +378,13 @@ dialog::backdrop { background: var(--backdrop); }
 .scroll-list li { padding: 3px 0; overflow-wrap: anywhere; }
 .backup-form { margin-top: 10px; }
 /* Fixed, so the always present region is no grid item of .shell; z-index keeps the toast above the mobile navigation. */
-.toast-region { position: fixed; z-index: 3; }
-.toast { position: fixed; z-index: 3; bottom: 20px; right: 20px; padding: 12px 17px; border-radius: 10px; background: #482f74; color: #fff; font-size: .84rem; box-shadow: 0 5px 24px var(--shadow); }
+.toast-region { position: fixed; z-index: 3; bottom: 20px; right: 20px; left: 20px; display: grid; justify-items: end; gap: 8px; pointer-events: none; }
+.toast { pointer-events: auto; padding: 12px 17px; border-radius: 10px; background: #482f74; color: #fff; font-size: .84rem; box-shadow: 0 5px 24px var(--shadow); }
+.update-notice { display: flex; align-items: center; gap: 14px; }
+/* The notice sits on the fixed purple of .toast in both themes. */
+.update-notice button { padding: 6px 11px; border: 1px solid #fff; border-radius: 7px; background: transparent; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+.update-notice button:hover { background: rgba(255, 255, 255, .14); }
+.update-notice button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .loading { color: var(--muted); }
 @media (min-width: 1420px) {
   .dashboard-grid { gap: 22px; }
@@ -402,8 +408,8 @@ dialog::backdrop { background: var(--backdrop); }
   .nav-link { justify-content: center; flex-direction: column; gap: 3px; min-height: 50px; padding: 4px 2px; font-size: .70rem; }
   .mobile-brand { display: inline-flex; }
   .topbar { min-height: 58px; }
-  main { padding-bottom: 88px; }
-  .toast { bottom: 67px; }
+  main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .toast-region { bottom: calc(67px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 650px) {
   main { padding-top: 15px; }
