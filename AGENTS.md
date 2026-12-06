@@ -18,6 +18,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run audit` checks `package-lock.json` against the npm advisory database, with the thresholds and exceptions described in SECURITY.md.
+- `npm run bench:overview` times the Overview calculations on fictional ledgers with weekly balances (up to 20 posts × 260 weeks); run it before and after changes to `src/ledger.ts` or `src/overviewData.ts` that touch histories or returns.
 - `npm run mcp` starts the read-only MCP server in `mcp/` (local D1, or the remote one via Wrangler or the Cloudflare D1 REST API). It only reads the ledger of the user in `VERMOGENTELLER_EMAIL`.
 - `npm run deploy` builds, applies the D1 migrations remotely, and deploys. Only deploy when asked.
 
