@@ -1,5 +1,5 @@
 import { parseCents } from '../domain/money.ts';
-import { err, ok } from '../domain/result.ts';
+import { err, ok, unwrap } from '../domain/result.ts';
 import { allowsZeroGoal } from './model.ts';
 import type { Asset, Goal, GoalConflict, GoalDraft, GoalErrors } from '../types/ledger.ts';
 import type { GoalProblem } from '../types/problems.ts';
@@ -28,9 +28,8 @@ export function readGoals(assets: readonly Asset[], goals: readonly GoalDraft[])
       const problem = errors[field];
       if (problem) { return err({ code: 'goalField', field, goal: goal.name.trim() || index + 1, problem }); }
     }
-    const cents = parseCents(goal.amount);
-    if (!cents.ok) { return err({ code: 'goalField', field: 'amount', goal: goal.name.trim() || index + 1, problem: cents.error }); }
-    read.push({ id: goal.id, name: goal.name.trim(), cents: cents.value, assetIds: goal.assetIds });
+    // goalErrors has checked the amount, so it parses.
+    read.push({ id: goal.id, name: goal.name.trim(), cents: unwrap(parseCents(goal.amount)), assetIds: goal.assetIds });
   }
   return ok(read);
 }

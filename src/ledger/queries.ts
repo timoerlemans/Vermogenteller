@@ -69,6 +69,7 @@ export function find(data: Ledger, assetId: string): Result<Asset, LedgerProblem
   return asset ? ok(asset) : err({ code: 'assetMissing' });
 }
 
+/** What deleting an asset removes with it; an asset that no longer exists removes nothing. */
 export function deleteImpact(data: Ledger, assetId: string) {
   const goals = data.preferences.goals.filter(goal => goal.assetIds.includes(assetId));
   return {

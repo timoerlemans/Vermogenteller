@@ -6,11 +6,10 @@ import { dateLabel, euros } from './format.ts';
 import { availabilityLabels, kinds } from './labels.ts';
 import { allowsZeroGoal, defaultAvailability, isDebt } from './ledger/model.ts';
 import { LedgerError, validate } from './ledger/validate.ts';
+import { errorMessage } from './messages.ts';
 import type { Asset, Availability, Contribution, Kind, Ledger, Measurement } from './types/ledger.ts';
 import { BackupPasswordError, csvHeader, decrypt, readImport } from './backup.ts';
 import type { ImportFormat, Proposal, RestoreFailure, RestoreSource } from './types/backup.ts';
-
-const errorText = (error: unknown) => error instanceof Error ? error.message : 'Er is iets misgegaan.';
 
 /**
  * Reads a chosen file: decrypts a backup with the password, or checks a CSV against the current ledger, so a CSV
@@ -26,7 +25,7 @@ export async function readSource(file: Pick<File, 'size' | 'text'>, format: Impo
     }
     return { source: { backup: await decrypt(text, password) } };
   } catch (error) {
-    return { failure: { field: error instanceof BackupPasswordError ? 'password' : 'file', text: errorText(error) } };
+    return { failure: { field: error instanceof BackupPasswordError ? 'password' : 'file', text: errorMessage(error) } };
   }
 }
 
@@ -37,7 +36,7 @@ export async function readSource(file: Pick<File, 'size' | 'text'>, format: Impo
 export function prepare(source: RestoreSource, current: Ledger): { proposal: Proposal } | { error: string } {
   let data: Ledger;
   try { data = 'backup' in source ? source.backup : parseCsv(source.csv, current); }
-  catch (error) { return { error: errorText(error) }; }
+  catch (error) { return { error: errorMessage(error) }; }
   return { proposal: { data, changes: changes(current, data) } };
 }
 
