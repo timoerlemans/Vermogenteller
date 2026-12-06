@@ -6,6 +6,33 @@ import { ConflictError, loadLedger, saveLedger, userId, type Database } from './
 export type ApiEnv = AuthEnv & { DB: Database };
 
 const maxBody = 1_000_000;
+
+/**
+ * Reads the body of a request, counting bytes as they arrive; returns null as soon as it exceeds max bytes, and stops
+ * reading then, so a body without a known length, or with a wrong one, never takes more memory than the limit.
+ */
+async function readBody(request: Request, max: number): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    for (let read = await reader.read(); !read.done; read = await reader.read()) {
+      size += read.value.byteLength;
+      if (size > max) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(read.value);
+    }
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
 // A page from before ledger ids existed sends none, and only a reload brings the current one.
 const outdatedPage = 'Deze pagina is verouderd. Er is niets opgeslagen. Vernieuw de pagina en voer je wijziging opnieuw in.';
 const accountChanged = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';
@@ -44,8 +71,8 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
 
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
   if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) { return tooLarge(); }
-  const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > maxBody) { return tooLarge(); }
+  const bytes = await readBody(request, maxBody);
+  if (!bytes) { return tooLarge(); }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }
   const { expected, data, ledger: target } = (body ?? {}) as { expected?: unknown; data?: unknown; ledger?: unknown };

@@ -105,6 +105,38 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
     method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: new Blob([multibyte]).stream(), duplex: 'half',
   } as RequestInit);
   assert.equal((await api(streamed, settings, keys)).status, 413);
+  // A body without a known length is read only up to the limit: the rest is never pulled, and the ledger is kept.
+  const chunk = new TextEncoder().encode('x'.repeat(65_536));
+  let pulled = 0;
+  const endlessStream = () => new ReadableStream<Uint8Array>({
+    pull(controller) {
+      // Ends at 5 MB, so code that reads everything fails this test instead of hanging.
+      if (pulled >= 5_000_000) {
+        controller.close();
+        return;
+      }
+      pulled += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  }, { highWaterMark: 0 });
+  const unbounded = new Request('https://geld.example.nl/api/ledger', {
+    method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: endlessStream(), duplex: 'half',
+  } as RequestInit);
+  assert.equal((await api(unbounded, settings, keys)).status, 413);
+  assert.ok(pulled <= 1_000_000 + 2 * chunk.byteLength, `${pulled} bytes gelezen`);
+  // A body of exactly the limit is still read, and a known length above it is refused before reading.
+  const exact = JSON.stringify({ ledger, expected: 1, data: blank() });
+  const padded = exact.slice(0, -1) + ' '.repeat(1_000_000 - new TextEncoder().encode(exact).byteLength) + '}';
+  const atLimit = await api(new Request('https://geld.example.nl/api/ledger', {
+    method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: new Blob([padded]).stream(), duplex: 'half',
+  } as RequestInit), settings, keys);
+  assert.deepEqual([atLimit.status, await atLimit.json()], [200, { revision: 2 }]);
+  const announced = await api(new Request('https://geld.example.nl/api/ledger', {
+    method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt, 'Content-Length': '1000001' }, body: endlessStream(), duplex: 'half',
+  } as RequestInit), settings, keys);
+  assert.equal(announced.status, 413);
+  assert.ok(pulled <= 1_000_000 + 2 * chunk.byteLength, 'een te grote aangekondigde lengte wordt niet gelezen');
+  assert.equal((await (await api(request('GET', jwt), settings, keys)).json()).revision, 2);
   assert.equal((await api(request('GET'), settings, keys)).status, 401);
   assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405);
   assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404);
