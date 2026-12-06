@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
@@ -130,6 +130,7 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
 
 function Statement({ statement }: { statement: MonthStatement }) {
   const [error, setError] = useState('');
+  const titleId = useId();
   const { rows, totals } = statement;
   const tone = (cents: number | null) => cents === null || cents === 0 ? '' : cents < 0 ? 'negative' : 'positive';
   const amount = (cents: number | null, sign = false) => cents === null ? '–' : sign ? signed(cents) : euros(cents);
@@ -138,10 +139,10 @@ function Statement({ statement }: { statement: MonthStatement }) {
     try { await downloadStatement(statement); } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
   }
   return <article className="panel statement-panel">
-    <div className="card-heading"><div><h2>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
+    <div className="card-heading"><div><h2 id={titleId}>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
       <button type="button" className="button secondary" onClick={download}><Download size={17} /> Download als afbeelding</button></div>
     {error && <p className="error" role="alert">{error}</p>}
-    <TableScroll label={statementTitle(statement)}><table className="statement">
+    <TableScroll labelledBy={titleId}><table className="statement">
       <thead><tr><th scope="col">Post</th><th scope="col">Saldo</th><th scope="col">Verschil</th><th scope="col">Inleg</th><th scope="col">Rendement</th></tr></thead>
       <tbody>{rows.map(row => <tr key={row.id}>
         <th scope="row"><i className="asset-swatch" style={{ background: assetColor(row) }} aria-hidden="true" />{row.name}{row.closed && <small> (gesloten)</small>}</th>

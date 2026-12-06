@@ -377,7 +377,7 @@ dialog::backdrop { background: #26183978; }
 .insight-card dd > span { display: block; font-weight: 800; font-size: 1.05rem; white-space: nowrap; }
 .insight-card dd > .positive { color: #2f7d55; }
 .insight-card dd > .negative { color: #b04a2f; }
-.insight-card small { display: block; margin-top: 2px; color: var(--muted); font-size: .76rem; }
+.insight-card dd > small { display: block; margin-top: 2px; color: var(--muted); font-size: .76rem; }
 .milestone-next { margin: 12px 0 8px; }
 .insight-card progress { width: 100%; }
 .milestones { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; font-size: .84rem; }
