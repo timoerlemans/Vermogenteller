@@ -1,3 +1,5 @@
+import type * as z from 'zod/mini';
+import { errorResponse, loadResponse, saveResponse, type LoadResponse, type SaveRequest } from './apiContract.ts';
 import type { Ledger, Stored } from './ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
@@ -16,9 +18,11 @@ export class ConflictError extends Error {}
 export class AccountChangedError extends Error {}
 
 /** A ledger as loaded: with the email address of the account and the id of its ledger. */
-export type Loaded = Stored & { email: string; ledger: string };
+export type Loaded = LoadResponse;
 
-async function call<T>(init?: RequestInit): Promise<T> {
+const unexpected = 'De server gaf een onverwacht antwoord. Vernieuw de pagina en probeer het opnieuw.';
+
+async function call<T>(schema: z.ZodMiniType<T>, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     // An expired Access session redirects to the login page; we do not follow that redirect.
@@ -37,20 +41,28 @@ async function call<T>(init?: RequestInit): Promise<T> {
     }
     throw new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
   }
-  const body = await response.json();
-  if (response.status === 409 && body?.reason === 'account') { throw new AccountChangedError(String(body.error)); }
-  if (response.status === 409) { throw new ConflictError(typeof body?.error === 'string' ? body.error : 'De administratie is elders gewijzigd.'); }
-  if (!response.ok) { throw new Error(typeof body?.error === 'string' ? body.error : 'Opslaan is mislukt. Je kunt het opnieuw proberen.'); }
-  return body as T;
+  let body: unknown;
+  try { body = await response.json(); } catch { body = undefined; }
+  if (!response.ok) {
+    const refused = errorResponse.safeParse(body);
+    const error = refused.success ? refused.data : undefined;
+    if (response.status === 409 && error?.reason === 'account') { throw new AccountChangedError(error.error); }
+    if (response.status === 409) { throw new ConflictError(error?.error ?? 'De administratie is elders gewijzigd.'); }
+    throw new Error(error?.error ?? 'Opslaan is mislukt. Je kunt het opnieuw proberen.');
+  }
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) { throw new Error(unexpected, { cause: parsed.error }); }
+  return parsed.data;
 }
 
-export function load() {
-  return call<Loaded>();
+export async function load(): Promise<Loaded> {
+  // The server validated the ledger when it was saved; the schema checks its lists are there.
+  return await call(loadResponse) as Loaded;
 }
 
 export async function store(expected: number, data: Ledger, ledger: string): Promise<Stored> {
-  const { revision } = await call<{ revision: number }>({
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ledger, expected, data }),
+  const { revision } = await call(saveResponse, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ledger, expected, data } satisfies SaveRequest),
   });
   return { revision, data };
 }

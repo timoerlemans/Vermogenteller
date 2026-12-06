@@ -1,4 +1,5 @@
 import type { JWTVerifyGetKey } from 'jose';
+import { saveRequest, type ErrorResponse, type LoadResponse, type SaveResponse } from '../src/apiContract.ts';
 import { maxSaveBytes } from '../src/ledger.ts';
 import { authenticate, type AuthEnv } from './auth.ts';
 import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
@@ -53,7 +54,8 @@ function json(body: unknown, status = 200) {
     status, headers: { ...securityHeaders, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
-export const failure = (status: number, error: string) => json({ error }, status);
+export const failure = (status: number, error: string, reason?: ErrorResponse['reason']) =>
+  json({ error, ...(reason ? { reason } : {}) } satisfies ErrorResponse, status);
 
 /** Handles /api/*; other paths belong to the static app. */
 export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey): Promise<Response> {
@@ -67,7 +69,7 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   const user = await userId(env.DB, email);
 
   // The ledger id ties an open tab to the account it loaded; a tab that is logged in as someone else since may not save.
-  if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email, ledger: user }); }
+  if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email, ledger: user } satisfies LoadResponse); }
 
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
   // A quick refusal of an announced size; the count while reading is the real limit, also for a missing or wrong length.
@@ -77,13 +79,14 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   if (!bytes) { return tooLarge(); }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }
-  const { expected, data, ledger: target } = (body ?? {}) as { expected?: unknown; data?: unknown; ledger?: unknown };
   // Checked before anything else about the save, since a revision only means something within one ledger.
-  if (target !== user) { return json({ error: target === undefined ? outdatedPage : accountChanged, reason: 'account' }, 409); }
-  if (!Number.isSafeInteger(expected) || (expected as number) < 0) { return failure(400, 'De revisie van de administratie ontbreekt.'); }
+  const target = body !== null && typeof body === 'object' && 'ledger' in body ? body.ledger : undefined;
+  if (target !== user) { return failure(409, target === undefined ? outdatedPage : accountChanged, 'account'); }
+  const parsed = saveRequest.safeParse(body);
+  if (!parsed.success) { return failure(400, 'De revisie van de administratie ontbreekt.'); }
   try {
-    const saved = await saveLedger(env.DB, user, expected as number, data);
-    return json({ revision: saved.revision });
+    const saved = await saveLedger(env.DB, user, parsed.data.expected, parsed.data.data);
+    return json({ revision: saved.revision } satisfies SaveResponse);
   } catch (error) {
     if (error instanceof InvalidLedgerError) { return failure(400, error.message); }
     if (error instanceof ConflictError) { return failure(409, error.message); }
