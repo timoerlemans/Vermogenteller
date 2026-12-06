@@ -124,6 +124,7 @@ export function overviewOf(data: Ledger, date: string, choices: OverviewChoices)
   // Lists of balances carry shown, the amount with the sign the page shows; chart points stay positive, since a debt
   // chart plots the outstanding amount and its change, and netChange keeps its own rule for what counts as an improvement.
   const withShown = <T extends { kind: Kind; cents: number }>(rows: T[]) => rows.map(row => ({ ...row, shown: shownCents(row.kind, row.cents) }));
+  const outstanding = <T extends { cents: number }>(rows: T[]) => rows.map(row => ({ ...row, shown: row.cents }));
 
   const byKind = new Map<Kind, number>();
   for (const row of current.rows) {
@@ -195,7 +196,12 @@ export function overviewOf(data: Ledger, date: string, choices: OverviewChoices)
 
   return {
     hasStand, delta, grouped, splitTotal, goals,
-    current: { ...current, rows: withShown(current.rows), liquidRows: withShown(current.liquidRows), directRows: withShown(current.directRows) },
+    current: {
+      ...current, rows: withShown(current.rows), liquidRows: withShown(current.liquidRows), directRows: withShown(current.directRows),
+      // The debt cards show the outstanding amount, so their rows do too.
+      debtRows: outstanding([...current.mortgageRows, ...current.otherDebtRows]),
+      mortgageRows: outstanding(current.mortgageRows), otherDebtRows: outstanding(current.otherDebtRows),
+    },
     note: data.notes.findLast(row => row.date <= date && row.date > boundary) ?? null,
     insights: hasStand && (month.contribution !== null || lifetime || marks) ? {
       month: { ...month, change: { contribution: versus(month.contribution, month.previous?.contribution), gain: versus(month.gain, month.previous?.gain) } },

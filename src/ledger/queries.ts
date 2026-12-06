@@ -47,10 +47,15 @@ export function snapshot(data: Ledger, date: string, selected?: string[]) {
   });
   const assets = rows.filter(row => !isDebt(row.kind)).reduce((sum, row) => sum + row.cents, 0);
   const debts = rows.filter(row => isDebt(row.kind)).reduce((sum, row) => sum + row.cents, 0);
+  // The debts split into the mortgage and all other debts, which add up to debts.
+  const mortgageRows = rows.filter(row => row.kind === 'mortgage');
+  const otherDebtRows = rows.filter(row => isDebt(row.kind) && row.kind !== 'mortgage');
+  const mortgage = mortgageRows.reduce((sum, row) => sum + row.cents, 0);
   const liquidRows = rows.filter(row => !isDebt(row.kind) && (row.availability ?? defaultAvailability(row.kind)) !== 'locked');
   const directRows = liquidRows.filter(row => (row.availability ?? defaultAvailability(row.kind)) === 'direct');
   return {
     rows, assets, debts, total: assets - debts, liquidRows, directRows,
+    mortgage, otherDebts: debts - mortgage, mortgageRows, otherDebtRows,
     liquid: liquidRows.reduce((sum, row) => sum + row.cents, 0),
     direct: directRows.reduce((sum, row) => sum + row.cents, 0),
   };
