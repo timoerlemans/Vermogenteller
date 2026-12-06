@@ -110,4 +110,3 @@ export async function sql({ db, userId }: Account, text: string) {
   }
   return { rows: kept, truncated: rows.length > kept.length };
 }
-

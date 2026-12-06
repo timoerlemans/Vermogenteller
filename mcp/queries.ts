@@ -6,6 +6,7 @@ import { findUserId, loadLedger, normalizeEmail } from '../worker/repository.ts'
 import type { Source } from './types/sources.ts';
 import type { Account } from './types/tools.ts';
 
+/** The account of the user with this email address; throws when there is no such user. */
 export async function openAccount(db: Source, email: string): Promise<Account> {
   const userId = await findUserId(db, email);
   if (!userId) { throw new Error('Er is geen gebruiker met e-mailadres ' + email + '.'); }
@@ -39,4 +40,3 @@ export async function performance(account: Account, through: string) {
   const data = await ledgerOf(account);
   return { months: monthlyReturns(data, through), periods: returns(data, through) };
 }
-

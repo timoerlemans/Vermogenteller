@@ -71,7 +71,7 @@ Laat de policy alleen de e-mailadressen toe die de app mogen gebruiken. Bij de e
 
 ## MCP-server
 
-`mcp/server.ts` is een MCP-server voor Claude en andere MCP-clients, met de alleen-lezen tools `administratie`, `schema`, `vermogen`, `rendement` en `sql`. Hij rekent met dezelfde functies als de app.
+`mcp/server.ts` is een MCP-server voor Claude en andere MCP-clients, met de leestools `administratie`, `schema`, `vermogen`, `rendement` en `sql`, en, als je dat aanzet, de schrijftool `standen_toevoegen` (zie onder). Hij rekent met dezelfde functies als de app.
 
 Hij leest alleen de administratie van het e-mailadres in `VERMOGENTELLER_EMAIL`. Ook de tool `sql` ziet alleen de rijen van die gebruiker; tabelnamen met een schema, zoals `main.assets`, worden geweigerd. De database haalt voor `sql` hoogstens 501 rijen op. Het antwoord bevat maximaal 500 rijen en 1 MB, en `truncated` geeft aan of er rijen zijn weggelaten. Elke bron breekt een query af die langer dan 10 seconden duurt of meer dan 5 MB oplevert. Bij de lokale D1 draait de query daarvoor in een apart proces.
 
