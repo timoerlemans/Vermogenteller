@@ -1,0 +1,28 @@
+// The test function of the browser tests: with COVERAGE=1 it records which JavaScript of the app each test runs in
+// Chromium, for the browser coverage report (e2e/coverageReport.ts). Every spec imports test and expect from here.
+import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { MCR } from 'monocart-coverage-reports';
+import { coverageOptions, measuring } from './coverageReport.ts';
+
+export const test = base.extend<{ coverage: void }>({
+  coverage: [async ({ page }, use) => {
+    if (!measuring) {
+      await use();
+      return;
+    }
+    // Before the first navigation, and kept across navigations and reloads within the test.
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    try {
+      await use();
+    } finally {
+      const entries = await page.coverage.stopJSCoverage();
+      // A test that only fetches files runs no script in the page, and MCR refuses an empty list.
+      if (entries.length) {
+        await MCR(coverageOptions).add(entries);
+      }
+    }
+  }, { auto: true }],
+});
+
+export { expect };
+export type { Page, Route };

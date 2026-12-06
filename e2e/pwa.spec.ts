@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './coverage.ts';
 import { savings, seed } from './ledger.ts';
 
 test.describe('als geïnstalleerde app', () => {

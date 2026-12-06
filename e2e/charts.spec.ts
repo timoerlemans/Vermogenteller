@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './coverage.ts';
 import { example } from '../src/example.ts';
 import { seed } from './ledger.ts';
 

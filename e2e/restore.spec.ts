@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './coverage.ts';
 import { writeFile } from 'node:fs/promises';
 import { csv } from '../src/backup/csv.ts';
 import { encrypt } from '../src/backup/crypto.ts';

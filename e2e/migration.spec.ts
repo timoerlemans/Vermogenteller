@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './coverage.ts';
 import { blank } from '../src/ledger/model.ts';
 import { savings } from './ledger.ts';
 

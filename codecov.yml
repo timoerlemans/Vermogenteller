@@ -1,0 +1,22 @@
+# The two coverage reports of CI (.github/workflows/ci.yml): Node (npm run test:coverage) and the browser
+# (npm run test:e2e:coverage). They measure different code, so they stay apart as flags.
+coverage:
+  status:
+    # No limits yet: first a baseline (docs/coverage.md), then thresholds that guard against regressions.
+    project: off
+    patch: off
+comment:
+  layout: "header, diff, flags, files"
+  require_changes: true
+flags:
+  node:
+    paths:
+      - src/
+      - worker/
+      - db/
+      - mcp/
+    carryforward: true
+  browser:
+    paths:
+      - src/
+    carryforward: true

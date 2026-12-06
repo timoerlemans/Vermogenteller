@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './coverage.ts';
 import { seed, savings, stored } from './ledger.ts';
 
 test('conceptnotities blijven per peildatum bewaard en alleen de gekozen datum wordt opgeslagen', async ({ page, request }) => {

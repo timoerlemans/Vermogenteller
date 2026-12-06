@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './coverage.ts';
 import { debts, seed } from './ledger.ts';
 
 /** The amount on the card with this title, in the section of key figures. */

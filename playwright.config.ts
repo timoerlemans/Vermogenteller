@@ -3,6 +3,9 @@ import { baseURL } from './e2e/env.ts';
 
 export default defineConfig({
   testDir: 'e2e',
+  // With COVERAGE=1 these clear and write the browser coverage report (e2e/coverageReport.ts); otherwise they do nothing.
+  globalSetup: './e2e/coverageSetup.ts',
+  globalTeardown: './e2e/coverageTeardown.ts',
   // All tests share the ledger of one local user, so they run one after the other.
   workers: 1,
   fullyParallel: false,
