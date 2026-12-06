@@ -6,8 +6,9 @@ import { example } from '../src/example.ts';
 import { seed, savings } from './ledger.ts';
 
 /**
- * The axe violations on the page, or inside the given element, as lines with the rule and the elements it flags, so a
- * failing test names both without opening a report.
+ * The axe violations on the page, or inside the given element, as lines with the rule, the element it flags and what
+ * axe found wrong there (such as the measured contrast), so a failing test names them without opening a report.
+ * A scan inside a modal dialog skips the page behind it, which the dialog makes inert.
  */
 async function violations(page: Page, include?: string) {
   let builder = new AxeBuilder({ page });
@@ -16,7 +17,7 @@ async function violations(page: Page, include?: string) {
   }
   const results = await builder.analyze();
   return results.violations.flatMap(violation => violation.nodes.map(node =>
-    `${violation.id} (${violation.impact}): ${violation.help} | ${node.target.join(' ')}`));
+    `${violation.id} (${violation.impact ?? 'onbekend'}): ${violation.help} | ${JSON.stringify(node.target)} | ${node.failureSummary ?? ''}`));
 }
 
 test('Bijwerken heeft geen axe-overtredingen, ook niet met een fout in een veld', async ({ page, request }) => {
@@ -32,7 +33,7 @@ test('Bijwerken heeft geen axe-overtredingen, ook niet met een fout in een veld'
   // A submit that finds an error moves the focus to the field with the error, which names it.
   await expect(balance).toBeFocused();
   await expect(balance).toHaveAttribute('aria-invalid', 'true');
-  await expect(balance).toHaveAccessibleDescription(/bedrag/i);
+  await expect(balance).toHaveAccessibleDescription(/Vul een bedrag in, bijvoorbeeld 1\.250,50\./);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -45,12 +46,13 @@ test('de hersteldialoog heeft geen axe-overtredingen en houdt de focus bij de fo
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Back-up herstellen' });
   await expect(dialog.getByLabel('Back-upwachtwoord')).toBeVisible();
-  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Sluiten' })).toBeFocused();
   expect(await violations(page, 'dialog')).toEqual([]);
 
   // Checking without a file puts the focus on the file field.
   await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
   await expect(dialog.getByLabel('Back-upbestand')).toBeFocused();
+  await expect(dialog.getByLabel('Back-upbestand')).toHaveAccessibleDescription(/Kies een back-upbestand\./);
   // A wrong password is an error of the password field, which then takes the focus.
   await dialog.getByLabel('Back-upbestand').setInputFiles(file);
   await dialog.getByLabel('Back-upwachtwoord').fill('fout-wachtwoord');
@@ -58,6 +60,15 @@ test('de hersteldialoog heeft geen axe-overtredingen en houdt de focus bij de fo
   const password = dialog.getByLabel('Back-upwachtwoord');
   await expect(password).toBeFocused();
   await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await expect(password).toHaveAccessibleDescription(/De back-up gaat niet open met dit wachtwoord\./);
+  expect(await violations(page, 'dialog')).toEqual([]);
+
+  // The comparison with the current ledger, the step before anything is replaced.
+  await password.fill('fictief-wachtwoord-123');
+  await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
+  await expect(dialog.getByRole('button', { name: 'Herstel bevestigen' })).toBeVisible();
+  // The list of changes scrolls, so it is a named region that a keyboard can focus.
+  await expect(dialog.getByRole('region', { name: 'Wijzigingen' })).toHaveAttribute('tabindex', '0');
   expect(await violations(page, 'dialog')).toEqual([]);
 
   // Escape closes the dialog and gives the focus back to the button that opened it.

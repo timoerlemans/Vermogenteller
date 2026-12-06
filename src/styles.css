@@ -250,8 +250,9 @@ dialog::backdrop { background: #26183978; }
 .error { background: #fff0f1; color: #9c3044 !important; padding: 10px 12px; border-radius: 8px; margin-top: 5px; font-size: .85rem; }
 .restore-backup { padding: 12px 14px; border: 1px solid #e3dcef; border-radius: 9px; }
 .restore-backup h3 { margin: 0 0 8px; }
-.restore-diff { font-size: .84rem; padding: 8px 8px 8px 25px; max-height: 215px; overflow: auto; border-radius: 9px; background: #f7f4fa; }
-.restore-diff li { padding: 3px 0; overflow-wrap: anywhere; }
+.scroll-list { font-size: .84rem; padding: 8px; max-height: 215px; overflow: auto; border-radius: 9px; background: #f7f4fa; }
+.scroll-list ul { margin: 0; padding-left: 17px; }
+.scroll-list li { padding: 3px 0; overflow-wrap: anywhere; }
 .backup-form { margin-top: 10px; }
 /* Fixed, so the always present region is no grid item of .shell; z-index keeps the toast above the mobile navigation. */
 .toast-region { position: fixed; z-index: 3; }
