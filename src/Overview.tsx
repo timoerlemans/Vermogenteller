@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
 import { dateLabel, euros, kinds, signed, wholeEuros, type Ledger } from './ledger.ts';
-import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type Overview as OverviewView, type OverviewRange } from './overviewData.ts';
+import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewModel, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
 
@@ -82,7 +82,7 @@ function dateRows<T extends { date: string }>(points: readonly T[], cents: (poin
   });
 }
 
-function Breakdown({ rows }: { rows: OverviewView['current']['rows'] }) {
+function Breakdown({ rows }: { rows: OverviewModel['current']['rows'] }) {
   return <details className="balance-details"><summary>Meetellende posten ({rows.length})</summary>
     {rows.length > 0 && <ul className="holdings">{rows.map(row =>
       <li key={row.id}><span>{row.name}</span><b>{euros(row.shown)}</b></li>
@@ -90,7 +90,7 @@ function Breakdown({ rows }: { rows: OverviewView['current']['rows'] }) {
   </details>;
 }
 
-function Insights({ insights: { month, lifetime, milestones: marks } }: { insights: NonNullable<OverviewView['insights']> }) {
+function Insights({ insights: { month, lifetime, milestones: marks } }: { insights: NonNullable<OverviewModel['insights']> }) {
   const label = (value: string) => monthYear.format(new Date(value + '-01'));
   return <section className="insight-grid" aria-label="Voortgang">
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
@@ -298,7 +298,11 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         {contributions.monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={contributions.monthly} margin={{ right: 12 }}>
             {grid}{xAxis()}{yAxis}
-            <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? monthYear.format(new Date(payload[0].payload.month + '-01')) : ''} />
+            <Tooltip formatter={chartTip} labelFormatter={label => {
+              // A month without amounts has no payload, so the month is looked up by its axis label, which is unique within a period.
+              const month = contributions.monthly.find(row => row.label === label)?.month;
+              return month ? monthYear.format(new Date(month + '-01')) : String(label);
+            }} />
             <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart></ResponsiveContainer>

@@ -116,6 +116,8 @@ export function overviewOf(data: Ledger, date: string, choices: OverviewChoices)
   const boundary = previousMonth(date);
   const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary);
   const delta = hasComparison ? current.total - at(boundary).total : null;
+  // Lists of balances carry shown, the amount with the sign the page shows; chart points stay positive, since a debt
+  // chart plots the outstanding amount and its change, and netChange keeps its own rule for what counts as an improvement.
   const withShown = <T extends { kind: Kind; cents: number }>(rows: T[]) => rows.map(row => ({ ...row, shown: shownCents(row.kind, row.cents) }));
 
   const byKind = new Map<Kind, number>();
@@ -206,7 +208,7 @@ export function overviewOf(data: Ledger, date: string, choices: OverviewChoices)
   };
 }
 
-export type Overview = ReturnType<typeof overviewOf>;
+export type OverviewModel = ReturnType<typeof overviewOf>;
 
 const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null;
 

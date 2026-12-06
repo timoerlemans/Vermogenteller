@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, shownCents, snapshot, validate, type Ledger } from '../src/ledger.ts';
-import { chartLabel, chartSeriesOf, debtSeriesOf, lastCompleteMonthEnd, milestones, monthStatement, overviewOf, rangeOf, lastCompleteMonth, type DebtSeries, type Overview, type OverviewRange } from '../src/overviewData.ts';
+import { chartLabel, chartSeriesOf, debtSeriesOf, lastCompleteMonthEnd, milestones, monthStatement, overviewOf, rangeOf, lastCompleteMonth, type DebtSeries, type OverviewModel, type OverviewRange } from '../src/overviewData.ts';
 
 function overview(data: Ledger, date: string, range: OverviewRange, trendAssetId = '', debtRange?: OverviewRange, debtSeries?: DebtSeries) {
   return overviewOf(data, date, { range, debtRange, trendAssetId, debtSeries });
 }
 
 /** The monthly contribution chart without its axis labels, which have a test of their own. */
-function months(view: Overview) {
+function months(view: OverviewModel) {
   return view.contributions!.monthly.map(({ month, contribution, gain }) => ({ month, contribution, gain }));
 }
 
 /** The debt chart points without their axis labels. */
-function debtPoints(view: Overview) {
+function debtPoints(view: OverviewModel) {
   return view.debt!.points.map(({ date, debt, loans, mortgage }) => ({ date, debt, loans, mortgage }));
 }
 
@@ -401,4 +401,46 @@ test('de inzichten ontbreken zonder stand en vergelijken de maand met de maand e
 test('zonder beleggingen of inleg ontbreken de inleggrafiek en de perioden', () => {
   const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
   assert.equal(overview(cash, '2026-01-31', 3).contributions, null);
+});
+
+test('de inzichten vergelijken inleg en rendement met de maand ervoor en geven de mijlpaalbalk', () => {
+  const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2025-12-31', 1_000_000);
+  const january = applyRound(start, '2026-01-31', [{ assetId: 'fund', cents: 1_100_000, contribution: 50_000 }]);
+  const data = applyRound(january, '2026-02-28', [{ assetId: 'fund', cents: 1_180_000, contribution: 20_000 }]);
+  const insights = overview(data, '2026-03-05', 3).insights!;
+  assert.deepEqual(insights.month.change, { contribution: -30_000, gain: 10_000 });
+  assert.equal(insights.milestones?.next.pct, 18);
+  assert.equal(insights.milestones?.bar, 18);
+});
+
+test('zonder inleg, rendement of mijlpalen ontbreken de inzichten, ook met een stand', () => {
+  const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
+  cash.preferences.milestoneStep = 0;
+  const view = overview(cash, '2026-01-31', 3);
+  assert.equal(view.hasStand, true);
+  assert.equal(view.insights, null);
+});
+
+test('liquide en direct beschikbare posten hebben ook hun getoonde bedrag', () => {
+  const data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
+  const { current } = overview(data, '2026-01-31', 3);
+  assert.deepEqual(current.liquidRows.map(row => row.shown), [5_000]);
+  assert.deepEqual(current.directRows.map(row => row.shown), [5_000]);
+});
+
+test('inleg op een spaarrekening toont de inlegperioden ook zonder beleggingen', () => {
+  const start = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
+  const data = applyRound(start, '2026-01-31', [{ assetId: 'cash', cents: 6_000, contribution: 1_000 }]);
+  assert.equal(overview(data, '2026-01-31', 3).contributions?.periods.length, 1);
+});
+
+test('de mijlpalen gebruiken de momentopnamen die het overzicht al heeft berekend', () => {
+  const data = investmentHistory();
+  const asked: string[] = [];
+  const marks = milestones(data, '2026-01-31', date => {
+    asked.push(date);
+    return snapshot(data, date);
+  });
+  assert.deepEqual(marks, milestones(data, '2026-01-31'));
+  assert.deepEqual(asked, ['2024-01-31', '2024-02-29', '2025-02-28', '2025-12-31', '2026-01-31']);
 });
