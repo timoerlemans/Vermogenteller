@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { encrypt } from '../src/backup.ts';
 import { example } from '../src/example.ts';
-import { seed, savings } from './ledger.ts';
+import { debts, seed, savings } from './ledger.ts';
 
 /**
  * The axe violations on the page, or inside the given element, as lines with the rule, the element it flags and what
@@ -19,6 +19,14 @@ async function violations(page: Page, include?: string) {
   return results.violations.flatMap(violation => violation.nodes.map(node =>
     `${violation.id} (${violation.impact ?? 'onbekend'}): ${violation.help} | ${JSON.stringify(node.target)} | ${node.failureSummary ?? ''}`));
 }
+
+test('de kernbedragen van het overzicht, met de schuldenkaarten, hebben geen axe-overtredingen', async ({ page, request }) => {
+  await seed(request, debts(true));
+  await page.goto('/#overzicht');
+  const figures = page.getByRole('region', { name: 'Vermogen in cijfers' });
+  await expect(figures.getByText('Totale schulden')).toBeVisible();
+  expect(await violations(page, '.summary-grid')).toEqual([]);
+});
 
 test('Bijwerken heeft geen axe-overtredingen, ook niet met een fout in een veld', async ({ page, request }) => {
   await seed(request, savings());
