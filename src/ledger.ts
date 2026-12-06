@@ -29,7 +29,7 @@ export type Asset = { id: string; name: string; kind: Kind; availability?: Avail
 export type Measurement = { assetId: string; date: string; cents: number };
 export type Contribution = { assetId: string; from: string; to: string; cents: number };
 export type Goal = { id: string; name: string; cents: number; assetIds: string[] };
-export type Note = { date: string; text: string };
+type Note = { date: string; text: string };
 export type Preferences = {
   rhythm: 'month' | 'week'; chart: 'line' | 'bar'; goals: Goal[]; includeDebtReturn: boolean; milestoneStep: number;
 };
@@ -208,7 +208,7 @@ export function nextMeasurement(date: string, rhythm: Preferences['rhythm']) {
   return start.toISOString().slice(0, 10);
 }
 
-export const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
+const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 export function euros(cents: number) { return money.format(cents / 100); }
 /** A round amount without cents, such as a goal or a milestone: € 250.000; an amount with cents keeps them. */
 export function wholeEuros(cents: number) { return euros(cents).replace(/,00$/, ''); }
@@ -340,7 +340,7 @@ export function changeCategory(data: Ledger, assetId: string, kind: Kind, availa
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
 }
 
-export function isColor(value: unknown): value is string {
+function isColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 }
 

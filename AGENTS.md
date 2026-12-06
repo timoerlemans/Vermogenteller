@@ -16,6 +16,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
 - `npm run test:e2e` runs the Playwright browser tests in `e2e/` against the built app, the Worker, and a fresh local D1 in `.wrangler/e2e` on 127.0.0.1:8788 (`npx playwright install chromium` once first).
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
+- `npm run knip` reports unused files, exports, and dependencies across the app, the Worker, the MCP server, scripts, and tests; export only what another file imports.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run audit` checks `package-lock.json` against the npm advisory database, with the thresholds and exceptions described in SECURITY.md.
 - `npm run bench:overview` times the Overview calculations on fictional ledgers with weekly balances (up to 20 posts × 260 weeks); run it before and after changes to `src/ledger.ts` or `src/overviewData.ts` that touch histories or returns.
@@ -28,7 +29,7 @@ Use two-space indentation and single quotes. End every statement with a semicolo
 
 ## Testing
 
-Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test`, `npm run lint`, and `npm run build` before submitting code changes.
+Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test`, `npm run lint`, `npm run knip`, and `npm run build` before submitting code changes.
 
 ## Commits and Pull Requests
 

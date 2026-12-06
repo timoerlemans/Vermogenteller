@@ -1,6 +1,6 @@
 import { activeOn, history, isDebt, kinds, lifetimeReturn, monthlyReturns, netChange, previousMonth, returns, shownCents, snapshot, type Kind, type Ledger } from './ledger.ts';
 
-export const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
+const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
 /** Reads a stored chart period back, falling back to the given period for anything unknown. */
 export function rangeOf(value: string | null, fallback: OverviewRange): OverviewRange {

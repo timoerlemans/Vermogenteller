@@ -13,7 +13,7 @@ const amount = (cents: number | null, sign = false) => cents === null ? '–' : 
 const tone = (cents: number | null) => cents === null || cents === 0 ? ink : cents < 0 ? negative : positive;
 
 /** Draws the monthly overview on a canvas and offers it as a PNG download. */
-export function drawStatement(statement: MonthStatement, scale = 2) {
+function drawStatement(statement: MonthStatement, scale = 2) {
   const columns = [{ title: 'Post', width: 250 }, { title: 'Saldo', width: 140 }, { title: 'Verschil', width: 140 },
     { title: 'Inleg', width: 140 }, { title: 'Rendement', width: 140 }];
   const pad = 36;

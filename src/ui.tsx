@@ -262,7 +262,7 @@ export function InputField({ label, error, onValue, ...props }: Omit<InputHTMLAt
 }
 
 /** Joins the ids of an element's own description and of its error. */
-export function describedBy(...ids: (string | undefined)[]) {
+function describedBy(...ids: (string | undefined)[]) {
   return ids.filter(Boolean).join(' ') || undefined;
 }
 

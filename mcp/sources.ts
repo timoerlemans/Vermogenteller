@@ -13,8 +13,8 @@ import type { Database, Statement } from '../worker/repository.ts';
 export type Source = Database & { query(sql: string): Promise<Record<string, unknown>[]> };
 
 /** How long a query of the sql tool may run, and how many bytes its result may take on the way to the MCP server. */
-export type QueryLimits = { timeoutMs: number; maxBytes: number };
-export const queryLimits: QueryLimits = { timeoutMs: 10_000, maxBytes: 5_000_000 };
+type QueryLimits = { timeoutMs: number; maxBytes: number };
+const queryLimits: QueryLimits = { timeoutMs: 10_000, maxBytes: 5_000_000 };
 
 const tooSlow = ({ timeoutMs }: QueryLimits) => new Error('De query duurde langer dan '
   + (timeoutMs % 1000 ? timeoutMs + ' milliseconden' : timeoutMs === 1000 ? '1 seconde' : timeoutMs / 1000 + ' seconden')
