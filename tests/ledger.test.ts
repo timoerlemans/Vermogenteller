@@ -10,7 +10,8 @@ import { addAsset, applyRound, changeCategory, closeAsset, moveMeasurement, setN
 import { planMeasurements } from '../src/balances.ts';
 import { snapshot, history, noteOn } from '../src/ledger/queries.ts';
 import { returns, monthlyReturns } from '../src/ledger/returns.ts';
-import { LedgerError, validate } from '../src/ledger/validate.ts';
+import { check, validate } from '../src/ledger/validate.ts';
+import type { LedgerViolation } from '../src/types/problems.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
 import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 import { changes } from '../src/restore.ts';
@@ -93,9 +94,9 @@ test('een doel van nul euro kan worden hersteld als alleen schulden en hypotheke
   const password = 'een eigen back-upwachtwoord';
   assert.deepEqual((await decrypt(await encrypt(data, password), password)).preferences.goals, [goal]);
   for (const assetIds of [[], ['cash'], ['cash', 'debt'], ['debt', 'onbekend']]) {
-    assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, assetIds }] } }), /ongeldig/);
+    assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, assetIds }] } }), /invalidLedger/);
   }
-  assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, cents: -1 }] } }), /ongeldig/);
+  assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, cents: -1 }] } }), /invalidLedger/);
 });
 
 test('een meetellende schuld kan niet worden omgezet naar een bezitting zolang het nuldoel bestaat', () => {
@@ -109,7 +110,7 @@ test('spaardoelen met dubbele sleutels of ongeldige posten worden geweigerd', ()
   const data = fixture();
   const goal = { id: 'buffer', name: 'Buffer', cents: 800_000, assetIds: ['cash'] };
   for (const goals of [[goal, { ...goal }], [{ ...goal, assetIds: ['onbekend'] }]]) {
-    assert.throws(() => validate({ ...data, preferences: { rhythm: 'month', chart: 'line', goals } }), /ongeldig/);
+    assert.throws(() => validate({ ...data, preferences: { rhythm: 'month', chart: 'line', goals } }), /invalidLedger/);
   }
 });
 
@@ -159,7 +160,7 @@ test('de categorie hypotheek blijft behouden bij herstel van een back-up', async
 
   assert.deepEqual(restored, data);
   assert.match(csv(restored), /"Woninglening";"Hypotheek"/);
-  assert.throws(() => validate({ ...data, measurements: [{ ...data.measurements[0], cents: -1 }] }), /ongeldig/);
+  assert.throws(() => validate({ ...data, measurements: [{ ...data.measurements[0], cents: -1 }] }), /invalidLedger/);
 });
 
 test('een categoriewijziging behoudt metingen en past de berekening op eerdere peildata aan', () => {
@@ -267,33 +268,26 @@ test('sluiten weigert een datum vóór de laatste stand, de post als eigen tegen
 
 test('validate weigert een ongeldige beschikbaarheid, stand of inlegperiode en noemt de plaats', () => {
   const data = unwrap(applyRound(fixture(), '2026-02-28', [{ assetId: 'fund', cents: 560_000, contribution: 50_000 }]));
-  const rejects = (value: unknown, reason: RegExp, place: { list: string; index?: number }) => {
-    assert.throws(() => validate(value), (error: unknown) => {
-      assert.ok(error instanceof LedgerError);
-      assert.match(error.reason, reason);
-      assert.deepEqual(error.place, place);
-      return true;
-    });
-  };
+  const rejects = (value: unknown, error: LedgerViolation) => { assert.deepEqual(check(value), { ok: false, error }); };
   const asset = (index: number, change: object) => ({ ...data, assets: data.assets.map((row, at) => at === index ? { ...row, ...change } : row) });
-  rejects(asset(0, { availability: 'morgen' }), /^„Sparen” heeft een ongeldige beschikbaarheid$/, { list: 'assets', index: 0 });
-  rejects(asset(0, { availability: 1 }), /ongeldige beschikbaarheid$/, { list: 'assets', index: 0 });
+  rejects(asset(0, { availability: 'morgen' }), { rule: 'assetAvailability', asset: { name: 'Sparen' }, place: { list: 'assets', index: 0 } });
+  rejects(asset(0, { availability: 1 }), { rule: 'assetAvailability', asset: { name: 'Sparen' }, place: { list: 'assets', index: 0 } });
   // A debt has no availability, not even a valid one.
-  rejects(asset(2, { availability: 'direct' }), /^„Hypotheek” heeft een ongeldige beschikbaarheid$/, { list: 'assets', index: 2 });
+  rejects(asset(2, { availability: 'direct' }), { rule: 'assetAvailability', asset: { name: 'Hypotheek' }, place: { list: 'assets', index: 2 } });
 
   const measurement = (change: object) => ({ ...data, measurements: data.measurements.map((row, at) => at === 1 ? { ...row, ...change } : row) });
-  const stand = /^stand 2 heeft geen geldige post, datum of bedrag$/;
-  rejects(measurement({ date: '2026-02-30' }), stand, { list: 'measurements', index: 1 });
-  rejects(measurement({ date: '28-02-2026' }), stand, { list: 'measurements', index: 1 });
-  rejects(measurement({ cents: 1.5 }), stand, { list: 'measurements', index: 1 });
-  rejects(measurement({ cents: '100' }), stand, { list: 'measurements', index: 1 });
+  const stand = { rule: 'measurementInvalid', number: 2, place: { list: 'measurements', index: 1 } } as const;
+  rejects(measurement({ date: '2026-02-30' }), stand);
+  rejects(measurement({ date: '28-02-2026' }), stand);
+  rejects(measurement({ cents: 1.5 }), stand);
+  rejects(measurement({ cents: '100' }), stand);
 
   const period = data.contributions[0];
   const contribution = (change: object) => ({ ...data, contributions: [{ ...period, ...change }] });
-  const inleg = /^inlegperiode 1 heeft geen geldige post, datums of bedrag$/;
-  rejects(contribution({ from: period.to }), inleg, { list: 'contributions', index: 0 });
-  rejects(contribution({ from: period.to, to: period.from }), inleg, { list: 'contributions', index: 0 });
-  rejects(contribution({ to: '2026-13-01' }), inleg, { list: 'contributions', index: 0 });
+  const inleg = { rule: 'contributionInvalid', number: 1, place: { list: 'contributions', index: 0 } } as const;
+  rejects(contribution({ from: period.to }), inleg);
+  rejects(contribution({ from: period.to, to: period.from }), inleg);
+  rejects(contribution({ to: '2026-13-01' }), inleg);
   // The data is valid without the change.
   assert.deepEqual(validate(structuredClone(data)), data);
 });
@@ -405,7 +399,7 @@ test('een oud bestand zonder notities of schuldrentevoorkeur wordt nog ingelezen
   const restored = validate({ ...rest, preferences });
   assert.deepEqual(restored.notes, []);
   assert.equal(restored.preferences.includeDebtReturn, true);
-  assert.throws(() => validate({ ...rest, preferences, notes: [{ date: '2026-01-31', text: '' }] }), /ongeldig/);
+  assert.throws(() => validate({ ...rest, preferences, notes: [{ date: '2026-01-31', text: '' }] }), /invalidLedger/);
 });
 
 test('een notitie per peildatum blijft bewaard in een versleutelde back-up', async () => {
@@ -440,7 +434,7 @@ test('een grote administratie valideert binnen redelijke tijd', () => {
   assert.equal(valid.preferences.goals.length, 2_000);
   // The quadratic note check alone took seconds for this many notes.
   assert.ok(elapsed < 1_000, 'validatie duurde ' + Math.round(elapsed) + ' ms');
-  assert.throws(() => validate({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), /ongeldig/);
+  assert.throws(() => validate({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), /invalidLedger/);
 });
 
 test('een reeks historische standen voor één post wordt in één keer opgeslagen', () => {

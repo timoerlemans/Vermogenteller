@@ -229,7 +229,7 @@ test('een mijlpaalstap van 0 zet mijlpalen uit', () => {
 test('een oude administratie krijgt de standaardmijlpaalstap', () => {
   const { milestoneStep: _step, ...preferences } = blank().preferences;
   assert.equal(validate({ ...blank(), preferences }).preferences.milestoneStep, 1_000_000);
-  assert.throws(() => validate({ ...blank(), preferences: { ...preferences, milestoneStep: 123 } }), /ongeldig/);
+  assert.throws(() => validate({ ...blank(), preferences: { ...preferences, milestoneStep: 123 } }), /invalidLedger/);
 });
 
 test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur', () => {

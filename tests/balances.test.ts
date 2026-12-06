@@ -5,6 +5,7 @@ import { proposeBalances, proposeBalanceText, saveBalances } from '../src/balanc
 import { blank } from '../src/ledger/model.ts';
 import { addAsset } from '../src/ledger/operations.ts';
 import { history } from '../src/ledger/queries.ts';
+import { errorMessage } from '../src/messages.ts';
 
 const now = '2026-12-01';
 
@@ -61,7 +62,7 @@ test('opslaan weigert een geldige nieuwe stand als een andere post een dubbele m
   const proposal = proposeBalances(invalidLedger, 'cash', [{ date: '2026-02-28', cents: 1_050_000 }], false, now);
   assert.equal(proposal.applied, 1);
   assert.deepEqual(proposal.errors, []);
-  assert.throws(() => saveBalances(proposal), /administratie.*ongeldig/);
+  assert.throws(() => saveBalances(proposal), (error: unknown) => /administratie.*ongeldig.*twee standen/.test(errorMessage(error)));
 });
 
 test('geplakte regels houden hun regelnummer en tellen leesfouten als ongeldig', () => {

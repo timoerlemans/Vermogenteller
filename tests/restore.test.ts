@@ -4,7 +4,8 @@ import { unwrap } from '../src/domain/result.ts';
 import { csv, encrypt } from '../src/backup.ts';
 import { blank } from '../src/ledger/model.ts';
 import { setNote } from '../src/ledger/operations.ts';
-import { LedgerError, validate } from '../src/ledger/validate.ts';
+import { check, validate } from '../src/ledger/validate.ts';
+import { errorMessage } from '../src/messages.ts';
 import { parseCsv, prepare, readSource } from '../src/restore.ts';
 import { sample } from './fixtures.ts';
 
@@ -54,24 +55,26 @@ test('een tegenstrijdige CSV noemt de regel en de reden', () => {
   assert.throws(() => parseCsv(gap, blank()), /^Error: Regel 2: de inleg van „Fonds” van 2026-01-31 tot 2026-02-28 begint of eindigt niet op een stand\.$/);
 });
 
-test('validate noemt de reden en de plaats van een regel die niet klopt', () => {
+test('validate noemt de regel en de plaats van een rij die niet klopt', () => {
   const data = sample();
-  const check = (value: unknown) => {
-    try { validate(value); } catch (error) { assert.ok(error instanceof LedgerError); return [error.reason, error.place]; }
-    assert.fail('geaccepteerd');
+  const refused = (value: unknown) => {
+    const result = check(value);
+    return result.ok ? assert.fail('geaccepteerd') : result.error;
   };
-  assert.deepEqual(check({ ...data, assets: [...data.assets, { ...data.assets[0] }] }),
-    ['„Spaarrekening” heeft dezelfde sleutel als een eerdere post', { list: 'assets', index: 3 }]);
-  assert.deepEqual(check({ ...data, measurements: [...data.measurements, { assetId: 'loan', date: '2026-04-30', cents: -1 }] }),
-    ['„=Studieschuld” heeft een negatieve schuld op 2026-04-30', { list: 'measurements', index: data.measurements.length }]);
-  assert.deepEqual(check({ ...data, measurements: data.measurements.filter(row => row.assetId !== 'fund' || row.date !== '2026-03-31') }),
-    ['„Fonds; "groei"” is gesloten op 2026-03-31, maar heeft daar geen stand van € 0', { list: 'assets', index: 2 }]);
+  assert.deepEqual(refused({ ...data, assets: [...data.assets, { ...data.assets[0] }] }),
+    { rule: 'assetDuplicateId', asset: { name: 'Spaarrekening' }, place: { list: 'assets', index: 3 } });
+  assert.deepEqual(refused({ ...data, measurements: [...data.measurements, { assetId: 'loan', date: '2026-04-30', cents: -1 }] }),
+    { rule: 'measurementNegativeDebt', asset: '=Studieschuld', date: '2026-04-30', place: { list: 'measurements', index: data.measurements.length } });
+  const closed = { rule: 'closedWithoutZero', asset: 'Fonds; "groei"', closedOn: '2026-03-31' } as const;
+  assert.deepEqual(refused({ ...data, measurements: data.measurements.filter(row => row.assetId !== 'fund' || row.date !== '2026-03-31') }),
+    { ...closed, place: { list: 'assets', index: 2 } });
   const open = data.measurements.findIndex(row => row.assetId === 'fund' && row.date === '2026-03-31');
-  assert.deepEqual(check({ ...data, measurements: data.measurements.map((row, index) => index === open ? { ...row, cents: 500 } : row) }),
-    ['„Fonds; "groei"” is gesloten op 2026-03-31, maar heeft daar geen stand van € 0', { list: 'measurements', index: open }]);
-  assert.deepEqual(check({ ...data, preferences: { ...data.preferences, goals: [{ ...data.preferences.goals[0], cents: -5 }] } }),
-    ['spaardoel „Buffer” heeft een ongeldig doelbedrag', { list: 'goals', index: 0 }]);
-  assert.match(new LedgerError('iets', undefined).message, /^De administratie in dit bestand is ongeldig: iets\.$/);
+  assert.deepEqual(refused({ ...data, measurements: data.measurements.map((row, index) => index === open ? { ...row, cents: 500 } : row) }),
+    { ...closed, place: { list: 'measurements', index: open } });
+  assert.deepEqual(refused({ ...data, preferences: { ...data.preferences, goals: [{ ...data.preferences.goals[0], cents: -5 }] } }),
+    { rule: 'goalAmount', goal: { name: 'Buffer' }, place: { list: 'goals', index: 0 } });
+  assert.throws(() => validate({ ...data, notes: 'geen lijst' }),
+    (error: unknown) => errorMessage(error) === 'De administratie in dit bestand is ongeldig: de notities zijn geen lijst.');
 });
 
 test('regelnummers kloppen met lege regels, LF-regeleinden en een cel over meerdere regels', () => {

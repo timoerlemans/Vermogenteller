@@ -37,7 +37,7 @@ test('hernoemen en een kleur kiezen werkt, een lege naam of ongeldige kleur niet
 test('een ongeldige kleur maakt het bestand ongeldig', () => {
   const data = fixture();
   const broken = { ...data, assets: data.assets.map(row => row.id === 'cash' ? { ...row, color: 'red' } : row) };
-  assert.throws(() => validate(broken), /ongeldig/);
+  assert.throws(() => validate(broken), /invalidLedger/);
 });
 
 test('verplaatsen blijft binnen bezittingen of schulden', () => {
