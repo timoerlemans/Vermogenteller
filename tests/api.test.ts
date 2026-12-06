@@ -102,7 +102,15 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
   twice.measurements.push({ ...twice.measurements[0] });
   const duplicate = await api(request('PUT', jwt, { ledger, expected: 1, data: twice }), settings, keys);
   assert.match((await duplicate.json()).error, /heeft twee standen op \d{4}-\d{2}-\d{2}\.$/);
-  assert.equal((await api(request('PUT', jwt, { ledger, data: blank() }), settings, keys)).status, 400);
+  for (const expected of [undefined, -1, 1.5, '1', 2 ** 53]) {
+    const refused = await api(request('PUT', jwt, { ledger, expected, data: blank() }), settings, keys);
+    assert.deepEqual([refused.status, (await refused.json()).error], [400, 'De revisie van de administratie ontbreekt.']);
+  }
+  // A body that is no object is a page from before ledger ids, and the save without a ledger is a broken ledger.
+  assert.deepEqual(await (await api(request('PUT', jwt, null), settings, keys)).json(), { error: (await (await api(request('PUT', jwt, {}), settings, keys)).json()).error, reason: 'account' });
+  const missing = await api(request('PUT', jwt, { ledger, expected: 1 }), settings, keys);
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /^De administratie is ongeldig en is niet opgeslagen: /);
   assert.equal((await api(new Request('https://geld.example.nl/api/ledger', { method: 'PUT', body: '{', headers: { 'Cf-Access-Jwt-Assertion': jwt } }), settings, keys)).status, 400);
   assert.equal((await api(request('PUT', jwt, { ledger, expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413);
   const multibyte = JSON.stringify({ ledger, expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: '€'.repeat(400_000) }] } });
