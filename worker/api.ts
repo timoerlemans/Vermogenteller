@@ -6,6 +6,8 @@ import { ConflictError, loadLedger, saveLedger, userId, type Database } from './
 export type ApiEnv = AuthEnv & { DB: Database };
 
 const maxBody = 1_000_000;
+// A page from before ledger ids existed sends none, and only a reload brings the current one.
+const outdatedPage = 'Deze pagina is verouderd. Er is niets opgeslagen. Vernieuw de pagina en voer je wijziging opnieuw in.';
 const accountChanged = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';
 
 /** Security headers for API responses; the static app gets its headers from public/_headers. */
@@ -48,7 +50,7 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }
   const { expected, data, ledger: target } = (body ?? {}) as { expected?: unknown; data?: unknown; ledger?: unknown };
   // Checked before anything else about the save, since a revision only means something within one ledger.
-  if (target !== user) { return json({ error: accountChanged, reason: 'account' }, 409); }
+  if (target !== user) { return json({ error: target === undefined ? outdatedPage : accountChanged, reason: 'account' }, 409); }
   if (!Number.isSafeInteger(expected) || (expected as number) < 0) { return failure(400, 'De revisie van de administratie ontbreekt.'); }
   let ledger;
   try { ledger = validate(data); } catch { return failure(400, 'De administratie is ongeldig en is niet opgeslagen.'); }

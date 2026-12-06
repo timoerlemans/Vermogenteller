@@ -37,6 +37,7 @@ export type LedgerSession = ReturnType<typeof createLedgerSession>;
 const conflict = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd. De nieuwste versie is geladen en je invoer staat er nog: controleer die en sla opnieuw op.';
 const outdated = 'Je administratie is net bijgewerkt terwijl je dit invulde. Je invoer staat er nog: controleer die en sla opnieuw op.';
 const otherAccount = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';
+const notLoaded = 'Je administratie is nog niet geladen. Er is niets opgeslagen.';
 const conflictNotReloaded = 'Je administratie is intussen op een ander apparaat of in een ander venster gewijzigd, maar de nieuwste versie kon niet worden geladen. Je invoer staat er nog: probeer het zo opnieuw.';
 
 /**
@@ -129,6 +130,11 @@ export function createLedgerSession(store: LedgerStore) {
     if (ended) {
       refuse(new AccountChangedError(otherAccount));
     }
+    if (ledger === null) {
+      // Without a loaded ledger there is no revision to save on, and no ledger the save is meant for.
+      finish(false);
+      throw new Error(notLoaded);
+    }
     if (base !== null && base !== state.stored.revision) {
       // The caller built this ledger from a version that an earlier save in this browser has replaced since.
       finish(false);
@@ -136,7 +142,7 @@ export function createLedgerSession(store: LedgerStore) {
     }
     for (let tries = 1; ; tries += 1) {
       try {
-        const stored = await store.store(state.stored.revision, typeof change === 'function' ? change(state.stored.data) : change, ledger ?? '');
+        const stored = await store.store(state.stored.revision, typeof change === 'function' ? change(state.stored.data) : change, ledger);
         finish(true, { stored });
         return stored;
       } catch (failure) {
@@ -148,20 +154,17 @@ export function createLedgerSession(store: LedgerStore) {
           throw failure;
         }
       }
-      let latest: Stored;
+      let loaded: Loaded;
       try {
-        const loaded = await store.load();
-        if (loaded.ledger !== ledger) {
-          refuse(new AccountChangedError(otherAccount));
-        }
-        latest = { revision: loaded.revision, data: loaded.data };
-      } catch (failure) {
-        if (failure instanceof AccountChangedError) {
-          throw failure;
-        }
+        loaded = await store.load();
+      } catch {
         finish(false);
         throw new Error(conflictNotReloaded);
       }
+      if (loaded.ledger !== ledger) {
+        refuse(new AccountChangedError(otherAccount));
+      }
+      const latest: Stored = { revision: loaded.revision, data: loaded.data };
       // A function applies to the newest version just as well, so it is tried once more; a whole ledger is not.
       if (base === null && tries < 2) {
         set(newer(latest));

@@ -118,20 +118,24 @@ test('een opslag voor de administratie van een ander account wordt geweigerd, oo
   const bobLedger = await ledgerOf(settings, bob);
   assert.notEqual(annLedger, bobLedger);
   await api(request('PUT', ann, { ledger: annLedger, expected: 0, data: sample() }), settings, keys);
+  await api(request('PUT', bob, { ledger: bobLedger, expected: 0, data: blank() }), settings, keys);
 
-  // A tab that loaded Ann's ledger is logged in as Bob now. Both ledgers at revision 0 for Bob, and at different revisions.
-  for (const expected of [0, 1]) {
+  // A tab that loaded Ann's ledger is logged in as Bob now, with both ledgers at revision 1: the revision Ann's tab
+  // expects matches Bob's, or does not.
+  for (const expected of [1, 0]) {
     const refused = await api(request('PUT', bob, { ledger: annLedger, expected, data: blank() }), settings, keys);
     assert.equal(refused.status, 409);
     assert.deepEqual((await refused.json()).reason, 'account');
   }
-  const missing = await api(request('PUT', bob, { expected: 0, data: blank() }), settings, keys);
-  assert.deepEqual([missing.status, (await missing.json()).reason], [409, 'account']);
+  const missing = await api(request('PUT', bob, { expected: 1, data: blank() }), settings, keys);
+  const missingBody = await missing.json();
+  assert.deepEqual([missing.status, missingBody.reason], [409, 'account']);
+  assert.match(missingBody.error, /verouderd/);
   // An invalid ledger for another account is refused for the account, before anything about its contents.
   const invalid = await api(request('PUT', bob, { ledger: annLedger, expected: 0, data: { assets: 'kapot' } }), settings, keys);
   assert.equal(invalid.status, 409);
 
-  assert.equal((await (await api(request('GET', bob), settings, keys)).json()).revision, 0);
+  assert.equal((await (await api(request('GET', bob), settings, keys)).json()).revision, 1);
   const annNow = await (await api(request('GET', ann), settings, keys)).json();
   assert.equal(annNow.revision, 1);
   assert.deepEqual(sorted(annNow.data), sorted(sample()));

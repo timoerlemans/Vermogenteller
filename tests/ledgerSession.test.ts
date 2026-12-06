@@ -304,7 +304,7 @@ test('een nieuwe laadpoging die een ander account oplevert, toont de oude admini
   assert.equal(session.getState().loadError?.action, 'reload');
 });
 
-test('een opslag die nog onderweg was toen de sessie eindigde, zet de oude administratie niet terug', async () => {
+test('een opslag die nog onderweg was toen de sessie eindigde en toch slaagde, zet de oude administratie niet terug', async () => {
   const server = memoryStore({ revision: 1, data: withNote(blank(), 'van ann') });
   const session = createLedgerSession(server.port);
   await session.load();
@@ -318,4 +318,32 @@ test('een opslag die nog onderweg was toen de sessie eindigde, zet de oude admin
   await saving.catch(() => {});
   assert.deepEqual(session.getState().stored, { revision: 0, data: blank() });
   assert.equal(session.getState().loadError?.action, 'reload');
+});
+
+test('een opslag die nog onderweg was toen de sessie eindigde en wordt geweigerd, laat geen onopgeslagen werk achter', async () => {
+  const server = memoryStore({ revision: 1, data: withNote(blank(), 'van ann') });
+  const session = createLedgerSession(server.port);
+  await session.load();
+  const release = server.hold();
+  const saving = session.save(data => withNote(data, 'onderweg'));
+  server.logInAs('bob', bobsLedger(1));
+  await session.load();
+  // Until the answer is there, closing the page would still warn about the save on its way.
+  assert.equal(session.hasUnsavedWork(), true);
+  release();
+  await assert.rejects(saving, AccountChangedError);
+  assert.deepEqual(server.stored, bobsLedger(1));
+  const state = session.getState();
+  assert.deepEqual([state.stored, state.saving, state.saveFailed], [{ revision: 0, data: blank() }, false, false]);
+  assert.equal(session.hasUnsavedWork(), false);
+});
+
+test('opslaan voordat de administratie is geladen, gaat niet naar de server en beëindigt de sessie niet', async () => {
+  const server = memoryStore();
+  const session = createLedgerSession(server.port);
+  await assert.rejects(session.save(data => withNote(data, 'te vroeg')), /nog niet geladen/);
+  assert.deepEqual(server.calls, []);
+  assert.notEqual(await session.load(), null);
+  await session.save(data => withNote(data, 'later'));
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['later']);
 });
