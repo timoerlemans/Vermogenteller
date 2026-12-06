@@ -7,7 +7,7 @@ import { allowsZeroGoal, conflictId, euros, GoalConflictError, goalErrors, input
 import { withoutAttempt, type Choices } from './choices.ts';
 import { OutdatedError } from './ledgerSession.ts';
 import { logoutUrl } from './logout.ts';
-import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
+import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, ScrollList, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 function goalDrafts(goals: Goal[]): GoalDraft[] {
   return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));
@@ -171,10 +171,10 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
             }}><Plus size={17} /> Spaardoel toevoegen</button>
           {error && <p className="error" role="alert">{error}</p>}
           {conflicts.length > 0 && <div className="form-stack">
-            <ul className="restore-diff">{conflicts.map(conflict => <li key={conflictId(conflict)}>
+            <ScrollList label="Conflicterende spaardoelen">{conflicts.map(conflict => <li key={conflictId(conflict)}>
               {conflict.reason === 'removedPost'
                 ? <>{describeGoal(conflict.mine, data.assets)}: een van de posten is intussen verwijderd. Kies andere posten en sla opnieuw op.</>
-                : <>Elders: {describeGoal(conflict.theirs, data.assets)}. Jouw versie: {describeGoal(conflict.mine, data.assets)}.</>}</li>)}</ul>
+                : <>Elders: {describeGoal(conflict.theirs, data.assets)}. Jouw versie: {describeGoal(conflict.mine, data.assets)}.</>}</li>)}</ScrollList>
             {conflicts.some(conflict => conflict.reason === 'changed')
               && <p className="field-note">Je eigen versie staat nog in het formulier. Sla opnieuw op om die te bewaren, of pas het doel eerst aan.</p>}
           </div>}
@@ -349,7 +349,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
     {preview ? <div className="form-stack">
       {changedMeanwhile && <p className="error" role="alert">Je administratie is intussen gewijzigd, op een ander apparaat of in een ander venster. Er is niets vervangen. Hieronder zie je de vergelijking met de nieuwste versie: bevestig opnieuw als die klopt.</p>}
       <p>{csvImport ? 'De CSV' : 'De back-up'} bevat {preview.assets.length} posten en {preview.measurements.length} metingen. {csvImport ? 'Bevestigen vervangt al je posten, metingen en inleg.' : 'Bevestigen vervangt je hele administratie: posten, metingen, inleg, leningen, voorkeuren met spaardoelen en notities.'} Dit kun je alleen ongedaan maken met een back-up van je huidige administratie.</p>
-      {diff.length ? <ul className="restore-diff">{diff.map((row, index) => <li key={index}>{row}</li>)}</ul>
+      {diff.length ? <ScrollList label="Wijzigingen">{diff.map((row, index) => <li key={index}>{row}</li>)}</ScrollList>
         : <p>{csvImport ? 'De CSV' : 'De back-up'} bevat dezelfde gegevens als je huidige administratie.</p>}
       {csvImport && <p className="field-note">Voorkeuren, spaardoelen en notities blijven zoals ze nu zijn. Doelen met posten die niet in de CSV staan, worden ingekort of vervallen.</p>}
       <section className="restore-backup" aria-labelledby={backupId}>

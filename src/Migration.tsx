@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { changes } from './restore.ts';
 import { blank, type Ledger } from './ledger.ts';
-import { BusyButton, Dialog, errorText } from './ui.tsx';
+import { BusyButton, Dialog, errorText, ScrollList } from './ui.tsx';
 
 /**
  * Offers to move the ledger that this browser holds from before the online storage, in three steps: the account it
@@ -51,7 +51,7 @@ export function MigrationDialog({ local, email: loggedIn, migrate, skip, close, 
       {step === 'review' && <>
         <p ref={intro} tabIndex={-1}>De lokale administratie heeft {local.assets.length} posten en {local.measurements.length} metingen. Je online
           administratie is nog leeg.</p>
-        <ul className="restore-diff">{changes(blank(), local).map((row, index) => <li key={index}>{row}</li>)}</ul>
+        <ScrollList label="Inhoud van de lokale administratie">{changes(blank(), local).map((row, index) => <li key={index}>{row}</li>)}</ScrollList>
         <p className="field-note">De gegevens blijven in deze browser staan. Na het overzetten kun je de lokale kopie verwijderen.</p>
         {failure}
         <div className="form-actions"><button className="button secondary" onClick={skip} disabled={busy}>Niet overzetten</button>

@@ -93,6 +93,14 @@ export function Empty({ title, children, action }: { title: string; children: Re
 }
 
 /**
+ * A list that scrolls once it is long, such as the changes of a restore. It is a named region in the tab order, so a
+ * keyboard can reach and scroll it too.
+ */
+export function ScrollList({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="scroll-list" role="region" aria-label={label} tabIndex={0}><ul>{children}</ul></div>;
+}
+
+/**
  * A modal dialog. While `busy` is true it cannot be closed, so the outcome of a save
  * still reaches the form that started it. On unmount, focus returns to the element that opened it.
  * The back button closes it as well, see closeOnBack.
