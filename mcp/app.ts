@@ -82,7 +82,7 @@ export function createServer(db: Source, { email, write = false }: { email?: str
         + 'Met inleg: null en overschrijven verwijder je de inleg die op die datum eindigt; de voorvertoning toont die als removedContribution. '
         + 'Zonder opslaan komt er alleen een voorvertoning met per regel de status (new, overwrite, skip, invalid) en de huidige revisie. '
         + 'Sla op met opslaan: true en die revisie; is er een regel ongeldig of is de administratie intussen gewijzigd, dan wordt er niets opgeslagen. '
-        + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat.',
+        + 'Bestaande datums worden overgeslagen, tenzij overschrijven aan staat: dan wijzig je bestaande bedragen en kun je inleg verwijderen.',
       inputSchema: {
         post: z.string().min(1).describe('De id of de exacte naam van de post (hoofdletterongevoelig)'),
         standen: z.array(z.object({
@@ -94,7 +94,8 @@ export function createServer(db: Source, { email, write = false }: { email?: str
         opslaan: z.boolean().optional().describe('Opslaan in plaats van alleen een voorvertoning (standaard false)'),
         revisie: z.number().int().optional().describe('De revisie uit de voorvertoning; verplicht bij opslaan'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // Destructive, since with overschrijven a save replaces stored balances and can remove contributions.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     }, request => forAccount(account => addBalances(account, request, today())));
   }
 

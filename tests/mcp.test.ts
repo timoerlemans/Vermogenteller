@@ -195,7 +195,9 @@ test('met schrijfvlag voegt standen_toevoegen standen toe na een voorvertoning',
   const tools = (await client.listTools()).tools;
   const tool = tools.find(item => item.name === 'standen_toevoegen')!;
   assert.equal(tool.annotations?.readOnlyHint, false);
-  assert.equal(tool.annotations?.destructiveHint, false);
+  // With overschrijven the tool changes stored balances and removes contributions, so a client should warn about it.
+  assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  assert.match(tool.description ?? '', /overschrijven.*wijzig.*verwijder/i);
   assert.ok(tools.filter(item => item !== tool).every(item => item.annotations?.readOnlyHint === true));
   assert.match(client.getInstructions() ?? '', /standen_toevoegen/);
 
