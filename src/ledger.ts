@@ -248,8 +248,34 @@ export function validCents(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 100_000_000_000_000;
 }
 
-export function history(data: Ledger, assetId: string) {
-  return data.measurements.filter(row => row.assetId === assetId).sort((a, b) => a.date.localeCompare(b.date));
+// Sorted histories per measurement list. A ledger is never changed in place: every change makes a new list.
+const histories = new WeakMap<readonly Measurement[], Map<string, readonly Measurement[]>>();
+const noHistory: readonly Measurement[] = Object.freeze([]);
+
+/** The measurements of a post, oldest first. The list is shared between callers, so it is frozen. */
+export function history(data: Ledger, assetId: string): readonly Measurement[] {
+  let byAsset = histories.get(data.measurements);
+  if (!byAsset) {
+    const grouped = new Map<string, Measurement[]>();
+    for (const row of data.measurements) {
+      const rows = grouped.get(row.assetId);
+      if (rows) { rows.push(row); } else { grouped.set(row.assetId, [row]); }
+    }
+    byAsset = new Map([...grouped].map(([id, rows]) => [id, Object.freeze(rows.sort((x, y) => x.date.localeCompare(y.date)))]));
+    histories.set(data.measurements, byAsset);
+  }
+  return byAsset.get(assetId) ?? noHistory;
+}
+
+/** The last measurement on or before the date, found by binary search in a history. */
+export function latestOn(points: readonly Measurement[], date: string) {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (points[middle].date <= date) { low = middle + 1; } else { high = middle; }
+  }
+  return low ? points[low - 1] : undefined;
 }
 
 export function activeOn(asset: Asset, date: string) {
@@ -259,7 +285,7 @@ export function activeOn(asset: Asset, date: string) {
 export function snapshot(data: Ledger, date: string, selected?: string[]) {
   const rows = data.assets.flatMap(asset => {
     if (!activeOn(asset, date) || (selected && !selected.includes(asset.id))) { return []; }
-    const point = history(data, asset.id).findLast(row => row.date <= date);
+    const point = latestOn(history(data, asset.id), date);
     return point ? [{ ...asset, ...point }] : [];
   });
   const assets = rows.filter(row => !isDebt(row.kind)).reduce((sum, row) => sum + row.cents, 0);
@@ -588,13 +614,18 @@ export function netChange(asset: Asset, from: number, to: number) {
 export function returns(data: Ledger, through = '9999-12-31') {
   return data.assets.filter(row => tracked(data, row)).flatMap(asset => {
     const points = history(data, asset.id);
-    const periods = data.contributions.filter(row => row.assetId === asset.id && row.to <= through);
+    // Validation keeps the periods of a post apart, so one pointer over them, sorted, follows the points in date order.
+    const periods = data.contributions.filter(row => row.assetId === asset.id && row.to <= through)
+      .sort((a, b) => a.from.localeCompare(b.from));
+    const byDate = new Map(points.map(row => [row.date, row]));
+    let next = 0;
     return points.flatMap((end, index) => {
       if (!index || end.date > through) { return []; }
-      const previous = points[index - 1];
-      const known = periods.find(row => row.to === end.date);
-      if (!known && periods.some(row => row.from < end.date && end.date < row.to)) { return []; }
-      const start = known ? points.find(row => row.date === known.from)! : previous;
+      while (next < periods.length && periods[next].to < end.date) { next += 1; }
+      const period = periods[next];
+      const known = period?.to === end.date ? period : undefined;
+      if (!known && period && period.from < end.date) { return []; }
+      const start = known ? byDate.get(known.from)! : points[index - 1];
       const delta = netChange(asset, start.cents, end.cents);
       return [{
         assetId: asset.id, name: asset.name, debt: isDebt(asset.kind), from: start.date, to: end.date, delta,

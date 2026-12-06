@@ -267,7 +267,7 @@ export function Assets({ data, add, edit, save, preview }: {
     </div>
     {error && <p className="error" role="alert">{error}</p>}
     {data.assets.length ? <div className="asset-list">{data.assets.map(asset => {
-      const points = history(data, asset.id).reverse();
+      const points = history(data, asset.id).toReversed();
       const group = data.assets.filter(row => isDebt(row.kind) === isDebt(asset.kind));
       const position = group.indexOf(asset);
       const lifetime = lifetimeReturn(data, points[0].date, asset.id);

@@ -15,6 +15,7 @@
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "mcp": "node mcp/server.ts",
     "audit": "node scripts/audit.ts",
+    "bench:overview": "node scripts/bench-overview.ts",
     "lint": "eslint .",
     "anonimiseer": "node scripts/anonimiseer-rabobank.ts"
   },
