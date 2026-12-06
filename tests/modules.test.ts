@@ -76,10 +76,16 @@ test('types staan in een eigen typesbestand, behalve types die van een waarde in
   const typeFiles = /^(src|worker|mcp)\/types\/|^db\/types\.ts$|\.d\.ts$/;
   // A type that is read off a value in the same file (typeof, ReturnType or z.infer) stays next to that value.
   const derived = /^(export )?type \w+ = .*\b(typeof|ReturnType|z\.infer)\b/;
-  const declared = ['src', 'worker', 'mcp', 'db'].flatMap(sources).filter(file => !typeFiles.test(file)).flatMap(file =>
-    readFileSync(join(root, file), 'utf8').split('\n').filter(line => /^\s*(export )?(type|interface) \w+/.test(line) && !derived.test(line))
+  const files = ['src', 'worker', 'mcp', 'db'].flatMap(sources);
+  const declared = files.filter(file => !typeFiles.test(file)).flatMap(file =>
+    readFileSync(join(root, file), 'utf8').split('\n')
+      .filter(line => /^\s*(export )?(default )?(declare )?(type|interface) \w+/.test(line) && !derived.test(line.trim()))
       .map(line => file + ': ' + line.trim()));
   assert.deepEqual(declared, []);
+  // A types file loads nothing at run time; it may name a type that stays next to its value, which only TypeScript reads.
+  const loading = files.filter(file => typeFiles.test(file) && !file.endsWith('.d.ts'))
+    .filter(file => [...readFileSync(join(root, file), 'utf8').matchAll(loads)].length > 0);
+  assert.deepEqual(loading, []);
 });
 
 test('de soorten en beschikbaarheden die validate accepteert, zijn precies die met een label, in dezelfde volgorde', () => {
