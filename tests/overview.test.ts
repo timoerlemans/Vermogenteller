@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, applyRound, blank, closeAsset, lifetimeReturn, shownCents, snapshot, validate, type Ledger } from '../src/ledger.ts';
+import { blank, shownCents } from '../src/ledger/model.ts';
+import { addAsset, applyRound, closeAsset } from '../src/ledger/operations.ts';
+import { snapshot } from '../src/ledger/queries.ts';
+import { lifetimeReturn } from '../src/ledger/returns.ts';
+import { validate } from '../src/ledger/validate.ts';
+import type { Ledger } from '../src/types/ledger.ts';
 import { chartLabel, chartSeriesOf, debtSeriesOf, lastCompleteMonthEnd, milestones, monthStatement, overviewOf, rangeOf, lastCompleteMonth, type DebtSeries, type OverviewModel, type OverviewRange } from '../src/overviewData.ts';
 
 function overview(data: Ledger, date: string, range: OverviewRange, trendAssetId = '', debtRange?: OverviewRange, debtSeries?: DebtSeries) {

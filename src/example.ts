@@ -1,4 +1,6 @@
-import { addAsset, applyRound, blank, setLoan, type Kind } from './ledger.ts';
+import { blank } from './ledger/model.ts';
+import { addAsset, applyRound, setLoan } from './ledger/operations.ts';
+import type { Kind } from './types/ledger.ts';
 
 const accounts: { id: string; name: string; kind: Kind; balances: number[] }[] = [
   { id: 'savings', name: 'Spaarrekening', kind: 'savings', balances: [23500, 25900, 25300, 27500, 26700, 28800, 30400, 31800] },

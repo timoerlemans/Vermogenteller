@@ -1,4 +1,5 @@
-import { validate, type Ledger } from './ledger.ts';
+import { validate } from './ledger/validate.ts';
+import type { Ledger } from './types/ledger.ts';
 
 /** Reads the ledger that lived in IndexedDB before the move to the server; never writes. deleteLegacy removes it. */
 export async function loadLegacy(): Promise<{ revision: number; data: Ledger } | null> {

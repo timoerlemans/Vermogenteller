@@ -1,4 +1,6 @@
-import { blank, LedgerError, validate, type Ledger, type Stored } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { LedgerError, validate } from '../src/ledger/validate.ts';
+import type { Ledger, Stored } from '../src/types/ledger.ts';
 
 /** The part of the D1 API that the storage uses; in tests node:sqlite fills this role. */
 export interface Statement {

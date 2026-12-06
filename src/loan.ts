@@ -1,10 +1,10 @@
-import { dateLabel, failure, inputCents, isDate, parseCents, validCents, type Asset, type Measurement } from './ledger.ts';
+import { isDate } from './domain/dates.ts';
+import { parseCents } from './domain/money.ts';
+import { dateLabel, inputCents } from './format.ts';
+import { failure } from './ledger/operations.ts';
+import { maxRate } from './ledger/model.ts';
+import type { Asset, InterestMethod, Loan, Measurement } from './types/ledger.ts';
 
-export type InterestMethod = 'nominal' | 'effective';
-/** One period of a loan: from this date on, the annual rate in thousandths of a percent and the monthly payment in cents. */
-export type LoanTerm = { from: string; rate: number; payment: number };
-/** debitDay 0 means the last working day (Monday to Friday) of the month; 1 to 31 is a fixed day, capped at the month's end. */
-export type Loan = { method: InterestMethod; debitDay: number; terms: LoanTerm[] };
 /** The loan form: rates and payments as typed text. */
 export type LoanDraft = { enabled: boolean; method: InterestMethod; debitDay: number; terms: { from: string; rate: string; payment: string }[] };
 /** The calculated balance on a date, the amount paid since the previous balance and the payment of the last debit. */
@@ -12,26 +12,8 @@ export type LoanProposal = { cents: number; paid: number; debits: number; paymen
 /** The expected balance after 1, 5 and 10 years and the payoff date, starting at the latest balance with the rate that applies then. */
 export type LoanOutlook = { from: string; rate: number; at: { years: 1 | 5 | 10; cents: number }[]; paidOffOn?: string; horizonYears: number };
 
-const maxRate = 30_000;
 const horizonYears = 50;
 const rateError = 'Vul de rente in als percentage tot 30 met hoogstens drie decimalen, bijvoorbeeld 3,875.';
-
-/** A clean copy of a stored loan, or null when it is invalid. Terms must be in ascending order. */
-export function readLoan(value: unknown): Loan | null {
-  if (typeof value !== 'object' || value === null) { return null; }
-  const loan = value as Record<string, unknown>;
-  if ((loan.method !== 'nominal' && loan.method !== 'effective') || !Number.isInteger(loan.debitDay) ||
-      (loan.debitDay as number) < 0 || (loan.debitDay as number) > 31 || !Array.isArray(loan.terms) || !loan.terms.length) { return null; }
-  const terms: LoanTerm[] = [];
-  for (const term of loan.terms as unknown[]) {
-    if (typeof term !== 'object' || term === null) { return null; }
-    const { from, rate, payment } = term as Record<string, unknown>;
-    if (!isDate(from) || from <= (terms.at(-1)?.from ?? '') || !Number.isInteger(rate) || (rate as number) < 0 || (rate as number) > maxRate ||
-        !validCents(payment) || payment < 0) { return null; }
-    terms.push({ from, rate: rate as number, payment });
-  }
-  return { method: loan.method, debitDay: loan.debitDay as number, terms };
-}
 
 export function rateLabel(rate: number) {
   return rateText(rate) + '%';

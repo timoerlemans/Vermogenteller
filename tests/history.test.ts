@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, applyRound, blank, closeAsset, history, isDebt, latestOn, netChange, returns, snapshot, validate, type Ledger } from '../src/ledger.ts';
+import { blank, isDebt } from '../src/ledger/model.ts';
+import { addAsset, applyRound, closeAsset } from '../src/ledger/operations.ts';
+import { history, latestOn, snapshot } from '../src/ledger/queries.ts';
+import { netChange, returns } from '../src/ledger/returns.ts';
+import { validate } from '../src/ledger/validate.ts';
+import type { Ledger } from '../src/types/ledger.ts';
 
 function ledger(): Ledger {
   const weeks = ['2026-01-01', '2026-01-08', '2026-01-15', '2026-01-22', '2026-01-29', '2026-02-05', '2026-02-12'];

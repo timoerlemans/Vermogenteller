@@ -1,4 +1,4 @@
-import type { Preferences } from './ledger.ts';
+import type { Preferences } from './types/ledger.ts';
 
 /** The preferences on the settings page that are saved as soon as they change. */
 export type Choices = Pick<Preferences, 'rhythm' | 'chart' | 'includeDebtReturn' | 'milestoneStep'>;

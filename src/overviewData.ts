@@ -1,4 +1,10 @@
-import { activeOn, history, isDebt, kinds, lifetimeReturn, monthlyReturns, netChange, previousMonth, returns, shownCents, snapshot, type Kind, type Ledger } from './ledger.ts';
+import { previousMonth } from './domain/dates.ts';
+import { monthShort } from './format.ts';
+import { kinds } from './labels.ts';
+import { isDebt, shownCents } from './ledger/model.ts';
+import { activeOn, history, snapshot } from './ledger/queries.ts';
+import { lifetimeReturn, monthlyReturns, netChange, returns } from './ledger/returns.ts';
+import type { Kind, Ledger } from './types/ledger.ts';
 
 const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
@@ -6,10 +12,9 @@ export type OverviewRange = (typeof overviewRanges)[number];
 export function rangeOf(value: string | null, fallback: OverviewRange): OverviewRange {
   return overviewRanges.find(range => String(range) === value) ?? fallback;
 }
-const monthLabel = new Intl.DateTimeFormat('nl-NL', { month: 'short', timeZone: 'UTC' });
 /** The axis label of a date or month: the short month, with the year for periods of a year or longer, like "jan '24". */
 export function chartLabel(date: string, range: OverviewRange) {
-  const month = monthLabel.format(new Date(date.slice(0, 7) + '-01T00:00:00Z')).replace('.', '');
+  const month = monthShort(date);
   return range !== 3 && range !== 6 ? month + " '" + date.slice(2, 4) : month;
 }
 /** The values the wealth chart can show; each is a field of every point in `overviewOf(...).wealth.points`. */

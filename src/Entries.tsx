@@ -3,13 +3,19 @@ import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListP
 import { proposeBalanceText, saveBalances } from './balances.ts';
 import { today } from './clock.ts';
 import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors, type ContributionDraft, type ContributionField as ContributionFieldPlan, type EntryDraft } from './entryPlanning.ts';
-import { availabilityLabels, defaultAvailability, type Availability, assetUnchanged, sameCategory, dateLabel, deleteAsset, deleteImpact, moveAsset, euros, history, isDebt, kinds, lifetimeReturn, failure, moveMeasurement, nameError, noteOn, signed, updateAsset, type Asset, type Kind, type Ledger, type Measurement } from './ledger.ts';
-import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type InterestMethod, type LoanDraft } from './loan.ts';
+import { dateLabel, decimal, euros, monthYear, signed } from './format.ts';
+import { availabilityLabels, kinds } from './labels.ts';
+import { defaultAvailability, isDebt } from './ledger/model.ts';
+import { assetUnchanged, sameCategory, deleteAsset, moveAsset, failure, moveMeasurement, nameError, updateAsset } from './ledger/operations.ts';
+import { deleteImpact, history, noteOn } from './ledger/queries.ts';
+import { lifetimeReturn } from './ledger/returns.ts';
+import type { Availability, Asset, Kind, Ledger, Measurement } from './types/ledger.ts';
+import { draftErrors, loanDraft, loanOutlook, rateLabel, readDraft, type LoanDraft } from './loan.ts';
+import type { InterestMethod } from './types/ledger.ts';
 import { AssetIcon, assetColor, BusyButton, CheckboxField, colors, DateControl, Dialog, Empty, errorText, FormErrors, InputField, TableScroll, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
 
 type Save = (next: Ledger, message: string) => Promise<void>;
 
-const monthLabel = (date: string) => new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(date));
 
 /** An amount in euros with its own error; the euro sign makes it differ from InputField. */
 function Amount({ label, value, onChange, required = false, calculated = false, error }: {
@@ -285,13 +291,13 @@ export function Assets({ data, add, edit, save, preview }: {
           {lifetime && <p className="asset-return" id={returnId}>{isDebt(asset.kind)
             ? <>Betaald {euros(lifetime.contribution)} · {lifetime.gain <= 0 ? 'Rente ' + euros(Math.abs(lifetime.gain)) : 'Rendement ' + signed(lifetime.gain)}</>
             : <>Ingelegd {signed(lifetime.contribution)} · Rendement <span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}
-              {lifetime.pct !== null && ' (' + lifetime.pct.toLocaleString('nl-NL') + '%)'}</span></>}</p>}</div>
+              {lifetime.pct !== null && ' (' + decimal(lifetime.pct) + '%)'}</span></>}</p>}</div>
           <strong id={amountId}>{euros(points[0].cents)}</strong><ChevronDown size={18} aria-hidden="true" />
         </div>
         <div className="asset-content" id={contentId} hidden={!open}>
           {projection && <><h3>Verwacht vanaf {dateLabel(projection.from)}</h3>
             <ul className="holdings">{projection.at.map(row => <li key={row.years}><div><b>over {row.years} jaar</b></div><strong>{euros(row.cents)}</strong></li>)}</ul>
-            <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthLabel(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
+            <p className="field-note projection-note">{projection.paidOffOn ? 'afgelost in ' + monthYear(projection.paidOffOn) + ' (als rente en maandbedrag gelijk blijven)'
               : 'niet binnen ' + projection.horizonYears + ' jaar afgelost'}{' · rente ' + rateLabel(projection.rate)}</p></>}
           <h3>Saldoverloop</h3>
           <ul className="holdings">{points.map(point => <li key={point.date}>

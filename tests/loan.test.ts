@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, assetUnchanged, blank, changeCategory, defaultAvailability, inputCents, setLoan, updateAsset, validate, type Asset, type Ledger, type Measurement } from '../src/ledger.ts';
-import { draftErrors, isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft, type Loan } from '../src/loan.ts';
+import { inputCents } from '../src/format.ts';
+import { blank, defaultAvailability } from '../src/ledger/model.ts';
+import { addAsset, assetUnchanged, changeCategory, setLoan, updateAsset } from '../src/ledger/operations.ts';
+import { validate } from '../src/ledger/validate.ts';
+import type { Asset, Ledger, Measurement } from '../src/types/ledger.ts';
+import { draftErrors, isDebitDay, loanDraft, loanOutlook, loanProposal, rateLabel, readDraft } from '../src/loan.ts';
+import type { Loan } from '../src/types/ledger.ts';
 
 function ledger(): Ledger {
   let data = blank();

@@ -1,4 +1,5 @@
-import { blank, type Ledger, type Stored } from './ledger.ts';
+import { blank } from './ledger/model.ts';
+import type { Ledger, Stored } from './types/ledger.ts';
 import { loadFailure, type LoadFailure } from './loadFailure.ts';
 import { AccountChangedError, ConflictError, type Loaded } from './storage.ts';
 

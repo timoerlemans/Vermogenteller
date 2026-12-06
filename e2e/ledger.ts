@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
-import { blank, type Ledger } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import type { Ledger } from '../src/types/ledger.ts';
 
 /** A small fictional ledger: one savings account with one balance, named unlike any post in the example ledger. */
 export function savings(): Ledger {

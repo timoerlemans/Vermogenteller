@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addAsset, applyRound, blank, deleteAsset, deleteImpact, editAsset, moveAsset, validate } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { addAsset, applyRound, deleteAsset, editAsset, moveAsset } from '../src/ledger/operations.ts';
+import { deleteImpact } from '../src/ledger/queries.ts';
+import { validate } from '../src/ledger/validate.ts';
 import { changes } from '../src/restore.ts';
-import { setLoan } from '../src/ledger.ts';
+import { setLoan } from '../src/ledger/operations.ts';
 import { sample } from './fixtures.ts';
 
 function fixture() {

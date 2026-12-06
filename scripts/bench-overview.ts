@@ -1,7 +1,8 @@
 // Times overviewOf on fictional ledgers with weekly balances, to make the cost of long series visible (issue #119).
 // Run with: npm run bench:overview. To compare with an earlier version, check out its src/ (git checkout <ref> -- src) and run it again.
 import { performance } from 'node:perf_hooks';
-import { validate, type Asset, type Contribution, type Kind, type Ledger, type Measurement } from '../src/ledger.ts';
+import { validate } from '../src/ledger/validate.ts';
+import type { Asset, Contribution, Kind, Ledger, Measurement } from '../src/types/ledger.ts';
 import { overviewOf } from '../src/overviewData.ts';
 
 const kindCycle: Kind[] = ['investment', 'savings', 'investment', 'debt', 'property', 'mortgage', 'savings', 'other', 'investment', 'savings'];

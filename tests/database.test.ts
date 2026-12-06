@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, moveAsset, setLoan } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { moveAsset, setLoan } from '../src/ledger/operations.ts';
 import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database, type Statement } from '../worker/repository.ts';
 import { memoryDatabase } from '../db/sqlite.ts';
 import { sample, sorted } from './fixtures.ts';

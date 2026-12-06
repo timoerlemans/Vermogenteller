@@ -3,7 +3,10 @@ import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide
 import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from './backup.ts';
 import { prepare, readSource, type RestoreFailure, type RestoreSource } from './restore.ts';
 import { today } from './clock.ts';
-import { allowsZeroGoal, conflictId, euros, GoalConflictError, goalErrors, inputCents, mergeGoals, milestoneSteps, readGoals, wholeEuros, type Asset, type Goal, type GoalConflict, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
+import { euros, inputCents, wholeEuros } from './format.ts';
+import { conflictId, GoalConflictError, goalErrors, mergeGoals, readGoals } from './ledger/goals.ts';
+import { allowsZeroGoal, milestoneSteps } from './ledger/model.ts';
+import type { Asset, Goal, GoalConflict, GoalDraft, Ledger, Preferences } from './types/ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
 import { OutdatedError } from './ledgerSession.ts';
 import { logoutUrl } from './logout.ts';

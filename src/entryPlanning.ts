@@ -1,4 +1,11 @@
-import { activeOn, addAsset, applyRound, dateLabel, failure, nameError, type Availability, type Kind, type BalanceEntry, closeAsset, contributionEntry, history, inputCents, isDate, isDebt, netChange, nextMeasurement, noteOn, parseCents, setNote, snapshot, type Asset, type Edit, type Ledger } from './ledger.ts';
+import { isDate, nextMeasurement } from './domain/dates.ts';
+import { parseCents } from './domain/money.ts';
+import { dateLabel, inputCents } from './format.ts';
+import { isDebt } from './ledger/model.ts';
+import { addAsset, applyRound, failure, nameError, closeAsset, contributionEntry, setNote } from './ledger/operations.ts';
+import { activeOn, history, noteOn, snapshot } from './ledger/queries.ts';
+import { netChange } from './ledger/returns.ts';
+import type { Availability, Kind, Asset, Edit, Ledger } from './types/ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
 
 /** 'zero' means no net contribution, so the whole change in value counts as return. */
@@ -245,50 +252,6 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
       return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
     },
   };
-}
-
-export type ParsedLine = { line: number; text: string } & ({ entry: BalanceEntry } | { error: string });
-
-/** Reads a date as YYYY-MM-DD or as D-M-YYYY (also with / or . as separator). */
-export function parseDate(raw: string) {
-  const value = raw.trim();
-  if (isDate(value)) { return value; }
-  const match = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value);
-  if (!match) { return null; }
-  const date = [match[3], match[2].padStart(2, '0'), match[1].padStart(2, '0')].join('-');
-  return isDate(date) ? date : null;
-}
-
-function parseAmount(raw: string) {
-  return parseCents(raw.replace(/€/g, '').replace(/\s/g, ''));
-}
-
-/**
- * Parses balances pasted from a spreadsheet: one line per reference date with the date, the balance and
- * optionally the net contribution, separated by a tab or a semicolon. A header line at the top is skipped.
- */
-export function parseBalanceLines(text: string): ParsedLine[] {
-  const parsed: ParsedLine[] = [];
-  let first = true;
-  text.split(/\r?\n/).forEach((text, index) => {
-    if (!text.trim()) { return; }
-    const [date, balance, contribution, ...rest] = text.split(/\t|;/).map(part => part.trim());
-    const line = index + 1;
-    const header = first && !/\d/.test(date);
-    first = false;
-    if (header) { return; }
-    const fail = (error: string) => { parsed.push({ line, text, error }); };
-    const day = parseDate(date);
-    if (!day) { return fail('Vul een datum in, bijvoorbeeld 31-12-2024.'); }
-    if (!balance) { return fail('Vul een saldo in.'); }
-    if (rest.some(Boolean)) { return fail('Gebruik hoogstens drie kolommen: datum, saldo en netto-inleg.'); }
-    try {
-      const entry: BalanceEntry = { date: day, cents: parseAmount(balance) };
-      if (contribution) { entry.contribution = parseAmount(contribution); }
-      parsed.push({ line, text, entry });
-    } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
-  });
-  return parsed;
 }
 
 const firstYear = 1000;

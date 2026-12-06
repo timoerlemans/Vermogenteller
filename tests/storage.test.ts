@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
 import { AccountChangedError, ConflictError, load, SessionExpiredError, store } from '../src/storage.ts';
 
 function json(status: number, body: unknown) {

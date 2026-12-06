@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, GoalConflictError, mergeGoals, type Asset, type Goal, type Ledger } from '../src/ledger.ts';
+import { GoalConflictError, mergeGoals } from '../src/ledger/goals.ts';
+import { blank } from '../src/ledger/model.ts';
+import type { Asset, Goal, Ledger } from '../src/types/ledger.ts';
 import { createLedgerSession } from '../src/ledgerSession.ts';
 import { ConflictError } from '../src/storage.ts';
 
