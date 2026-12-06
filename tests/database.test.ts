@@ -16,6 +16,15 @@ test('een nieuwe gebruiker begint met een lege administratie op revisie 0', asyn
   assert.deepEqual(await loadLedger(db, user), { revision: 0, data: blank() });
 });
 
+test('het opzoeken van een bestaande gebruiker schrijft niets', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  let batches = 0;
+  const counting: Database = { prepare: db.prepare.bind(db), batch: statements => { batches++; return db.batch(statements); } };
+  assert.equal(await userId(counting, 'Ann@example.nl'), user);
+  assert.equal(batches, 0);
+});
+
 test('een administratie komt ongewijzigd terug uit de database', async () => {
   const db = memoryDatabase();
   const user = await userId(db, 'ann@example.nl');
