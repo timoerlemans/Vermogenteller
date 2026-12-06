@@ -5,7 +5,7 @@ import type { Source } from './sources.ts';
 import { addBalances, ledgerInfo, openAccount, performance, schema, sql, wealth, type Account } from './tools.ts';
 
 const readInstructions = 'Leest de Vermogenteller-administratie van één gebruiker (Cloudflare D1). Bedragen zijn integer centen, datums YYYY-MM-DD. Schulden (kind debt, mortgage) zijn positieve bedragen die van het vermogen afgaan. Gebruik eerst vermogen of rendement; gebruik sql voor andere vragen en raadpleeg dan schema.';
-const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning.';
+const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning. Zet overschrijven alleen aan als de gebruiker bestaande standen uitdrukkelijk wil vervangen.';
 
 /** Only VERMOGENTELLER_WRITE=1 turns writing on; any other value keeps the server read-only. */
 export function writeEnabled(env: Record<string, string | undefined>) {
@@ -77,7 +77,7 @@ export function createServer(db: Source, { email, write = false }: { email?: str
     const wholeCents = z.number().int();
     server.registerTool('standen_toevoegen', {
       title: 'Standen toevoegen',
-      description: 'Voegt een saldoverloop toe aan één bestaande post. Bedragen zijn integer centen; een schuld is een positief bedrag. '
+      description: 'Voegt een saldoverloop toe aan één bestaande post. Let op: met overschrijven wijzig je bestaande bedragen en kun je inleg verwijderen. Bedragen zijn integer centen; een schuld is een positief bedrag. '
         + 'inleg is de netto-inleg sinds de vorige stand (weglaten als die onbekend is of ongewijzigd moet blijven). '
         + 'Met inleg: null en overschrijven verwijder je de inleg die op die datum eindigt; de voorvertoning toont die als removedContribution. '
         + 'Zonder opslaan komt er alleen een voorvertoning met per regel de status (new, overwrite, skip, invalid) en de huidige revisie. '
@@ -94,7 +94,8 @@ export function createServer(db: Source, { email, write = false }: { email?: str
         opslaan: z.boolean().optional().describe('Opslaan in plaats van alleen een voorvertoning (standaard false)'),
         revisie: z.number().int().optional().describe('De revisie uit de voorvertoning; verplicht bij opslaan'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      // Destructive, since with overschrijven a save replaces stored balances and can remove contributions.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     }, request => forAccount(account => addBalances(account, request, today())));
   }
 
