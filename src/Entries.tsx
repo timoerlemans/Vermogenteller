@@ -1,4 +1,4 @@
-import { useId, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useId, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { proposeBalanceText, saveBalances } from './balances.ts';
 import { today } from './clock.ts';
@@ -116,29 +116,66 @@ export function Update({ data, date, setDate, save, add, complete }: {
 }) {
   // Kept here so that typed balances survive a change of the measurement date.
   const [drafts, setDrafts] = useState<Record<string, EntryDraft>>({});
+  // Typed notes per measurement date, so that changing the date and coming back shows them again.
+  const [notes, setNotes] = useState<Record<string, NoteDraft>>({});
+  // Read when a save completes, which can be after renders that the save callback itself did not see.
+  const latestNotes = useRef(notes);
+  latestNotes.current = notes;
+  const markNotesSaved = useReportUnsaved(Object.values(notes).some(noteChanged));
+
+  /**
+   * After a save of savedOn with the note text saved: drops its draft, unless the user typed on during the save, and
+   * with no other changed note left, leaving the page asks nothing.
+   */
+  function noteSaved(savedOn: string, text: string) {
+    const rest = Object.fromEntries(Object.entries(latestNotes.current).filter(([day]) => day !== savedOn));
+    const typed = latestNotes.current[savedOn]?.text;
+    if (typed !== undefined && typed !== text) {
+      rest[savedOn] = { start: text.trim(), text: typed };
+    }
+    if (!Object.values(rest).some(noteChanged)) {
+      markNotesSaved();
+    }
+    setNotes(rest);
+  }
+
   return <>
     <div className="section-heading"><div><h1>Bijwerken</h1><p>Leg de saldi vast van de posten die je hebt gecontroleerd.</p></div>
       {data.assets.length > 0 && <DateControl ariaLabel="Peildatum bijwerken" value={date} max={today()} onChange={setDate} />}
     </div>
-    {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts} save={save} complete={complete} />
+    {data.assets.length ? <UpdateForm key={date} data={data} date={date} drafts={drafts} setDrafts={setDrafts}
+      note={notes[date]} setNote={text => setNotes(old => ({ ...old, [date]: { start: old[date]?.start ?? noteOn(data, date), text } }))}
+      save={save} complete={savedNote => {
+        // Every typed balance went into this save; a user who stays after the warning starts afresh.
+        setDrafts({});
+        noteSaved(date, savedNote);
+        complete();
+      }} />
       : <Empty title="Voeg eerst een post toe" action={<button className="button primary" onClick={add}><Plus size={18} /> Post toevoegen</button>}>
         Daarna kun je op elke peildatum een stand vastleggen.
       </Empty>}
   </>;
 }
 
-function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
-  data: Ledger; date: string; save: Save; complete: () => void;
+/**
+ * A note typed on Bijwerken, with the stored note at the moment typing started: a note changed elsewhere since (after a
+ * save conflict) does not count as input.
+ */
+type NoteDraft = { start: string; text: string };
+const noteChanged = (draft: NoteDraft) => draft.text.trim() !== draft.start;
+
+function UpdateForm({ data, date, drafts, setDrafts, note: draftNote, setNote, save, complete }: {
+  data: Ledger; date: string; save: Save; complete: (savedNote: string) => void;
   drafts: Record<string, EntryDraft>; setDrafts: Dispatch<SetStateAction<Record<string, EntryDraft>>>;
+  note: NoteDraft | undefined; setNote: (text: string) => void;
 }) {
-  // The note as the form started with it; a note changed elsewhere (after a save conflict) does not count as input.
-  const [startNote] = useState(() => noteOn(data, date));
-  const [note, setNote] = useState(startNote);
+  const note = draftNote?.text ?? noteOn(data, date);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
   const plan = planUpdate(data, date, drafts, note);
-  const markSaved = useReportUnsaved(Object.keys(drafts).length > 0 || note.trim() !== startNote);
+  // The notes report their own changes in Update, since a note typed on another date also counts.
+  const markSaved = useReportUnsaved(Object.keys(drafts).length > 0);
 
   function changeDraft(assetId: string, patch: EntryDraft) {
     setDrafts(old => ({ ...old, [assetId]: { ...old[assetId], ...patch } }));
@@ -159,7 +196,7 @@ function UpdateForm({ data, date, drafts, setDrafts, save, complete }: {
     try {
       await save(next, 'Standen opgeslagen.');
       markSaved();
-      complete();
+      complete(note);
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
   }
