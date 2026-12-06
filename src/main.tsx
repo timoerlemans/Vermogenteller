@@ -1,7 +1,8 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
-import { AddDialog, Assets, Update } from './Entries.tsx';
+import { Assets, Update } from './Entries.tsx';
+import { AddDialog } from './entries/AddDialog.tsx';
 import { Settings } from './Settings.tsx';
 import { example, exampleDate } from './example.ts';
 import { today } from './clock.ts';
