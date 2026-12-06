@@ -105,6 +105,53 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
     method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: new Blob([multibyte]).stream(), duplex: 'half',
   } as RequestInit);
   assert.equal((await api(streamed, settings, keys)).status, 413);
+  // A body without a known length is read only up to the limit: the rest is never pulled, and the ledger is kept.
+  const chunk = new TextEncoder().encode('x'.repeat(65_536));
+  function counted() {
+    const body = { pulled: 0, cancelled: false, stream: null as unknown as ReadableStream<Uint8Array> };
+    body.stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Ends at 5 MB, so code that reads everything fails this test instead of hanging.
+        if (body.pulled >= 5_000_000) {
+          controller.close();
+          return;
+        }
+        body.pulled += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        body.cancelled = true;
+      },
+    }, { highWaterMark: 0 });
+    return body;
+  }
+  const put = (body: BodyInit, headers: Record<string, string> = {}) => api(new Request('https://geld.example.nl/api/ledger', {
+    method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt, ...headers }, body, duplex: 'half',
+  } as RequestInit), settings, keys);
+  const endless = counted();
+  assert.equal((await put(endless.stream)).status, 413);
+  assert.ok(endless.pulled <= 1_000_000 + 2 * chunk.byteLength, `${endless.pulled} bytes gelezen`);
+  assert.equal(endless.cancelled, true);
+  // Without a known length, one byte over the limit is refused and exactly the limit is read and saved.
+  const exact = JSON.stringify({ ledger, expected: 1, data: blank() });
+  const padded = exact.slice(0, -1) + ' '.repeat(1_000_000 - new TextEncoder().encode(exact).byteLength) + '}';
+  assert.equal(new TextEncoder().encode(padded).byteLength, 1_000_000);
+  assert.equal((await put(new Blob([padded.slice(0, -1) + ' }']).stream())).status, 413);
+  const atLimit = await put(new Blob([padded]).stream());
+  assert.deepEqual([atLimit.status, await atLimit.json()], [200, { revision: 2 }]);
+  // A known length above the limit is refused before a single chunk is read.
+  const announced = counted();
+  assert.equal((await put(announced.stream, { 'Content-Length': '1000001' })).status, 413);
+  assert.equal(announced.pulled, 0);
+  // An upload that breaks off halfway is refused like invalid JSON.
+  const broken = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(chunk);
+      controller.error(new Error('verbinding verbroken'));
+    },
+  });
+  assert.equal((await put(broken)).status, 400);
+  assert.equal((await (await api(request('GET', jwt), settings, keys)).json()).revision, 2);
   assert.equal((await api(request('GET'), settings, keys)).status, 401);
   assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405);
   assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404);
