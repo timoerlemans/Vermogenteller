@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { csv, encrypt } from '../src/backup.ts';
-import { blank, LedgerError, setNote, validate } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { setNote } from '../src/ledger/operations.ts';
+import { LedgerError, validate } from '../src/ledger/validate.ts';
 import { parseCsv, prepare, readSource } from '../src/restore.ts';
 import { sample } from './fixtures.ts';
 

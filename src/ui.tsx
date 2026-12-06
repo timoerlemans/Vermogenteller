@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { closeOnBack } from './dialogHistory.ts';
-import { dateLabel, type Asset, type Kind } from './ledger.ts';
+import { dateLabel } from './format.ts';
+import type { Asset, Kind } from './types/ledger.ts';
 
 export const colors: Record<Kind, string> = {
   savings: '#8c77d2',

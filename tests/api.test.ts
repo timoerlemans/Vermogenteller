@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { blank, setLoan } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { setLoan } from '../src/ledger/operations.ts';
 import { api, type ApiEnv } from '../worker/api.ts';
 import { authenticate } from '../worker/auth.ts';
 import { memoryDatabase } from '../db/sqlite.ts';

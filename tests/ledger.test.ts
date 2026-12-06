@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, addAsset, applyRound, changeCategory, snapshot, returns, closeAsset, monthlyReturns, previousMonth, parseCents, validate, history, moveMeasurement, setNote, noteOn, planMeasurements, goalErrors, readGoals, wholeEuros } from '../src/ledger.ts';
+import { previousMonth } from '../src/domain/dates.ts';
+import { parseCents } from '../src/domain/money.ts';
+import { wholeEuros } from '../src/format.ts';
+import { goalErrors, readGoals } from '../src/ledger/goals.ts';
+import { blank } from '../src/ledger/model.ts';
+import { addAsset, applyRound, changeCategory, closeAsset, moveMeasurement, setNote, planMeasurements } from '../src/ledger/operations.ts';
+import { snapshot, history, noteOn } from '../src/ledger/queries.ts';
+import { returns, monthlyReturns } from '../src/ledger/returns.ts';
+import { validate } from '../src/ledger/validate.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
 import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 import { changes } from '../src/restore.ts';

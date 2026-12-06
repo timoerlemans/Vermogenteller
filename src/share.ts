@@ -1,8 +1,7 @@
-import { euros, signed } from './ledger.ts';
+import { euros, monthYear, signed } from './format.ts';
 import type { MonthStatement } from './overviewData.ts';
 
-const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-export const statementTitle = (statement: MonthStatement) => 'Overzicht ' + monthYear.format(new Date(statement.month + '-01'));
+export const statementTitle = (statement: MonthStatement) => 'Overzicht ' + monthYear(statement.month);
 
 const ink = '#262139';
 const muted = '#6d657c';

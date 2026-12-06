@@ -1,7 +1,7 @@
 // The JSON contract of /api/ledger, shared by the Worker and the browser. zod/mini keeps the browser bundle small.
 // The schemas check the shape of a request or response; validate in ledger.ts checks the ledger itself.
 import * as z from 'zod/mini';
-import type { Ledger } from './ledger.ts';
+import type { Ledger } from './types/ledger.ts';
 
 /** A revision of a ledger: a safe, non-negative integer. */
 const revision = z.int().check(z.nonnegative());

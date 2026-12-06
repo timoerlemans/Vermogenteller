@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { today } from './clock.ts';
-import type { Ledger, Stored } from './ledger.ts';
+import type { Ledger, Stored } from './types/ledger.ts';
 import { deleteLegacy, loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, store } from './storage.ts';
 import { saveStatus } from './saveStatus.ts';

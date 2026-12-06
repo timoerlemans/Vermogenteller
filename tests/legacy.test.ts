@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
 import { shouldOfferMigration } from '../src/legacy.ts';
 import { sample } from './fixtures.ts';
 

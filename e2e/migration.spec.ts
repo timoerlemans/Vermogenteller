@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { blank } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
 import { savings } from './ledger.ts';
 
 // The API is replaced here: migration is only offered while the server ledger is still empty, and these tests also

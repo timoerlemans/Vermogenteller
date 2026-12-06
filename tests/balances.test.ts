@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { proposeBalances, proposeBalanceText, saveBalances } from '../src/balances.ts';
-import { addAsset, blank, history } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { addAsset } from '../src/ledger/operations.ts';
+import { history } from '../src/ledger/queries.ts';
 
 const now = '2026-12-01';
 

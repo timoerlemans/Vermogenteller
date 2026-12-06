@@ -1,6 +1,6 @@
 import type * as z from 'zod/mini';
 import { errorResponse, loadResponse, saveResponse, type LoadResponse, type SaveRequest } from './apiContract.ts';
-import type { Ledger, Stored } from './ledger.ts';
+import type { Ledger, Stored } from './types/ledger.ts';
 
 const expired = 'Je sessie is verlopen. Vernieuw de pagina om opnieuw in te loggen.';
 

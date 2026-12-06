@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBalanceLines, parseDate, planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from '../src/entryPlanning.ts';
-import { addAsset, applyRound, blank, history, inputCents, noteOn, setLoan, type Ledger } from '../src/ledger.ts';
-import { loanDraft, type LoanTerm } from '../src/loan.ts';
+import { inputCents } from '../src/format.ts';
+import { blank } from '../src/ledger/model.ts';
+import { addAsset, applyRound, setLoan } from '../src/ledger/operations.ts';
+import { history, noteOn } from '../src/ledger/queries.ts';
+import type { Ledger } from '../src/types/ledger.ts';
+import { loanDraft } from '../src/loan.ts';
+import type { LoanTerm } from '../src/types/ledger.ts';
 
 const firstDate = '2026-01-31';
 const splitDate = '2026-02-28';

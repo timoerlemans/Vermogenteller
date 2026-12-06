@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { euros, inputCents, isDate, maxCents, nextMeasurement, parseCents } from '../src/ledger.ts';
+import { isDate, nextMeasurement } from '../src/domain/dates.ts';
+import { maxCents, parseCents } from '../src/domain/money.ts';
+import { euros, inputCents } from '../src/format.ts';
 
 // A failing property reports its seed and path. Replay that counterexample first with the name of that one test, since
 // the path only fits the property that failed:

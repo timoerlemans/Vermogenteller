@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { history, snapshot } from '../src/ledger.ts';
+import { history, snapshot } from '../src/ledger/queries.ts';
 import { loadLedger, saveLedger, userId, userTables } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
 import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';

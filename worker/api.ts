@@ -1,6 +1,6 @@
 import type { JWTVerifyGetKey } from 'jose';
 import { saveRequest, type ErrorResponse, type LoadResponse, type SaveResponse } from '../src/apiContract.ts';
-import { maxSaveBytes } from '../src/ledger.ts';
+import { maxSaveBytes } from '../src/ledger/model.ts';
 import { authenticate, type AuthEnv } from './auth.ts';
 import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
 

@@ -2,14 +2,13 @@ import { useId, useState } from 'react';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
-import { dateLabel, euros, kinds, signed, wholeEuros, type Ledger } from './ledger.ts';
+import { compactEuros, dateLabel, decimal, euros, monthYear, signed, wholeEuros } from './format.ts';
+import { kinds } from './labels.ts';
+import type { Ledger } from './types/ledger.ts';
 import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewModel, type OverviewRange } from './overviewData.ts';
 import { downloadStatement, statementTitle } from './share.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
 
-const compact = new Intl.NumberFormat('nl-NL', { notation: 'compact', maximumFractionDigits: 1 });
-const monthYear = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const moneyTick = (cents: number) => '€ ' + compact.format(cents / 100);
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
 const ranges = [
   { value: 3, short: '3M', extra: ' (3 maanden)' },
@@ -43,7 +42,7 @@ function useStoredSeries<T extends string | number>(storageKey: string, parse: (
 }
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
-const yAxis = <YAxis tickFormatter={moneyTick} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
+const yAxis = <YAxis tickFormatter={compactEuros} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
 const xAxis = () => <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
 const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
 
@@ -91,7 +90,7 @@ function Breakdown({ rows }: { rows: OverviewModel['current']['rows'] }) {
 }
 
 function Insights({ insights: { month, lifetime, milestones: marks } }: { insights: NonNullable<OverviewModel['insights']> }) {
-  const label = (value: string) => monthYear.format(new Date(value + '-01'));
+  const label = (value: string) => monthYear(value);
   return <>
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
@@ -108,7 +107,7 @@ function Insights({ insights: { month, lifetime, milestones: marks } }: { insigh
       {lifetime ? <dl>
         <div><dt>Ingelegd</dt><dd><span>{signed(lifetime.contribution)}</span></dd></div>
         <div><dt>Rendement</dt><dd><span className={lifetime.gain < 0 ? 'negative' : 'positive'}>{signed(lifetime.gain)}</span>
-          {lifetime.pct !== null && <small>{lifetime.pct.toLocaleString('nl-NL')}% van beginsaldo plus inleg</small>}</dd></div>
+          {lifetime.pct !== null && <small>{decimal(lifetime.pct)}% van beginsaldo plus inleg</small>}</dd></div>
       </dl> : <p className="chart-empty">Leg inleg vast om je rendement te zien.</p>}
     </article>
     {marks && <article className="panel insight-card"><h2>Mijlpalen</h2>
@@ -262,7 +261,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <Tooltip formatter={chartTip} labelFormatter={label => {
               // The axis shows short labels; the tooltip looks the month up by its label, which is unique within a period.
               const month = contributions.monthly.find(row => row.label === label)?.month;
-              return month ? monthYear.format(new Date(month + '-01')) : String(label);
+              return month ? monthYear(month) : String(label);
             }} />
             <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
@@ -270,7 +269,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div>
           {/* Months without any amount are gaps in the chart; over a long range they would fill the list, so it skips them. */}
           <ChartData summary="Maanden en bedragen" rows={contributions.monthly.filter(row => row.contribution !== null || row.gain !== null).map(row => ({
-            key: row.month, label: monthYear.format(new Date(row.month + '-01')),
+            key: row.month, label: monthYear(row.month),
             value: 'Inleg ' + (row.contribution === null ? 'onbekend' : signed(row.contribution))
               + ' · Rendement ' + (row.gain === null ? 'onbekend' : signed(row.gain)),
           }))} /></>}
@@ -314,7 +313,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
             <Area type="stepAfter" dataKey={debt.series} name={debtSeriesLabels[debt.series].name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
-          {debt.change && <p className="chart-foot">{signed(debt.change.cents)} sinds {monthYear.format(new Date(debt.change.from))}</p>}
+          {debt.change && <p className="chart-foot">{signed(debt.change.cents)} sinds {monthYear(debt.change.from)}</p>}
           <ChartData summary="Peildata en openstaande bedragen" rows={dateRows(debt.points, point => point[debt.series])} /></>
           : <p className="chart-empty">Geen schulden gemeten in deze periode.</p>}
       </article>}
@@ -345,12 +344,12 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                   : <><strong>{euros(goal.remaining)}</strong> af te lossen</>}</p>
               {goal.pct !== null && <>
                 <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
-                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({goal.pct.toLocaleString('nl-NL')}%)</b>
+                <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({decimal(goal.pct)}%)</b>
                   <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
               </>}</>
             : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
               <progress max={100} value={goal.bar} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>
-              <div className="goal-meta"><b>{goal.pct.toLocaleString('nl-NL')}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
+              <div className="goal-meta"><b>{decimal(goal.pct)}% bereikt</b><span>{goal.remaining ? euros(goal.remaining) + ' te gaan' : 'Doel bereikt'}</span></div></>}
           <p>{goal.assetNames.join(', ')}</p>
         </section>)}
         {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}

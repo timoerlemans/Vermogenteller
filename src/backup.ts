@@ -1,4 +1,8 @@
-import { availabilityLabels, inputCents, kinds, maxSaveBytes, validate, type Ledger } from './ledger.ts';
+import { inputCents, megabytes } from './format.ts';
+import { availabilityLabels, kinds } from './labels.ts';
+import { maxSaveBytes } from './ledger/model.ts';
+import { validate } from './ledger/validate.ts';
+import type { Ledger } from './types/ledger.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -98,7 +102,6 @@ export const maxCsvBytes = 10 * maxSaveBytes;
 
 export type ImportFormat = 'csv' | 'backup';
 
-const megabytes = (size: number) => (size / 1_000_000).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' MB';
 
 /** Why a file of size bytes is too large to read as a CSV or a backup, or undefined when it is not. */
 export function fileSizeError(size: number, format: ImportFormat) {

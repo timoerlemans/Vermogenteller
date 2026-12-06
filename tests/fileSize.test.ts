@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blank, maxSaveBytes, validate, type Ledger } from '../src/ledger.ts';
+import { blank, maxSaveBytes } from '../src/ledger/model.ts';
+import { validate } from '../src/ledger/validate.ts';
+import type { Ledger } from '../src/types/ledger.ts';
 import { csv, decrypt, encrypt, fileSizeError, maxBackupBytes, maxCsvBytes, readImport } from '../src/backup.ts';
 import { parseCsv } from '../src/restore.ts';
 

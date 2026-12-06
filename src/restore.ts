@@ -1,7 +1,12 @@
 // Restore and import: reading a chosen backup or CSV, the ledger it would give on top of the current one, and the
 // changes the user confirms. Saving the result, and what the app does after it, is up to the caller.
-import { allowsZeroGoal, availabilityLabels, dateLabel, defaultAvailability, euros, isDate, isDebt, kinds, LedgerError, parseCents, validate,
-  type Asset, type Availability, type Contribution, type Kind, type Ledger, type Measurement } from './ledger.ts';
+import { isDate } from './domain/dates.ts';
+import { parseCents } from './domain/money.ts';
+import { dateLabel, euros } from './format.ts';
+import { availabilityLabels, kinds } from './labels.ts';
+import { allowsZeroGoal, defaultAvailability, isDebt } from './ledger/model.ts';
+import { LedgerError, validate } from './ledger/validate.ts';
+import type { Asset, Availability, Contribution, Kind, Ledger, Measurement } from './types/ledger.ts';
 import { BackupPasswordError, csvHeader, decrypt, readImport, type ImportFormat } from './backup.ts';
 
 /** What a chosen file holds: a CSV is read again on top of each newer version, a decrypted backup stays as it is. */

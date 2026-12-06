@@ -1,4 +1,6 @@
-import { addAsset, applyRound, blank, closeAsset, editAsset, setLoan, setNote, type Ledger } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import { addAsset, applyRound, closeAsset, editAsset, setLoan, setNote } from '../src/ledger/operations.ts';
+import type { Ledger } from '../src/types/ledger.ts';
 
 export function sample(): Ledger {
   let data = addAsset(blank(), { id: 'save', name: 'Spaarrekening', kind: 'savings', availability: 'locked' }, '2026-01-31', 500_000);

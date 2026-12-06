@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, type Ledger, type Stored } from '../src/ledger.ts';
+import { blank } from '../src/ledger/model.ts';
+import type { Ledger, Stored } from '../src/types/ledger.ts';
 import { createLedgerSession, OutdatedError, type LedgerStore } from '../src/ledgerSession.ts';
 import { AccountChangedError, ConflictError, SessionExpiredError } from '../src/storage.ts';
 
