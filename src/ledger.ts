@@ -244,8 +244,10 @@ export function setLoan(data: Ledger, assetId: string, loan: Loan | undefined): 
   return { ...data, assets: data.assets.map(row => row.id === assetId ? updated : row) };
 }
 
+/** The largest amount, positive or negative, that the ledger accepts: one trillion euros. */
+export const maxCents = 100_000_000_000_000;
 export function validCents(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 100_000_000_000_000;
+  return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= maxCents;
 }
 
 // Sorted histories per measurement list. A ledger is never changed in place: every change makes a new list.
