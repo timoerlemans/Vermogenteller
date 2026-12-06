@@ -9,7 +9,7 @@ import { addAsset, applyRound, changeCategory, closeAsset, moveMeasurement, setN
 import { planMeasurements } from '../src/balances.ts';
 import { snapshot, history, noteOn } from '../src/ledger/queries.ts';
 import { returns, monthlyReturns } from '../src/ledger/returns.ts';
-import { validate } from '../src/ledger/validate.ts';
+import { LedgerError, validate } from '../src/ledger/validate.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
 import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
 import { changes } from '../src/restore.ts';
@@ -243,6 +243,60 @@ test('onbekende inleg blijft open, nul inleg levert rendement op', () => {
   assert.equal(returns(zero)[0].gain, 10_000);
   const incomplete = applyRound(zero, '2026-03-31', [{ assetId: 'fund', cents: 530_000 }]);
   assert.equal(returns(incomplete)[1].gain, null);
+});
+
+test('sluiten weigert een datum vóór de laatste stand, de post als eigen tegenrekening, een gesloten of onbekende post en een gesloten of onbekende tegenrekening', () => {
+  const data = applyRound(fixture(), '2026-02-28', [{ assetId: 'cash', cents: 950_000 }]);
+  const fundClosed = closeAsset(data, 'fund', '2026-02-28');
+  const before = structuredClone(fundClosed);
+  const order = /^Error: Kies een sluitingsdatum op of na de laatste meting en een andere tegenrekening\.$/;
+  assert.throws(() => closeAsset(fundClosed, 'cash', '2026-02-27'), order);
+  assert.throws(() => closeAsset(fundClosed, 'cash', '2026-03-31', { assetId: 'cash', cents: 0 }), order);
+  // A post that is already closed, or that does not exist, cannot be closed again.
+  assert.throws(() => closeAsset(fundClosed, 'fund', '2026-03-31'), order);
+  assert.throws(() => closeAsset(fundClosed, 'onbekend', '2026-03-31'), order);
+  assert.throws(() => closeAsset(fundClosed, 'cash', '2026-03-31', { assetId: 'fund', cents: 950_000 }),
+    /^Error: Kies een tegenrekening die op de sluitingsdatum actief is\.$/);
+  assert.throws(() => closeAsset(fundClosed, 'cash', '2026-03-31', { assetId: 'onbekend', cents: 950_000 }),
+    /^Error: Kies een tegenrekening die op de sluitingsdatum actief is\.$/);
+  assert.deepEqual(fundClosed, before);
+  // The same close with an open account as recipient is accepted and books its new balance.
+  const moved = closeAsset(data, 'cash', '2026-02-28', { assetId: 'fund', cents: 1_450_000 });
+  assert.equal(moved.assets.find(row => row.id === 'cash')?.closedOn, '2026-02-28');
+  assert.equal(history(moved, 'fund').at(-1)?.cents, 1_450_000);
+});
+
+test('validate weigert een ongeldige beschikbaarheid, stand of inlegperiode en noemt de plaats', () => {
+  const data = applyRound(fixture(), '2026-02-28', [{ assetId: 'fund', cents: 560_000, contribution: 50_000 }]);
+  const rejects = (value: unknown, reason: RegExp, place: { list: string; index?: number }) => {
+    assert.throws(() => validate(value), (error: unknown) => {
+      assert.ok(error instanceof LedgerError);
+      assert.match(error.reason, reason);
+      assert.deepEqual(error.place, place);
+      return true;
+    });
+  };
+  const asset = (index: number, change: object) => ({ ...data, assets: data.assets.map((row, at) => at === index ? { ...row, ...change } : row) });
+  rejects(asset(0, { availability: 'morgen' }), /^„Sparen” heeft een ongeldige beschikbaarheid$/, { list: 'assets', index: 0 });
+  rejects(asset(0, { availability: 1 }), /ongeldige beschikbaarheid$/, { list: 'assets', index: 0 });
+  // A debt has no availability, not even a valid one.
+  rejects(asset(2, { availability: 'direct' }), /^„Hypotheek” heeft een ongeldige beschikbaarheid$/, { list: 'assets', index: 2 });
+
+  const measurement = (change: object) => ({ ...data, measurements: data.measurements.map((row, at) => at === 1 ? { ...row, ...change } : row) });
+  const stand = /^stand 2 heeft geen geldige post, datum of bedrag$/;
+  rejects(measurement({ date: '2026-02-30' }), stand, { list: 'measurements', index: 1 });
+  rejects(measurement({ date: '28-02-2026' }), stand, { list: 'measurements', index: 1 });
+  rejects(measurement({ cents: 1.5 }), stand, { list: 'measurements', index: 1 });
+  rejects(measurement({ cents: '100' }), stand, { list: 'measurements', index: 1 });
+
+  const period = data.contributions[0];
+  const contribution = (change: object) => ({ ...data, contributions: [{ ...period, ...change }] });
+  const inleg = /^inlegperiode 1 heeft geen geldige post, datums of bedrag$/;
+  rejects(contribution({ from: period.to }), inleg, { list: 'contributions', index: 0 });
+  rejects(contribution({ from: period.to, to: period.from }), inleg, { list: 'contributions', index: 0 });
+  rejects(contribution({ to: '2026-13-01' }), inleg, { list: 'contributions', index: 0 });
+  // The data is valid without the change.
+  assert.deepEqual(validate(structuredClone(data)), data);
 });
 
 test('de schulden splitsen in hypotheek en overige schulden die samen het totaal zijn', () => {
