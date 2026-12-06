@@ -21,10 +21,28 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      # npm test with the coverage of Node: the summary goes to the summary of this job (scripts/coverage.ts).
+      - run: npm run test:coverage
       - run: npm run lint
       - run: npm run knip
       - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-node
+          path: coverage/node/
+          if-no-files-found: ignore
+          retention-days: 14
+      # A failed upload does not fail the build: Codecov is a view of the numbers, not a check. Only after a green
+      # run: a failed run leaves a partial report that would show as a drop in coverage.
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/node/lcov.info
+          disable_search: true
+          flags: node
+          name: node
+          fail_ci_if_error: false
 
   e2e:
     runs-on: ubuntu-latest
@@ -39,7 +57,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # The browser tests with the coverage of Chromium on the own sources (e2e/coverageReport.ts).
+      - run: npm run test:e2e:coverage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -49,3 +68,19 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-browser
+          path: coverage/browser/
+          if-no-files-found: ignore
+          retention-days: 14
+      # Only after a green run: a failed run leaves a partial report that would show as a drop in coverage.
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/browser/lcov.info
+          disable_search: true
+          flags: browser
+          name: browser
+          fail_ci_if_error: false

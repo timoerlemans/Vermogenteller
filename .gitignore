@@ -10,3 +10,6 @@ playwright-report/
 
 # Local session notes from the remember plugin.
 .remember/
+
+# Coverage reports of npm run test:coverage and COVERAGE=1 npm run test:e2e.
+coverage/

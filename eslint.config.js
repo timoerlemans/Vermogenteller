@@ -25,4 +25,15 @@ export default [
       'react-hooks/exhaustive-deps': 'error',
     },
   },
+  {
+    // A spec that takes test from Playwright itself would silently measure no browser coverage.
+    files: ['e2e/**/*.spec.ts'],
+    plugins: { '@typescript-eslint': tseslint.plugin },
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [{
+        name: '@playwright/test', allowTypeImports: true,
+        message: 'Importeer test en expect uit ./coverage.ts, zodat de test meetelt in de browsercoverage.',
+      }] }],
+    },
+  },
 ];

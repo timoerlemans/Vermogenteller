@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './coverage.ts';
 import type { Ledger } from '../src/types/ledger.ts';
 import { blank } from '../src/ledger/model.ts';
 import { seed, stored } from './ledger.ts';

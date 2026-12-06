@@ -14,7 +14,9 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` and an empty `ACCESS_AUD=` in `.dev.vars` (the login bypass only works without an `ACCESS_AUD`) and run `npm run db:migrate:local` first.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
+- `npm run test:coverage` runs the same suite with Node's coverage of `src/`, `worker/`, `db/`, and `mcp/` (`scripts/coverage.ts`) and writes `coverage/node/lcov.info` and a summary that names the source files no test loaded.
 - `npm run test:e2e` runs the Playwright browser tests in `e2e/` against the built app, the Worker, and a fresh local D1 in `.wrangler/e2e` on 127.0.0.1:8788 (`npx playwright install chromium` once first).
+- `npm run test:e2e:coverage` runs the browser tests with `COVERAGE=1`: a build with source maps, Chromium coverage of `src/` per test through the fixture in `e2e/coverage.ts` (every spec imports `test` and `expect` from there), and `coverage/browser/lcov.info` with a summary. CI uploads both reports to Codecov with the flags `node` and `browser`; the baseline is in `docs/coverage.md`.
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
 - `npm run knip` reports unused files, exports, and dependencies across the app, the Worker, the MCP server, scripts, and tests; export only what another file imports.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.

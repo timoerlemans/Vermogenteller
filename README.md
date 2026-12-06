@@ -1,5 +1,7 @@
 # Vermogenteller
 
+[![Nodecoverage](https://codecov.io/gh/timoerlemans/Vermogenteller/branch/main/graph/badge.svg?flag=node)](https://codecov.io/gh/timoerlemans/Vermogenteller?flags%5B0%5D=node) [![Browsercoverage](https://codecov.io/gh/timoerlemans/Vermogenteller/branch/main/graph/badge.svg?flag=browser)](https://codecov.io/gh/timoerlemans/Vermogenteller?flags%5B0%5D=browser)
+
 Een Nederlandstalige webapp om je bezittingen, schulden en vermogensdoel te volgen. De app opent met fictieve standen. Kies **Start je administratie** om met een lege administratie te beginnen.
 
 ## Lokaal gebruiken
@@ -28,6 +30,17 @@ De browsertests in `e2e/` lopen met Playwright in Chromium door de app, de Worke
 npx playwright install chromium   # eenmalig
 npm run test:e2e
 ```
+
+### Coverage
+
+Er zijn twee aparte metingen, omdat ze verschillende code op een andere manier raken:
+
+```sh
+npm run test:coverage       # npm test met de coverage van Node, in coverage/node
+npm run test:e2e:coverage   # de browsertests met de coverage van Chromium, in coverage/browser
+```
+
+Beide schrijven een `lcov.info` en een `summary.md` met regels, takken en functies, in totaal en per bestand. De Node-meting dekt `src/`, `worker/`, `db/` en `mcp/` zonder types. De browsermeting dekt de broncode in `src/` via de sourcemaps van een build met `COVERAGE=1`, zonder de service worker en zonder pakketten uit `node_modules`. Bronbestanden die geen test laadt, staan apart in de samenvatting en tellen niet mee in de percentages. De CI zet beide samenvattingen in de samenvatting van de job, bewaart de rapporten als artifact en stuurt ze naar Codecov met de flags `node` en `browser`. De nulmeting staat in [docs/coverage.md](docs/coverage.md).
 
 ## Gegevens bewaren
 
