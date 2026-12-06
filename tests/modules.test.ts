@@ -99,7 +99,7 @@ test('de soorten en beschikbaarheden die validate accepteert, zijn precies die m
   assert.deepEqual(availabilityKeys, Object.keys(availabilityLabels));
 });
 
-test('alleen src/browser.ts gebruikt de opslag van de browser, willekeurige id\'s en downloadlinks', () => {
+test('in de app gebruikt alleen src/browser.ts de opslag van de browser, willekeurige id\'s en downloadlinks', () => {
   const direct = sources('src').filter(file => file !== 'src/browser.ts' &&
     /\b(localStorage|sessionStorage|randomUUID|createObjectURL)\b/.test(readFileSync(join(root, file), 'utf8')));
   assert.deepEqual(direct, []);

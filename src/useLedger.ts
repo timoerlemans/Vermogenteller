@@ -66,8 +66,7 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     }
     await save(legacy);
     // The dialog stays open, to offer removing the local copy; the marker keeps it from being offered again.
-    // The ledger is saved by now; a full or blocked storage only means the question may come back.
-    // If storage is full or blocked, the server is no longer empty, which also stops the offer.
+    // If storage is full or blocked, the server is no longer empty by now, which also stops the offer.
     writeStored(migrationMarker, today());
   }
 
