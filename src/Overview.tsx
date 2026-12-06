@@ -9,7 +9,7 @@ import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewO
 import { saveFile } from './browser.ts';
 import { statementImage, statementTitle } from './share.ts';
 import { useStoredValue } from './useStoredValue.ts';
-import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
+import { AssetIcon, assetColor, DateControl, kindColor, Empty, TableScroll } from './ui.tsx';
 import type { ChartRow, MonthStatement } from './types/overview.ts';
 
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
@@ -22,11 +22,12 @@ const ranges = [
   { value: 'all', short: 'Alles' },
 ] as const;
 // The names match the summary cards; the colors match their icons. short and extra make up the toggle button.
+// The colors are CSS variables of styles.css, so they follow the theme.
 const chartSeriesLabels: Record<ChartSeries, { short: string; extra?: string; name: string; stroke: string; fill: string }> = {
-  total: { short: 'Totaal', extra: ' vermogen', name: 'Totaal vermogen', stroke: '#6950a9', fill: '#8c77d2' },
-  liquid: { short: 'Liquide', extra: ' middelen', name: 'Liquide middelen', stroke: '#6650a7', fill: '#a593dc' },
-  direct: { short: 'Direct', extra: ' beschikbare middelen', name: 'Direct beschikbare middelen', stroke: '#975c42', fill: '#d49a7d' },
-  investments: { short: 'Beleggingen', name: 'Beleggingen', stroke: '#5c4695', fill: '#9b88d6' },
+  total: { short: 'Totaal', extra: ' vermogen', name: 'Totaal vermogen', stroke: 'var(--series-total)', fill: 'var(--series-total-fill)' },
+  liquid: { short: 'Liquide', extra: ' middelen', name: 'Liquide middelen', stroke: 'var(--series-liquid)', fill: 'var(--series-liquid-fill)' },
+  direct: { short: 'Direct', extra: ' beschikbare middelen', name: 'Direct beschikbare middelen', stroke: 'var(--series-direct)', fill: 'var(--series-direct-fill)' },
+  investments: { short: 'Beleggingen', name: 'Beleggingen', stroke: 'var(--series-investments)', fill: 'var(--series-investments-fill)' },
 };
 const debtSeriesLabels: Record<DebtSeries, { short: string; extra?: string; name: string }> = {
   debt: { short: 'Beide', extra: ' (schulden en hypotheek)', name: 'Schulden en hypotheek' },
@@ -34,10 +35,12 @@ const debtSeriesLabels: Record<DebtSeries, { short: string; extra?: string; name
   mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
 };
 
-const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
-const yAxis = <YAxis tickFormatter={compactEuros} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
-const xAxis = () => <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: '#716981', fontSize: 12 }} />;
-const tooltip = <Tooltip formatter={chartTip} contentStyle={{ borderRadius: 12, border: '1px solid #e9e3ee' }} />;
+const grid = <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="4 5" />;
+const yAxis = <YAxis tickFormatter={compactEuros} axisLine={false} tickLine={false} width={62} tick={{ fill: 'var(--muted)', fontSize: 12 }} />;
+const xAxis = () => <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={11} minTickGap={14} tick={{ fill: 'var(--muted)', fontSize: 12 }} />;
+// Recharts gives the tooltip a white background of its own; this one follows the theme.
+const tipStyle = { borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)' };
+const tooltip = <Tooltip formatter={chartTip} contentStyle={tipStyle} />;
 
 /**
  * A row of toggle buttons that choose what a chart shows. A button shows short and continues with extra for screen
@@ -231,9 +234,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
                 <stop offset="0%" stopColor={shownLabel.fill} stopOpacity=".28" /><stop offset="100%" stopColor={shownLabel.fill} stopOpacity=".025" />
               </linearGradient></defs>
               {grid}{xAxis()}{yAxis}
-              <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
+              <Tooltip formatter={chartTip} contentStyle={tipStyle} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
               {data.preferences.chart === 'line'
-                ? <Area name={shownLabel.name} dataKey={view.wealth.series} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
+                ? <Area name={shownLabel.name} dataKey={view.wealth.series} type="monotone" stroke={shownLabel.stroke} strokeWidth={3} fill="url(#wealth-gradient)" dot={{ r: 3.5, fill: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
                 : <Bar name={shownLabel.name} dataKey={view.wealth.series} fill={shownLabel.fill} radius={[5, 5, 0, 0]} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
@@ -248,13 +251,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           <div className="donut" role="group" aria-label="Grafiek verdeling bezittingen">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart><Pie data={grouped} dataKey="value" nameKey="name" innerRadius="69%" outerRadius="95%" paddingAngle={3} stroke="none" isAnimationActive={false}>
-                {grouped.map(row => <Cell key={row.kind} fill={colors[row.kind]} />)}
+                {grouped.map(row => <Cell key={row.kind} fill={kindColor(row.kind)} />)}
               </Pie>{tooltip}</PieChart>
             </ResponsiveContainer>
             <div className="donut-label"><span>Positieve saldi</span><strong>{euros(splitTotal)}</strong></div>
           </div>
           <ul className="legend">{grouped.map(row => <li key={row.kind}>
-            <i style={{ background: colors[row.kind] }} /><span>{row.name}</span><b>{euros(row.value)}</b>
+            <i style={{ background: kindColor(row.kind) }} /><span>{row.name}</span><b>{euros(row.value)}</b>
           </li>)}</ul>
         </> : <p className="chart-empty">Geen positieve bezittingen op deze datum.</p>}
       </article>
@@ -264,13 +267,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         {contributions.monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={contributions.monthly} margin={{ right: 12 }}>
             {grid}{xAxis()}{yAxis}
-            <Tooltip formatter={chartTip} labelFormatter={label => {
+            <Tooltip formatter={chartTip} contentStyle={tipStyle} cursor={{ fill: 'var(--tint)' }} labelFormatter={label => {
               // The axis shows short labels; the tooltip looks the month up by its label, which is unique within a period.
               const month = contributions.monthly.find(row => row.label === label)?.month;
               return month ? monthYear(month) : String(label);
             }} />
-            <Bar dataKey="contribution" name="Netto-inleg" fill="#a391dc" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="gain" name="Rendement" fill="#df9c7e" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="contribution" name="Netto-inleg" fill="var(--chart-purple)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="gain" name="Rendement" fill="var(--chart-peach)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart></ResponsiveContainer>
         </div><div className="key"><span><i className="purple-dot" /> Netto-inleg</span><span><i className="peach-dot" /> Rendement</span></div>
           {/* Months without any amount are gaps in the chart; over a long range they would fill the list, so it skips them. */}
@@ -296,8 +299,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={assetChart} margin={{ right: 12, top: 8 }}>
               {grid}{xAxis()}{yAxis}
-              <Tooltip formatter={chartTip} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
-              <Area name={selectedAsset.name} dataKey="balance" stroke={assetColor(selectedAsset)} fill="#f1ebf8"
+              <Tooltip formatter={chartTip} contentStyle={tipStyle} labelFormatter={(_, payload) => payload[0] ? dateLabel(payload[0].payload.date) : ''} />
+              <Area name={selectedAsset.name} dataKey="balance" stroke={assetColor(selectedAsset)} fill="var(--chart-area)"
                 strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -316,7 +319,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         </div>
         {debt.points.length ? <><div className="secondary-chart" role="group" aria-label={'Grafiek ' + debtSeriesLabels[debt.series].name.toLowerCase()}><ResponsiveContainer width="100%" height="100%">
           <AreaChart data={debt.points} margin={{ right: 12 }}>{grid}{xAxis()}{yAxis}{tooltip}
-            <Area type="stepAfter" dataKey={debt.series} name={debtSeriesLabels[debt.series].name} stroke="#9d674e" fill="#f4dfd4" isAnimationActive={false} />
+            <Area type="stepAfter" dataKey={debt.series} name={debtSeriesLabels[debt.series].name} stroke="var(--chart-debt)" fill="var(--chart-debt-area)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer></div>
           {debt.change && <p className="chart-foot">{signed(debt.change.cents)} sinds {monthYear(debt.change.from)}</p>}

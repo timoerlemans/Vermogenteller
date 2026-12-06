@@ -90,3 +90,27 @@ test('de hersteldialoog heeft geen axe-overtredingen en houdt de focus bij de fo
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
 });
+
+test.describe('in het donkere thema', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('hebben alle schermen en een dialoog met een fout geen axe-overtredingen', async ({ page, request }) => {
+    await seed(request, debts(true));
+    await page.goto('/#overzicht');
+    await expect(page.getByRole('region', { name: 'Vermogen in cijfers' }).getByText('Totale schulden')).toBeVisible();
+    // The page follows the system: the dark values of styles.css apply.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(21, 18, 27)');
+    expect(await violations(page)).toEqual([]);
+    for (const screen of ['bijwerken', 'bezittingen', 'instellingen']) {
+      await page.goto(`/#${screen}`);
+      await expect(page.locator('main h1')).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+    }
+    // A dialog with an error message on a field.
+    await page.getByRole('button', { name: 'Back-up herstellen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Back-up herstellen' });
+    await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
+    await expect(dialog.getByLabel('Back-upbestand')).toHaveAttribute('aria-invalid', 'true');
+    expect(await violations(page, 'dialog')).toEqual([]);
+  });
+});
