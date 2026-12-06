@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { today } from '../src/clock.ts';
 import { schema } from '../db/sqlite.ts';
 import { errorMessage } from '../src/messages.ts';
-import { addBalances, ledgerInfo, openAccount, performance, sql, wealth } from './tools.ts';
+import { addBalances } from './balances.ts';
+import { ledgerInfo, openAccount, performance, wealth } from './queries.ts';
+import { sql } from './sql.ts';
 import type { Source } from './types/sources.ts';
 import type { Account } from './types/tools.ts';
 

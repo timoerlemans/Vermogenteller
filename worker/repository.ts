@@ -97,8 +97,12 @@ export async function findUserId(db: Database, email: string) {
   return row?.id ?? null;
 }
 
-/** Returns the id of the user with this email address, creating the user if needed. */
+/** Returns the id of the user with this email address, creating the user if needed; a known user costs no write. */
 export async function userId(db: Database, email: string) {
+  const known = await findUserId(db, email);
+  if (known) {
+    return known;
+  }
   await db.batch([db.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(crypto.randomUUID(), normalizeEmail(email))]);
   return (await findUserId(db, email))!;
 }

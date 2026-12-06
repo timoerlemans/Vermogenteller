@@ -16,6 +16,27 @@ test('een nieuwe gebruiker begint met een lege administratie op revisie 0', asyn
   assert.deepEqual(await loadLedger(db, user), { revision: 0, data: blank() });
 });
 
+test('het opzoeken van een bestaande gebruiker schrijft niets', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  const queries: string[] = [];
+  let batches = 0;
+  const counting: Database = {
+    prepare: query => { queries.push(query); return db.prepare(query); },
+    batch: statements => { batches++; return db.batch(statements); },
+  };
+  assert.equal(await userId(counting, 'Ann@example.nl'), user);
+  assert.equal(batches, 0);
+  assert.ok(queries.every(query => /^SELECT\b/.test(query)), queries.join('\n'));
+});
+
+test('twee gelijktijdige eerste verzoeken van een nieuwe gebruiker krijgen dezelfde id', async () => {
+  const db = memoryDatabase();
+  const [first, second] = await Promise.all([userId(db, 'ann@example.nl'), userId(db, 'Ann@example.nl')]);
+  assert.equal(first, second);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())?.n, 1);
+});
+
 test('een administratie komt ongewijzigd terug uit de database', async () => {
   const db = memoryDatabase();
   const user = await userId(db, 'ann@example.nl');
