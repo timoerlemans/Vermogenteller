@@ -67,6 +67,13 @@
   --series-direct-fill: #d49a7d;
   --series-investments: #5c4695;
   --series-investments-fill: #9b88d6;
+  /* The default colour of each kind (kindColor in ui.tsx); the colour picker starts at the light value. */
+  --kind-savings: #8c77d2;
+  --kind-investment: #5c4695;
+  --kind-property: #e6a385;
+  --kind-mortgage: #9d674e;
+  --kind-other: #86a9ac;
+  --kind-debt: #756d83;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -122,6 +129,10 @@
     --series-liquid: #b6a5ee;
     --series-direct: #e3a687;
     --series-investments: #a592e8;
+    --kind-savings: #a08ce6;
+    --kind-investment: #8a71d8;
+    --kind-mortgage: #c48a6f;
+    --kind-debt: #a59cb4;
   }
 }
 * { box-sizing: border-box; }

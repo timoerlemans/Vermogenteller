@@ -6,6 +6,7 @@ import { errorMessage } from './messages.ts';
 import type { Asset, Kind } from './types/ledger.ts';
 import type { Toast } from './types/ui.ts';
 
+/** The default colour of each kind, as a hex value for the colour picker; on screen kindColor follows the theme. */
 export const colors: Record<Kind, string> = {
   savings: '#8c77d2',
   investment: '#5c4695',
@@ -15,8 +16,11 @@ export const colors: Record<Kind, string> = {
   debt: '#756d83',
 };
 
+/** The colour of a kind on screen: a CSS variable of styles.css, lighter in the dark theme. */
+export const kindColor = (kind: Kind) => `var(--kind-${kind})`;
+
 export function assetColor(asset: Pick<Asset, 'kind' | 'color'>) {
-  return asset.color ?? colors[asset.kind];
+  return asset.color ?? kindColor(asset.kind);
 }
 
 const icons = { savings: PiggyBank, investment: TrendingUp, property: Building2, mortgage: House, other: Wallet, debt: Landmark };

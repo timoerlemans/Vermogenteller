@@ -9,7 +9,7 @@ import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewO
 import { saveFile } from './browser.ts';
 import { statementImage, statementTitle } from './share.ts';
 import { useStoredValue } from './useStoredValue.ts';
-import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
+import { AssetIcon, assetColor, DateControl, kindColor, Empty, TableScroll } from './ui.tsx';
 import type { ChartRow, MonthStatement } from './types/overview.ts';
 
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
@@ -21,7 +21,8 @@ const ranges = [
   { value: 60, short: '5J', extra: ' (5 jaar)' },
   { value: 'all', short: 'Alles' },
 ] as const;
-// The names match the summary cards; the colors match their icons. The colors are CSS variables (styles.css), so they follow the theme. short and extra make up the toggle button.
+// The names match the summary cards; the colors match their icons. short and extra make up the toggle button.
+// The colors are CSS variables of styles.css, so they follow the theme.
 const chartSeriesLabels: Record<ChartSeries, { short: string; extra?: string; name: string; stroke: string; fill: string }> = {
   total: { short: 'Totaal', extra: ' vermogen', name: 'Totaal vermogen', stroke: 'var(--series-total)', fill: 'var(--series-total-fill)' },
   liquid: { short: 'Liquide', extra: ' middelen', name: 'Liquide middelen', stroke: 'var(--series-liquid)', fill: 'var(--series-liquid-fill)' },
@@ -250,13 +251,13 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           <div className="donut" role="group" aria-label="Grafiek verdeling bezittingen">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart><Pie data={grouped} dataKey="value" nameKey="name" innerRadius="69%" outerRadius="95%" paddingAngle={3} stroke="none" isAnimationActive={false}>
-                {grouped.map(row => <Cell key={row.kind} fill={colors[row.kind]} />)}
+                {grouped.map(row => <Cell key={row.kind} fill={kindColor(row.kind)} />)}
               </Pie>{tooltip}</PieChart>
             </ResponsiveContainer>
             <div className="donut-label"><span>Positieve saldi</span><strong>{euros(splitTotal)}</strong></div>
           </div>
           <ul className="legend">{grouped.map(row => <li key={row.kind}>
-            <i style={{ background: colors[row.kind] }} /><span>{row.name}</span><b>{euros(row.value)}</b>
+            <i style={{ background: kindColor(row.kind) }} /><span>{row.name}</span><b>{euros(row.value)}</b>
           </li>)}</ul>
         </> : <p className="chart-empty">Geen positieve bezittingen op deze datum.</p>}
       </article>
@@ -266,7 +267,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         {contributions.monthly.length > 0 && <><div className="secondary-chart" role="group" aria-label="Grafiek inleg en rendement per maand">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={contributions.monthly} margin={{ right: 12 }}>
             {grid}{xAxis()}{yAxis}
-            <Tooltip formatter={chartTip} contentStyle={tipStyle} labelFormatter={label => {
+            <Tooltip formatter={chartTip} contentStyle={tipStyle} cursor={{ fill: 'var(--tint)' }} labelFormatter={label => {
               // The axis shows short labels; the tooltip looks the month up by its label, which is unique within a period.
               const month = contributions.monthly.find(row => row.label === label)?.month;
               return month ? monthYear(month) : String(label);
