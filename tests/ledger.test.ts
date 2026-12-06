@@ -245,7 +245,7 @@ test('onbekende inleg blijft open, nul inleg levert rendement op', () => {
   assert.equal(returns(incomplete)[1].gain, null);
 });
 
-test('sluiten weigert een datum vóór de laatste stand, de post als eigen tegenrekening en een gesloten tegenrekening', () => {
+test('sluiten weigert een datum vóór de laatste stand, de post als eigen tegenrekening, een gesloten of onbekende post en een gesloten of onbekende tegenrekening', () => {
   const data = applyRound(fixture(), '2026-02-28', [{ assetId: 'cash', cents: 950_000 }]);
   const fundClosed = closeAsset(data, 'fund', '2026-02-28');
   const before = structuredClone(fundClosed);
@@ -260,9 +260,10 @@ test('sluiten weigert een datum vóór de laatste stand, de post als eigen tegen
   assert.throws(() => closeAsset(fundClosed, 'cash', '2026-03-31', { assetId: 'onbekend', cents: 950_000 }),
     /^Error: Kies een tegenrekening die op de sluitingsdatum actief is\.$/);
   assert.deepEqual(fundClosed, before);
-  // On the closing date itself the account is still open, so it can receive the balance.
+  // The same close with an open account as recipient is accepted and books its new balance.
   const moved = closeAsset(data, 'cash', '2026-02-28', { assetId: 'fund', cents: 1_450_000 });
   assert.equal(moved.assets.find(row => row.id === 'cash')?.closedOn, '2026-02-28');
+  assert.equal(history(moved, 'fund').at(-1)?.cents, 1_450_000);
 });
 
 test('validate weigert een ongeldige beschikbaarheid, stand of inlegperiode en noemt de plaats', () => {
