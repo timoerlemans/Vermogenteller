@@ -20,6 +20,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run audit` checks `package-lock.json` against the npm advisory database, with the thresholds and exceptions described in SECURITY.md.
 - `npm run bench:overview` times the Overview calculations on fictional ledgers with weekly balances (up to 20 posts × 260 weeks); run it before and after changes to `src/ledger/` or `src/overviewData.ts` that touch histories or returns.
+- `npm run bench:save` measures, in a local in-memory D1 via Wrangler, the statements, rows written, and time of saving one changed balance (issue #113); the results and the proposal for targeted updates are in `docs/meting-opslag-d1.md`. Run it before and after changes to `saveLedger`.
 - `npm run mcp` starts the MCP server in `mcp/` (local D1, or the remote one via Wrangler or the Cloudflare D1 REST API) for the ledger of the user in `VERMOGENTELLER_EMAIL`. It only reads by default; only with exactly `VERMOGENTELLER_WRITE=1` it adds the tool `standen_toevoegen`, which saves balances after a preview.
 - `npm run deploy` builds, applies the D1 migrations remotely, and deploys. Only deploy when asked.
 

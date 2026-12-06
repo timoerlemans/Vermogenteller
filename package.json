@@ -16,6 +16,7 @@
     "mcp": "node mcp/server.ts",
     "audit": "node scripts/audit.ts",
     "bench:overview": "node scripts/bench-overview.ts",
+    "bench:save": "node scripts/bench-save.ts",
     "lint": "eslint .",
     "knip": "knip",
     "anonimiseer": "node scripts/anonimiseer-rabobank.ts"
