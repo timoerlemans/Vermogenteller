@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, FlaskConical, RotateCw } from 'lucide-react';
 import { Assets, Update } from './Entries.tsx';
@@ -8,6 +8,7 @@ import { example, exampleDate } from './example.ts';
 import { today } from './clock.ts';
 import { MigrationDialog } from './Migration.tsx';
 import { canLogout } from './logout.ts';
+import { useExampleFallback, useExampleGuard, useLeaveWarning } from './guards.ts';
 import { needsOwnLedger, routeFromHash, routeTitle, useRoute, type Route } from './routes.ts';
 import { Brand, Sidebar } from './Sidebar.tsx';
 import { ToastRegion, UnsavedReport, useToast } from './ui.tsx';
@@ -39,9 +40,6 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
   }
 }
 
-const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
-const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administratie starten? Je kunt later terug naar het voorbeeld zolang je nog geen posten hebt.';
-
 /** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
 function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
   return <div className="load-error"><p role="alert" className="error">{failure.message}</p>
@@ -55,8 +53,6 @@ function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) 
 }
 
 function App() {
-  // Read by the route guard, which can run before a new value of own has been rendered.
-  const ownNow = useRef(false);
   const { own, makeOwn, showExample } = useMode();
   // On a new device the example mode is still on while a personal ledger already exists.
   const ledger = useLedger({ own, onLoaded: stored => {
@@ -65,19 +61,10 @@ function App() {
     }
   } });
   const { session, state, loading, loadError, email, legacy, status } = ledger;
-  ownNow.current = own;
-  // Saves keep running on another page, so only input that is not submitted yet makes leaving a page lose something.
-  const [route, navigate] = useRoute(next => (!session.hasUnsavedInput() || window.confirm(leaveQuestion))
-    && (!needsOwnLedger(next) || confirmLeaveExample()), !loading && !loadError);
-  useEffect(() => {
-    function onBeforeUnload(event: BeforeUnloadEvent) {
-      if (session.hasUnsavedWork()) {
-        event.preventDefault();
-      }
-    }
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [session]);
+  const { isOwn, startOwn, leaveExample } = useExampleGuard({ own, makeOwn, loading, failed: Boolean(loadError) });
+  const confirmLeave = useLeaveWarning(session);
+  const [route, navigate] = useRoute(next => confirmLeave() && (!needsOwnLedger(next) || leaveExample()), !loading && !loadError);
+  useExampleFallback({ own, loading }, route, navigate);
   const [date, setDate] = useState(today);
   const [demoDate, setDemoDate] = useState(exampleDate);
   const [updateDate, setUpdateDate] = useState(today);
@@ -87,42 +74,14 @@ function App() {
   const showLogout = canLogout({ own, email, hostname: location.hostname });
   const [settingsVersion, setSettingsVersion] = useState(0);
 
-  function startOwn() {
-    makeOwn();
-    ownNow.current = true;
-  }
-
   function personal(next: Route = 'overzicht') {
     startOwn();
     navigate(next);
   }
 
-  /**
-   * Whether the example mode may be left for a screen or action that needs a personal ledger; asks the user first.
-   * While the ledger is loading, or failed to load, own may still change, so nothing is asked and nothing happens.
-   */
-  function confirmLeaveExample() {
-    if (ownNow.current) {
-      return true;
-    }
-    if (loading || loadError || !window.confirm(startQuestion)) {
-      return false;
-    }
-    startOwn();
-    return true;
-  }
-
-  // A screen that needs a personal ledger, opened by its address in the example mode, falls back to the overview.
-  useEffect(() => {
-    if (!loading && !own && needsOwnLedger(route)) {
-      // The user opened this address and did not ask to move, so the focus stays where it is.
-      navigate('overzicht', { focus: false });
-    }
-  }, [loading, own, route, navigate]);
-
   function begin() {
-    if (!ownNow.current) {
-      if (!confirmLeaveExample()) {
+    if (!isOwn()) {
+      if (!leaveExample()) {
         return;
       }
       navigate('bezittingen');
