@@ -29,7 +29,7 @@ Use two-space indentation and single quotes. End every statement with a semicolo
 
 ## Testing
 
-Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. Run `npm test`, `npm run lint`, `npm run knip`, and `npm run build` before submitting code changes.
+Put tests in `tests/*.test.ts` and follow `tests/ledger.test.ts` for Dutch behavior descriptions, `node:test`, and `node:assert/strict`. Add regression cases for changes to calculations, validation, backup restore, the schema, or the API. `tests/generated.test.ts` checks properties of amounts and dates with fast-check; a failure prints a seed and path to replay with `FC_SEED` and `FC_PATH`. Run `npm test`, `npm run lint`, `npm run knip`, and `npm run build` before submitting code changes.
 
 ## Commits and Pull Requests
 
