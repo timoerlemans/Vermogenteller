@@ -49,3 +49,22 @@ test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async (
   expect(restored.assets.map(asset => asset.id).sort()).toEqual(example.assets.map(asset => asset.id).sort());
   expect(restored.measurements).toHaveLength(example.measurements.length);
 });
+
+test('na een mislukte eerste lading laadt Opnieuw proberen de eigen administratie', async ({ page, request }) => {
+  await seed(request, savings());
+  let failed = false;
+  await page.route('**/api/ledger', async route => {
+    if (!failed) {
+      failed = true;
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/#bezittingen');
+  await expect(page.getByRole('alert')).toHaveText('Geen verbinding. Controleer je internet en probeer het opnieuw.');
+  await page.getByRole('button', { name: 'Opnieuw proberen' }).click();
+  // The retry runs the onLoaded of a later render, which switches to the own ledger since it has a revision.
+  await expect(page.getByRole('heading', { name: 'Testrekening' })).toBeVisible();
+  await expect(page.getByText('Voorbeeldgegevens')).toHaveCount(0);
+});

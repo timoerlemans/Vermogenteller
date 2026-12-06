@@ -1,7 +1,8 @@
 import stylistic from '@stylistic/eslint-plugin';
+import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
-// Only the house rules from AGENTS.md; type checking stays with tsc.
+// The house rules from AGENTS.md and the rules of hooks; type checking stays with tsc.
 export default [
   { ignores: ['dist/', 'node_modules/', '.wrangler/', '.remember/', 'test-results/', 'playwright-report/'] },
   {
@@ -14,6 +15,14 @@ export default [
       '@stylistic/member-delimiter-style': 'error',
       '@stylistic/block-spacing': 'error',
       curly: ['error', 'all'],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
     },
   },
 ];

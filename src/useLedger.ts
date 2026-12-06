@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { today } from './clock.ts';
 import type { Ledger, Stored } from './ledger.ts';
 import { deleteLegacy, loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
@@ -46,10 +46,12 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     });
   }
 
+  // An effect event reads the onLoaded of the latest render without making the load depend on it, so the ledger
+  // loads once on mount; a retry calls loadLedger again from a later render, with that render's onLoaded.
+  const loadOnMount = useEffectEvent(loadLedger);
   useEffect(() => {
-    loadLedger();
+    loadOnMount();
     removeOfflineCache().catch(() => {});
-    // Run on mount only; a retry calls loadLedger again from a later render, with that render's onLoaded.
   }, []);
 
   async function save(change: Change, basedOn?: number) {
