@@ -22,6 +22,13 @@ npm test
 npm run build
 ```
 
+De browsertests in `e2e/` lopen met Playwright in Chromium door de app, de Worker en een eigen lokale D1 heen. Elke run bouwt de app, maakt in `.wrangler/e2e` een lege database aan met alle migraties en start de Worker op `localhost:8788` met een testgebruiker. Je eigen lokale database en `.dev.vars` blijven daarbuiten. De tests vullen de administratie zelf met fictieve gegevens.
+
+```sh
+npx playwright install chromium   # eenmalig
+npm run test:e2e
+```
+
 ## Gegevens bewaren
 
 De administratie staat per gebruiker in Cloudflare D1, in gewone tabellen met bedragen in centen en datums als `YYYY-MM-DD` (zie `migrations/`). Je opent haar op elk apparaat waar je inlogt. Een administratie die nog in IndexedDB van deze browser staat, biedt de app één keer aan om over te zetten.

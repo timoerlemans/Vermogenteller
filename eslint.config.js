@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 // Only the house rules from AGENTS.md; type checking stays with tsc.
 export default [
-  { ignores: ['dist/', 'node_modules/', '.wrangler/', '.remember/'] },
+  { ignores: ['dist/', 'node_modules/', '.wrangler/', '.remember/', 'test-results/', 'playwright-report/'] },
   {
     files: ['**/*.{ts,tsx,js,mjs,cjs}'],
     languageOptions: { parser: tseslint.parser },
