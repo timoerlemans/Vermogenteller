@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { csv, encrypt } from '../src/backup.ts';
 import { example } from '../src/example.ts';
+import { validate } from '../src/ledger/validate.ts';
 import type { Ledger } from '../src/types/ledger.ts';
 import { seed, savings, stored } from './ledger.ts';
 
@@ -10,11 +11,25 @@ function newer(): Ledger {
   const data = savings();
   return {
     ...data,
-    assets: [...data.assets, { id: 'tussen', name: 'Tussenrekening', kind: 'savings' }],
-    measurements: [...data.measurements, { assetId: 'tussen', date: '2026-02-28', cents: 4_200 }],
+    // The same id as a post in the backup and the CSV, so the import keeps a goal on it.
+    assets: [...data.assets, { id: 'savings', name: 'Tussenrekening', kind: 'savings' }],
+    measurements: [...data.measurements, { assetId: 'savings', date: '2026-02-28', cents: 4_200 }],
     notes: [{ date: '2026-02-28', text: 'Notitie van een ander apparaat' }],
-    preferences: { ...data.preferences, rhythm: 'week', milestoneStep: 2_500_000 },
+    // A goal only on a post that the CSV does not have, and one that the CSV shortens to the post it keeps.
+    preferences: { ...data.preferences, rhythm: 'week', milestoneStep: 2_500_000, goals: [
+      { id: 'buffer', name: 'Buffer', cents: 500_000, assetIds: ['spaar'] },
+      { id: 'samen', name: 'Samen', cents: 1_000_000, assetIds: ['spaar', 'savings'] },
+    ] },
   };
+}
+
+// The first comparison is with the ledger as it was: the restore removes its account.
+const first = /Testrekening \(Spaargeld, [^)]*\) verdwijnt/;
+
+/** A ledger with its rows in one order, because the server stores them in its own. */
+function ordered(data: Ledger): Ledger {
+  const byKey = <T>(rows: T[]) => [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return { ...data, measurements: byKey(data.measurements), contributions: byKey(data.contributions) };
 }
 
 const outdated = /Je administratie is intussen gewijzigd, op een ander apparaat of in een ander venster\. Er is niets vervangen\./;
@@ -41,6 +56,7 @@ test('een herstelvoorstel van een oudere versie vervangt de nieuwere administrat
     await writeFile(file, await encrypt(example, password));
     const dialog = await propose(page, 'Back-up herstellen', file, password);
     const changes = dialog.getByRole('region', { name: 'Wijzigingen' });
+    await expect(changes).toContainText(first);
     await expect(changes).not.toContainText('Tussenrekening');
 
     // Another device saves a newer version while the comparison with the older one is on screen.
@@ -54,11 +70,8 @@ test('een herstelvoorstel van een oudere versie vervangt de nieuwere administrat
     // Only a second, deliberate confirmation of the new comparison replaces the ledger.
     await dialog.getByRole('button', { name: 'Herstel bevestigen' }).click();
     await expect(dialog).toBeHidden();
-    const restored = await stored(request);
-    expect(restored.assets.map(asset => asset.id).sort()).toEqual(example.assets.map(asset => asset.id).sort());
-    expect(restored.measurements).toHaveLength(example.measurements.length);
-    expect(restored.notes).toEqual(example.notes);
-    expect(restored.preferences).toEqual(example.preferences);
+    // The whole backup, as the server stores it, and nothing of the newer version.
+    expect(ordered(await stored(request))).toEqual(ordered(validate(structuredClone(example))));
   });
 
 test('een CSV-import van een oudere versie vergelijkt opnieuw en houdt de notities en voorkeuren van de nieuwste versie',
@@ -68,20 +81,27 @@ test('een CSV-import van een oudere versie vergelijkt opnieuw en houdt de notiti
     await writeFile(file, csv(example));
     const dialog = await propose(page, 'CSV importeren', file);
     const changes = dialog.getByRole('region', { name: 'Wijzigingen' });
+    await expect(changes).toContainText(first);
     await expect(changes).not.toContainText('Tussenrekening');
 
     await seed(request, newer());
     await dialog.getByRole('button', { name: 'Import bevestigen' }).click();
     await expect(dialog.getByRole('alert')).toHaveText(outdated);
     await expect(changes).toContainText('Tussenrekening');
+    // The new comparison is built on the newest version, whose notes the import keeps, so they do not change.
+    await expect(changes).not.toContainText('Notitie bij');
     expect(await stored(request)).toEqual(newer());
 
     await dialog.getByRole('button', { name: 'Import bevestigen' }).click();
     await expect(dialog).toBeHidden();
-    const imported = await stored(request);
+    const imported = ordered(await stored(request));
+    const backup = ordered(validate(structuredClone(example)));
+    // The posts, balances and contributions come from the CSV.
     expect(imported.assets.map(asset => asset.id).sort()).toEqual(example.assets.map(asset => asset.id).sort());
-    expect(imported.measurements).toHaveLength(example.measurements.length);
+    expect(imported.measurements).toEqual(backup.measurements);
+    expect(imported.contributions).toEqual(backup.contributions);
     // A CSV holds no notes or preferences: those of the newest version stay, not those of the version first compared with.
+    // A goal keeps only the posts that are in the CSV, and goes when none is left.
     expect(imported.notes).toEqual(newer().notes);
-    expect(imported.preferences).toEqual(newer().preferences);
+    expect(imported.preferences).toEqual({ ...newer().preferences, goals: [{ id: 'samen', name: 'Samen', cents: 1_000_000, assetIds: ['savings'] }] });
   });
