@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { unwrap } from '../src/domain/result.ts';
 import { csv, encrypt } from '../src/backup.ts';
 import { blank } from '../src/ledger/model.ts';
 import { setNote } from '../src/ledger/operations.ts';
@@ -35,7 +36,7 @@ test('een CSV wordt opnieuw gelezen op een nieuwere versie, en zegt waarom hij d
   const text = header + '\r\n"Sparen";"Spaargeld";"2026-01-31";"10,00";"";""';
   const read = await readSource(file(text), 'csv', '', blank());
   assert.ok('source' in read);
-  const newer = setNote(blank(), '2026-01-31', 'Notitie van een ander venster');
+  const newer = unwrap(setNote(blank(), '2026-01-31', 'Notitie van een ander venster'));
   const prepared = prepare(read.source, newer);
   assert.ok('proposal' in prepared);
   assert.deepEqual(prepared.proposal.data.notes, newer.notes);

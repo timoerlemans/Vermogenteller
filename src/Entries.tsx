@@ -6,7 +6,9 @@ import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } 
 import { dateLabel, decimal, euros, monthYear, signed } from './format.ts';
 import { availabilityLabels, kinds } from './labels.ts';
 import { defaultAvailability, isDebt } from './ledger/model.ts';
-import { assetUnchanged, sameCategory, deleteAsset, moveAsset, failure, moveMeasurement, nameError, updateAsset } from './ledger/operations.ts';
+import { unwrap } from './domain/result.ts';
+import { assetUnchanged, sameCategory, deleteAsset, moveAsset, moveMeasurement, nameError, updateAsset } from './ledger/operations.ts';
+import { fieldText, problemText } from './messages.ts';
 import { deleteImpact, history, noteOn } from './ledger/queries.ts';
 import { lifetimeReturn } from './ledger/returns.ts';
 import type { Availability, Asset, Kind, Ledger, Measurement } from './types/ledger.ts';
@@ -257,7 +259,7 @@ export function Assets({ data, add, edit, save, preview }: {
   }
   async function move(asset: Asset, step: -1 | 1) {
     setError('');
-    try { await save(moveAsset(data, asset.id, step), 'Volgorde aangepast.'); }
+    try { await save(unwrap(moveAsset(data, asset.id, step)), 'Volgorde aangepast.'); }
     catch (error) { setError(errorText(error)); }
   }
   const [moving, setMoving] = useState<{ asset: Asset; point: Measurement } | null>(null);
@@ -420,8 +422,9 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
   const { form, reveal, failedSubmits } = useFormErrors();
   const now = today();
   // An unchanged date is not an error: saving is then simply off, also for the closing balance that cannot move.
+  const moved = date && date !== point.date ? moveMeasurement(data, asset.id, { from: point.date, to: date, now }) : undefined;
   const dateError = date === point.date ? undefined : !date ? 'Kies de nieuwe peildatum.'
-    : failure(() => moveMeasurement(data, asset.id, { from: point.date, to: date, now }));
+    : fieldText(moved && !moved.ok ? moved.error : undefined);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -433,7 +436,7 @@ function MeasurementDateDialog({ asset, point, data, save, onClose }: {
     setBusy(true);
     setError('');
     try {
-      await save(moveMeasurement(data, asset.id, { from: point.date, to: date, now: today() }), 'Peildatum gewijzigd.');
+      await save(unwrap(moveMeasurement(data, asset.id, { from: point.date, to: date, now: today() })), 'Peildatum gewijzigd.');
       onClose();
     } catch (error) { setError(errorText(error)); }
     finally { setBusy(false); }
@@ -511,15 +514,13 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
   function submit(event: FormEvent) {
     event.preventDefault();
     if (unchanged) { return; }
-    let next: Ledger;
-    try {
-      next = updateAsset(data, asset.id, { name, color, kind, availability, loan: loanEdited ? readDraft(loan) ?? null : undefined });
-    } catch (error) {
-      setError(errorText(error));
-      reveal();
-      return;
-    }
-    run(() => next, 'Post bijgewerkt.');
+    let edited;
+    // readDraft throws the text of an invalid loan draft.
+    try { edited = loanEdited ? readDraft(loan) ?? null : undefined; }
+    catch (error) { setError(errorText(error)); reveal(); return; }
+    const edit = updateAsset(data, asset.id, { name, color, kind, availability, loan: edited });
+    if (!edit.ok) { setError(problemText(edit.error)); reveal(); return; }
+    run(() => edit.value, 'Post bijgewerkt.');
   }
 
   if (deleting) {
@@ -534,7 +535,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
         <p className="field-note">Wil je de historie bewaren? Sluit de post dan in plaats van hem te verwijderen.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="button secondary" onClick={() => setDeleting(false)} disabled={busy}>Terug</button>
-          <BusyButton type="button" className="button danger" busy={busy} busyLabel="Verwijderen…" onClick={() => run(() => deleteAsset(data, asset.id), 'Post verwijderd.')}>
+          <BusyButton type="button" className="button danger" busy={busy} busyLabel="Verwijderen…" onClick={() => run(() => unwrap(deleteAsset(data, asset.id)), 'Post verwijderd.')}>
             <Trash2 size={17} /> Definitief verwijderen</BusyButton></div>
       </div>
     </Dialog>;
@@ -542,7 +543,7 @@ function AssetDialog({ asset, data, save, onClose }: { asset: Asset; data: Ledge
 
   return <Dialog title="Post bewerken" onClose={onClose} busy={busy}>
     <form ref={form} className="form-stack" onSubmit={submit} noValidate><FormErrors failedSubmits={failedSubmits}>
-      <InputField label="Naam" value={name} maxLength={80} required error={nameError(name)} onValue={value => { setName(value); setError(''); }} />
+      <InputField label="Naam" value={name} maxLength={80} required error={fieldText(nameError(name))} onValue={value => { setName(value); setError(''); }} />
       <div className="color-field"><label className="field">Kleur<input type="color" value={color ?? colors[kind]}
         onChange={event => setColor(event.target.value)} /></label>
         {color && <button type="button" className="text-button" onClick={() => setColor(undefined)}>Standaardkleur</button>}</div>

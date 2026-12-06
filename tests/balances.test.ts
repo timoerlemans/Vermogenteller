@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { unwrap } from '../src/domain/result.ts';
 import { proposeBalances, proposeBalanceText, saveBalances } from '../src/balances.ts';
 import { blank } from '../src/ledger/model.ts';
 import { addAsset } from '../src/ledger/operations.ts';
@@ -9,8 +10,8 @@ const now = '2026-12-01';
 
 function ledger() {
   let data = blank();
-  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 1_000_000);
-  return addAsset(data, { id: 'debt', name: 'Hypotheek', kind: 'debt' }, '2026-01-31', 300_000);
+  data = unwrap(addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 1_000_000));
+  return unwrap(addAsset(data, { id: 'debt', name: 'Hypotheek', kind: 'debt' }, '2026-01-31', 300_000));
 }
 
 test('een voorstel telt per status en slaat gevalideerd op', () => {

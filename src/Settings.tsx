@@ -4,7 +4,9 @@ import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from '
 import { prepare, readSource } from './restore.ts';
 import { today } from './clock.ts';
 import { euros, inputCents, wholeEuros } from './format.ts';
-import { conflictId, GoalConflictError, goalErrors, mergeGoals, readGoals } from './ledger/goals.ts';
+import { ProblemError } from './domain/result.ts';
+import { conflictId, goalErrors, mergeGoals, readGoals } from './ledger/goals.ts';
+import { fieldText, problemText } from './messages.ts';
 import { allowsZeroGoal, milestoneSteps } from './ledger/model.ts';
 import type { Asset, Choices, Goal, GoalConflict, GoalDraft, Ledger, Preferences } from './types/ledger.ts';
 import { withoutAttempt } from './choices.ts';
@@ -87,33 +89,35 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
     event.preventDefault();
     if (busy) { return; }
     setError('');
-    let savedGoals: Goal[];
-    try {
-      savedGoals = readGoals(data.assets, goals);
-    } catch (error) {
-      setError(errorText(error));
+    const read = readGoals(data.assets, goals);
+    if (!read.ok) {
+      setError(problemText(read.error));
       reveal();
       return;
     }
+    const savedGoals = read.value;
     setBusy(true);
     setConflicts([]);
     let merged = savedGoals;
     try {
       // Applied to the newest version, also once more after a conflict, so goals saved elsewhere in between stay.
       await save((preferences, newest) => {
-        merged = mergeGoals(goalBase, savedGoals, preferences.goals, newest.assets);
+        const result = mergeGoals(goalBase, savedGoals, preferences.goals, newest.assets);
+        if (!result.ok) { throw new ProblemError(result.error); }
+        merged = result.value;
         return { ...preferences, goals: merged };
       }, 'Spaardoelen opgeslagen.');
       setGoalBase(merged);
       setGoals(goalDrafts(merged));
     } catch (error) {
       setError(errorText(error));
-      if (error instanceof GoalConflictError) {
-        setConflicts(error.conflicts);
+      if (error instanceof ProblemError && error.problem.code === 'goalConflict') {
+        const { conflicts } = error.problem;
+        setConflicts(conflicts);
         // The user has seen the other versions now, so saving again keeps their own.
-        const seen = new Set(error.conflicts.filter(conflict => conflict.reason === 'changed').map(conflictId));
+        const seen = new Set(conflicts.filter(conflict => conflict.reason === 'changed').map(conflictId));
         setGoalBase(base => [...base.filter(goal => !seen.has(goal.id)),
-          ...error.conflicts.flatMap(conflict => conflict.theirs && seen.has(conflictId(conflict)) ? [conflict.theirs] : [])]);
+          ...conflicts.flatMap(conflict => conflict.theirs && seen.has(conflictId(conflict)) ? [conflict.theirs] : [])]);
       }
     } finally {
       setBusy(false);
@@ -149,11 +153,11 @@ export function Settings({ data, revision, save, restore, email, showLogout }: {
             return <fieldset className="goal-editor" key={id} disabled={busy}>
             <legend>{name.trim() || 'Nieuw spaardoel'}</legend>
             <div className="form-stack">
-              <InputField label="Naam van het doel" value={name} maxLength={80} error={errors.name}
+              <InputField label="Naam van het doel" value={name} maxLength={80} error={fieldText(errors.name)}
                 onValue={value => changeGoal(id, { name: value })} placeholder="Bijvoorbeeld Buffer" />
-              <InputField label="Streefbedrag in euro’s" inputMode="decimal" value={amount} error={errors.amount}
+              <InputField label="Streefbedrag in euro’s" inputMode="decimal" value={amount} error={fieldText(errors.amount)}
                 onValue={value => changeGoal(id, { amount: value })} placeholder="0,00" autoComplete="off" />
-              <FieldGroup legend="Meetellende posten" error={errors.assetIds}>
+              <FieldGroup legend="Meetellende posten" error={fieldText(errors.assetIds)}>
                 {data.assets.map(asset => <label className="checkbox" key={asset.id}>
                   <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => changeGoal(id, {
                     assetIds: event.target.checked ? [...assetIds, asset.id] : assetIds.filter(assetId => assetId !== asset.id),

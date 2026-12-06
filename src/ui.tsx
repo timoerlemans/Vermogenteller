@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { closeOnBack } from './dialogHistory.ts';
 import { dateLabel } from './format.ts';
+import { errorMessage } from './messages.ts';
 import type { Asset, Kind } from './types/ledger.ts';
 import type { Toast } from './types/ui.ts';
 
@@ -171,7 +172,7 @@ export function BusyButton({ busy, busyLabel, disabled = false, children, ...pro
 }
 
 export function errorText(error: unknown) {
-  return error instanceof Error ? error.message : 'Er is iets misgegaan.';
+  return errorMessage(error);
 }
 
 /** Receives from a form whether it holds unsaved changes; the app provides it. owner tells the forms apart. */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { unwrap } from '../src/domain/result.ts';
 import { inputCents } from '../src/format.ts';
 import { blank, defaultAvailability } from '../src/ledger/model.ts';
 import { addAsset, assetUnchanged, changeCategory, setLoan, updateAsset } from '../src/ledger/operations.ts';
@@ -10,8 +11,8 @@ import type { Loan } from '../src/types/ledger.ts';
 
 function ledger(): Ledger {
   let data = blank();
-  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-01', 100_000);
-  return addAsset(data, { id: 'debt', name: 'Lening', kind: 'debt' }, '2026-01-01', 20_000_000);
+  data = unwrap(addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-01', 100_000));
+  return unwrap(addAsset(data, { id: 'debt', name: 'Lening', kind: 'debt' }, '2026-01-01', 20_000_000));
 }
 
 const loan: Loan = {
@@ -24,7 +25,7 @@ function withLoan(data: Ledger, assetId: string, value: unknown) {
 }
 
 test('een lening bij een schuld blijft na validate behouden en een ledger zonder lening blijft geldig', () => {
-  const result = setLoan(ledger(), 'debt', loan);
+  const result = unwrap(setLoan(ledger(), 'debt', loan));
   assert.deepEqual(result.assets.find(row => row.id === 'debt')?.loan?.terms.map(term => term.from), ['2026-01-01', '2026-03-01']);
   assert.deepEqual(validate(JSON.parse(JSON.stringify(result))), result);
   assert.doesNotThrow(() => validate(JSON.parse(JSON.stringify(ledger()))));
@@ -46,13 +47,13 @@ test('validate weigert een ongeldige lening', () => {
   for (const [assetId, value] of cases) {
     assert.throws(() => validate(JSON.parse(JSON.stringify(withLoan(base, assetId, value)))), Error, JSON.stringify(value));
   }
-  assert.throws(() => setLoan(base, 'cash', loan));
+  assert.deepEqual(setLoan(base, 'cash', loan), { ok: false, error: { code: 'loanNotDebt' } });
 });
 
 test('een andere soort dan schuld haalt de lening weg', () => {
-  const data = setLoan(ledger(), 'debt', loan);
-  assert.equal(changeCategory(data, 'debt', 'other').assets.find(row => row.id === 'debt')?.loan, undefined);
-  assert.ok(changeCategory(data, 'debt', 'mortgage').assets.find(row => row.id === 'debt')?.loan);
+  const data = unwrap(setLoan(ledger(), 'debt', loan));
+  assert.equal(unwrap(changeCategory(data, 'debt', 'other')).assets.find(row => row.id === 'debt')?.loan, undefined);
+  assert.ok(unwrap(changeCategory(data, 'debt', 'mortgage')).assets.find(row => row.id === 'debt')?.loan);
 });
 
 test('het formulier leest procenten met komma of punt en weigert onzin', () => {
@@ -200,13 +201,13 @@ const edit = (asset: Asset) => ({ name: asset.name, color: asset.color, kind: as
 const debtOf = (data: Ledger) => data.assets.find(row => row.id === 'debt')!;
 
 test('Post wijzigen: geeft dezelfde administratie terug als er niets verandert', () => {
-  const data = setLoan(ledger(), 'debt', termLoan);
+  const data = unwrap(setLoan(ledger(), 'debt', termLoan));
   const asset = debtOf(data);
-  assert.equal(updateAsset(data, 'debt', edit(asset)), data);
-  assert.equal(updateAsset(data, 'debt', { ...edit(asset), name: ' ' + asset.name + ' ' }), data);
-  assert.equal(updateAsset(data, 'debt', { ...edit(asset), loan: asset.loan }), data);
+  assert.equal(unwrap(updateAsset(data, 'debt', edit(asset))), data);
+  assert.equal(unwrap(updateAsset(data, 'debt', { ...edit(asset), name: ' ' + asset.name + ' ' })), data);
+  assert.equal(unwrap(updateAsset(data, 'debt', { ...edit(asset), loan: asset.loan })), data);
   const plain = ledger();
-  assert.equal(updateAsset(plain, 'debt', { ...edit(debtOf(plain)), loan: null }), plain);
+  assert.equal(unwrap(updateAsset(plain, 'debt', { ...edit(debtOf(plain)), loan: null })), plain);
 });
 
 test('Post wijzigen: de standaardbeschikbaarheid van een categorie telt als ongewijzigd', () => {
@@ -218,23 +219,23 @@ test('Post wijzigen: de standaardbeschikbaarheid van een categorie telt als onge
 
 test('Post wijzigen: naam, categorie en lening veranderen in één keer', () => {
   const data = ledger();
-  const asset = debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Woning', kind: 'mortgage', loan: termLoan }));
+  const asset = debtOf(unwrap(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Woning', kind: 'mortgage', loan: termLoan })));
   assert.equal(asset.name, 'Woning');
   assert.equal(asset.kind, 'mortgage');
   assert.deepEqual(asset.loan, termLoan);
 });
 
 test('Post wijzigen: de lening vervalt als de post geen schuld meer is, ook als er een lening wordt meegegeven', () => {
-  const data = setLoan(ledger(), 'debt', termLoan);
-  const asset = debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), kind: 'other', loan: termLoan }));
+  const data = unwrap(setLoan(ledger(), 'debt', termLoan));
+  const asset = debtOf(unwrap(updateAsset(data, 'debt', { ...edit(debtOf(data)), kind: 'other', loan: termLoan })));
   assert.equal(asset.kind, 'other');
   assert.equal(asset.loan, undefined);
 });
 
 test('Post wijzigen: zonder loan blijft de lening, met null vervalt hij', () => {
-  const data = setLoan(ledger(), 'debt', termLoan);
-  assert.deepEqual(debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Lening 2' })).loan, termLoan);
-  assert.equal(debtOf(updateAsset(data, 'debt', { ...edit(debtOf(data)), loan: null })).loan, undefined);
+  const data = unwrap(setLoan(ledger(), 'debt', termLoan));
+  assert.deepEqual(debtOf(unwrap(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: 'Lening 2' }))).loan, termLoan);
+  assert.equal(debtOf(unwrap(updateAsset(data, 'debt', { ...edit(debtOf(data)), loan: null }))).loan, undefined);
 });
 
 test('Post wijzigen: een kleur met hoofdletters uit een back-up telt als ongewijzigd', () => {
@@ -242,25 +243,25 @@ test('Post wijzigen: een kleur met hoofdletters uit een back-up telt als ongewij
   const upper = { ...data, assets: data.assets.map(row => row.id === 'cash' ? { ...row, color: '#AABBCC' } : row) };
   const cash = upper.assets.find(row => row.id === 'cash')!;
   assert.ok(assetUnchanged(cash, { ...edit(cash), color: '#aabbcc' }));
-  assert.equal(updateAsset(upper, 'cash', { ...edit(cash), color: '#aabbcc' }), upper);
+  assert.equal(unwrap(updateAsset(upper, 'cash', { ...edit(cash), color: '#aabbcc' })), upper);
 });
 
 test('Post wijzigen: een lening of null bij een post die geen schuld is, telt niet', () => {
   const data = ledger();
   const cash = data.assets.find(row => row.id === 'cash')!;
   assert.ok(assetUnchanged(cash, { ...edit(cash), loan: termLoan }));
-  assert.equal(updateAsset(data, 'cash', { ...edit(cash), loan: termLoan }), data);
-  assert.equal(updateAsset(data, 'cash', { ...edit(cash), loan: null }), data);
-  assert.equal(updateAsset(data, 'cash', { ...edit(cash), name: 'Buffer', loan: termLoan }).assets.find(row => row.id === 'cash')?.loan, undefined);
+  assert.equal(unwrap(updateAsset(data, 'cash', { ...edit(cash), loan: termLoan })), data);
+  assert.equal(unwrap(updateAsset(data, 'cash', { ...edit(cash), loan: null })), data);
+  assert.equal(unwrap(updateAsset(data, 'cash', { ...edit(cash), name: 'Buffer', loan: termLoan })).assets.find(row => row.id === 'cash')?.loan, undefined);
 });
 
 test('Post wijzigen: een onbekende post wordt geweigerd', () => {
   const data = ledger();
-  assert.throws(() => updateAsset(data, 'weg', edit(debtOf(data))), /bestaat niet/);
+  assert.deepEqual(updateAsset(data, 'weg', edit(debtOf(data))), { ok: false, error: { code: 'assetMissing' } });
 });
 
 test('Post wijzigen: een ongeldige naam of kleur wordt geweigerd', () => {
   const data = ledger();
-  assert.throws(() => updateAsset(data, 'debt', { ...edit(debtOf(data)), name: '' }));
-  assert.throws(() => updateAsset(data, 'debt', { ...edit(debtOf(data)), color: 'rood' }));
+  assert.deepEqual(updateAsset(data, 'debt', { ...edit(debtOf(data)), name: '' }), { ok: false, error: { code: 'nameMissing' } });
+  assert.deepEqual(updateAsset(data, 'debt', { ...edit(debtOf(data)), color: 'rood' }), { ok: false, error: { code: 'invalidColor' } });
 });

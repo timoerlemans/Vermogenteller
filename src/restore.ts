@@ -154,7 +154,7 @@ export function parseCsv(text: string, current: Ledger): Ledger {
     if (!name) { fail('de naam van de post ontbreekt.'); }
     const kind = kindByLabel.get(kindLabel) ?? fail(`onbekende soort „${kindLabel}”.`);
     if (!isDate(date)) { fail(`ongeldige datum „${date}”, gebruik JJJJ-MM-DD.`); }
-    const amount = (raw: string) => { try { return parseCents(raw); } catch { return fail(`ongeldig bedrag „${raw}”.`); } };
+    const amount = (raw: string) => { const cents = parseCents(raw); return cents.ok ? cents.value : fail(`ongeldig bedrag „${raw}”.`); };
     const id = unescapeFormula(rawId) || (idByName.get(name) ?? 'csv-' + (idByName.size + 1));
     idByName.set(name, id);
     if (!assets.has(id)) {

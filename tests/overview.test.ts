@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { unwrap } from '../src/domain/result.ts';
 import { blank, shownCents } from '../src/ledger/model.ts';
 import { addAsset, applyRound, closeAsset } from '../src/ledger/operations.ts';
 import { snapshot } from '../src/ledger/queries.ts';
@@ -23,12 +24,12 @@ function debtPoints(view: OverviewModel) {
 }
 
 test('het overzicht toont schulden per kaart als openstaand bedrag, ook zonder hypotheek', () => {
-  let data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000);
-  data = addAsset(data, { id: 'car', name: 'Autolening', kind: 'debt' }, '2026-01-31', 40_000);
+  let data = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000));
+  data = unwrap(addAsset(data, { id: 'car', name: 'Autolening', kind: 'debt' }, '2026-01-31', 40_000));
   const without = overview(data, '2026-01-31', 12).current;
   assert.deepEqual([without.debts, without.mortgage, without.otherDebts], [40_000, 0, 40_000]);
   assert.deepEqual(without.mortgageRows, []);
-  data = addAsset(data, { id: 'home', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-31', 25_000_000);
+  data = unwrap(addAsset(data, { id: 'home', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-31', 25_000_000));
   const { current } = overview(data, '2026-01-31', 12);
   const shown = (rows: { id: string; shown: number }[]) => rows.map(row => [row.id, row.shown]);
   // The debt cards list the outstanding amount, where the total wealth lists a debt as a negative amount.
@@ -39,11 +40,11 @@ test('het overzicht toont schulden per kaart als openstaand bedrag, ook zonder h
 });
 
 function investmentHistory() {
-  const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
-  const olderReturn = applyRound(start, '2024-02-29', [{ assetId: 'fund', cents: 12_000, contribution: 1_000 }]);
-  const laterStand = applyRound(olderReturn, '2025-02-28', [{ assetId: 'fund', cents: 13_000 }]);
-  const decemberStand = applyRound(laterStand, '2025-12-31', [{ assetId: 'fund', cents: 14_000 }]);
-  return applyRound(decemberStand, '2026-01-31', [{ assetId: 'fund', cents: 15_000, contribution: 0 }]);
+  const start = unwrap(addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000));
+  const olderReturn = unwrap(applyRound(start, '2024-02-29', [{ assetId: 'fund', cents: 12_000, contribution: 1_000 }]));
+  const laterStand = unwrap(applyRound(olderReturn, '2025-02-28', [{ assetId: 'fund', cents: 13_000 }]));
+  const decemberStand = unwrap(applyRound(laterStand, '2025-12-31', [{ assetId: 'fund', cents: 14_000 }]));
+  return unwrap(applyRound(decemberStand, '2026-01-31', [{ assetId: 'fund', cents: 15_000, contribution: 0 }]));
 }
 
 test('Alles toont oudere inleg en rendement en laat ontbrekende kalendermaanden open', () => {
@@ -57,8 +58,8 @@ test('Alles toont oudere inleg en rendement en laat ontbrekende kalendermaanden 
 });
 
 test('grafiekperiodes gelden voor vermogen, posten en kalendermaanden', () => {
-  const older = applyRound(investmentHistory(), '2025-07-31', [{ assetId: 'fund', cents: 13_200 }]);
-  const data = applyRound(older, '2025-10-31', [{ assetId: 'fund', cents: 13_500 }]);
+  const older = unwrap(applyRound(investmentHistory(), '2025-07-31', [{ assetId: 'fund', cents: 13_200 }]));
+  const data = unwrap(applyRound(older, '2025-10-31', [{ assetId: 'fund', cents: 13_500 }]));
   const dates = ['2025-07-31', '2025-10-31', '2025-12-31', '2026-01-31'];
   for (const [range, month, size] of [[3, '2025-12', 3], [6, '2025-09', 6], [12, '2025-03', 12]] as const) {
     const view = overview(data, '2026-02-15', range, 'onbekend');
@@ -78,9 +79,9 @@ test('de maandgrafiek blijft leeg als bekend rendement buiten de gekozen periode
 });
 
 test('het overzicht vergelijkt peildata en berekent de voortgang van ieder spaardoel', () => {
-  const start = addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
-  const mixed = addAsset(start, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000);
-  const data = closeAsset(mixed, 'debt', '2026-01-15');
+  const start = unwrap(addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000));
+  const mixed = unwrap(addAsset(start, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000));
+  const data = unwrap(closeAsset(mixed, 'debt', '2026-01-15'));
   data.preferences.goals = [
     { id: 'buffer', name: 'Buffer', cents: 10_000, assetIds: ['cash'] },
     { id: 'invest', name: 'Beleggen', cents: 10_000, assetIds: ['fund', 'debt'] },
@@ -97,10 +98,10 @@ test('het overzicht vergelijkt peildata en berekent de voortgang van ieder spaar
 });
 
 test('een schuldenvrij doel toont het openstaande bedrag op de gekozen peildatum', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 5_000);
-  const both = addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2026-02-01', 10_000);
-  const paidOff = closeAsset(both, 'loan', '2026-03-01');
-  const data = applyRound(paidOff, '2026-04-01', [{ assetId: 'mortgage', cents: 0 }]);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 5_000));
+  const both = unwrap(addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2026-02-01', 10_000));
+  const paidOff = unwrap(closeAsset(both, 'loan', '2026-03-01'));
+  const data = unwrap(applyRound(paidOff, '2026-04-01', [{ assetId: 'mortgage', cents: 0 }]));
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }];
   for (const [date, amount, pct] of [['2026-01-15', null, null], ['2026-02-15', 15_000, 0],
     ['2026-03-15', 10_000, 33.3], ['2026-04-01', 0, 100]] as const) {
@@ -112,28 +113,28 @@ test('een schuldenvrij doel toont het openstaande bedrag op de gekozen peildatum
 });
 
 test('schuldvoortgang gebruikt de gezamenlijke historische piek tot de peildatum, ook buiten de grafiekperiode', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-01-01', 10_000);
-  const both = addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-01-01', 5_000);
-  const peak = applyRound(both, '2025-02-01', [{ assetId: 'loan', cents: 1_000 }, { assetId: 'mortgage', cents: 19_000 }]);
-  const repaid = applyRound(peak, '2026-01-01', [{ assetId: 'loan', cents: 0 }, { assetId: 'mortgage', cents: 5_000 }]);
-  const data = applyRound(repaid, '2026-02-01', [{ assetId: 'mortgage', cents: 30_000 }]);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-01-01', 10_000));
+  const both = unwrap(addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-01-01', 5_000));
+  const peak = unwrap(applyRound(both, '2025-02-01', [{ assetId: 'loan', cents: 1_000 }, { assetId: 'mortgage', cents: 19_000 }]));
+  const repaid = unwrap(applyRound(peak, '2026-01-01', [{ assetId: 'loan', cents: 0 }, { assetId: 'mortgage', cents: 5_000 }]));
+  const data = unwrap(applyRound(repaid, '2026-02-01', [{ assetId: 'mortgage', cents: 30_000 }]));
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }];
   assert.equal(overview(data, '2026-01-15', 3, '').goals[0].pct, 75);
   assert.equal(overview(data, '2026-02-15', 3, '').goals[0].pct, 0);
 });
 
 test('de voortgang van een schuldenvrij doel bereikt pas 100 procent bij een nulstand', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 0);
-  const borrowed = applyRound(start, '2026-02-01', [{ assetId: 'loan', cents: 10_000 }]);
-  const data = applyRound(borrowed, '2026-03-01', [{ assetId: 'loan', cents: 1 }]);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-01', 0));
+  const borrowed = unwrap(applyRound(start, '2026-02-01', [{ assetId: 'loan', cents: 10_000 }]));
+  const data = unwrap(applyRound(borrowed, '2026-03-01', [{ assetId: 'loan', cents: 1 }]));
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }];
   assert.equal(overview(data, '2026-01-01', 3, '').goals[0].pct, 100);
   assert.equal(overview(data, '2026-03-01', 3, '').goals[0].pct, 99.9);
 });
 
 test('een kleine aflossing telt mee met één decimaal en het afgeloste bedrag', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-10-31', 1_000_000);
-  const data = applyRound(start, '2026-11-30', [{ assetId: 'loan', cents: 997_000 }]);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-10-31', 1_000_000));
+  const data = unwrap(applyRound(start, '2026-11-30', [{ assetId: 'loan', cents: 997_000 }]));
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan'] }];
   const goal = overview(data, '2026-11-30', 3, '').goals[0];
   assert.equal(goal.kind, 'debt-free');
@@ -142,23 +143,23 @@ test('een kleine aflossing telt mee met één decimaal en het afgeloste bedrag',
 });
 
 test('een spaardoel toont het percentage met één decimaal', () => {
-  const data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-01', 3_333);
+  const data = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-01', 3_333));
   data.preferences.goals = [{ id: 'buffer', name: 'Buffer', cents: 10_000, assetIds: ['cash'] }];
   assert.equal(overview(data, '2026-01-01', 3, '').goals[0].pct, 33.3);
 });
 
 function statementLedger() {
   let data = blank();
-  data = addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000);
-  data = addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 200_000);
-  data = addAsset(data, { id: 'old', name: 'Oude rekening', kind: 'savings' }, '2026-01-31', 30_000);
-  data = addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000);
-  data = applyRound(data, '2026-02-28', [
+  data = unwrap(addAsset(data, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000));
+  data = unwrap(addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 200_000));
+  data = unwrap(addAsset(data, { id: 'old', name: 'Oude rekening', kind: 'savings' }, '2026-01-31', 30_000));
+  data = unwrap(addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000));
+  data = unwrap(applyRound(data, '2026-02-28', [
     { assetId: 'cash', cents: 110_000 },
     { assetId: 'fund', cents: 215_000, contribution: 10_000 },
     { assetId: 'loan', cents: 45_500, contribution: 5_000 },
-  ]);
-  return closeAsset(data, 'old', '2026-02-14', { assetId: 'cash', cents: 130_000 });
+  ]));
+  return unwrap(closeAsset(data, 'old', '2026-02-14', { assetId: 'cash', cents: 130_000 }));
 }
 
 test('het maandoverzicht toont saldo, verschil, inleg en rendement per post', () => {
@@ -197,8 +198,8 @@ test('het maandoverzicht gebruikt de laatste volledige maand', () => {
 });
 
 function cashSeries(values: [string, number][], step = 1_000_000): Ledger {
-  let data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, values[0][0], values[0][1]);
-  for (const [date, cents] of values.slice(1)) { data = applyRound(data, date, [{ assetId: 'cash', cents }]); }
+  let data = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, values[0][0], values[0][1]));
+  for (const [date, cents] of values.slice(1)) { data = unwrap(applyRound(data, date, [{ assetId: 'cash', cents }])); }
   return { ...data, preferences: { ...data.preferences, milestoneStep: step } };
 }
 
@@ -233,11 +234,11 @@ test('een oude administratie krijgt de standaardmijlpaalstap', () => {
 
 test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur', () => {
   let data = blank();
-  data = addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 100_000);
-  data = addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000);
-  data = applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 115_000, contribution: 10_000 }, { assetId: 'loan', cents: 45_500, contribution: 5_000 }]);
-  data = applyRound(data, '2026-03-31', [{ assetId: 'fund', cents: 120_000, contribution: 0 }, { assetId: 'loan', cents: 40_800, contribution: 5_000 }]);
-  data = applyRound(data, '2026-04-30', [{ assetId: 'fund', cents: 126_000, contribution: 2_000 }, { assetId: 'loan', cents: 36_000, contribution: 5_000 }]);
+  data = unwrap(addAsset(data, { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 100_000));
+  data = unwrap(addAsset(data, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 50_000));
+  data = unwrap(applyRound(data, '2026-02-28', [{ assetId: 'fund', cents: 115_000, contribution: 10_000 }, { assetId: 'loan', cents: 45_500, contribution: 5_000 }]));
+  data = unwrap(applyRound(data, '2026-03-31', [{ assetId: 'fund', cents: 120_000, contribution: 0 }, { assetId: 'loan', cents: 40_800, contribution: 5_000 }]));
+  data = unwrap(applyRound(data, '2026-04-30', [{ assetId: 'fund', cents: 126_000, contribution: 2_000 }, { assetId: 'loan', cents: 36_000, contribution: 5_000 }]));
   assert.deepEqual(lifetimeReturn(data, '2026-04-30'), { contribution: 27_000, gain: 13_000, pct: 11.6 });
   assert.deepEqual(lifetimeReturn(data, '2026-04-30', 'fund'), { contribution: 12_000, gain: 14_000, pct: 12.5 });
   assert.deepEqual(lifetimeReturn(data, '2026-04-30', 'loan'), { contribution: 15_000, gain: -1_000, pct: null });
@@ -254,9 +255,9 @@ test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur'
 });
 
 test('de vermogensgrafiek bevat per peildatum ook liquide en direct beschikbare middelen', () => {
-  const withSavings = addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
-  const withHouse = addAsset(withSavings, { id: 'house', name: 'Woning', kind: 'property' }, '2025-12-31', 100_000);
-  const data = addAsset(withHouse, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000);
+  const withSavings = unwrap(addAsset(investmentHistory(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000));
+  const withHouse = unwrap(addAsset(withSavings, { id: 'house', name: 'Woning', kind: 'property' }, '2025-12-31', 100_000));
+  const data = unwrap(addAsset(withHouse, { id: 'debt', name: 'Lening', kind: 'debt' }, '2025-12-31', 2_000));
   const view = overview(data, '2026-01-31', 3, '');
   assert.deepEqual(view.wealth.points.map(({ date, total, liquid, direct }) => ({ date, total, liquid, direct })), [
     { date: '2025-12-31', total: 117_000, liquid: 19_000, direct: 5_000 },
@@ -265,8 +266,8 @@ test('de vermogensgrafiek bevat per peildatum ook liquide en direct beschikbare 
 });
 
 test('liquide en direct in de grafiek volgen een afwijkende beschikbaarheid, net als de kaarten', () => {
-  const withLocked = addAsset(investmentHistory(), { id: 'deposit', name: 'Deposito', kind: 'savings', availability: 'locked' }, '2025-12-31', 7_000);
-  const data = addAsset(withLocked, { id: 'fund-direct', name: 'Direct fonds', kind: 'investment', availability: 'direct' }, '2025-12-31', 3_000);
+  const withLocked = unwrap(addAsset(investmentHistory(), { id: 'deposit', name: 'Deposito', kind: 'savings', availability: 'locked' }, '2025-12-31', 7_000));
+  const data = unwrap(addAsset(withLocked, { id: 'fund-direct', name: 'Direct fonds', kind: 'investment', availability: 'direct' }, '2025-12-31', 3_000));
   const view = overview(data, '2026-01-31', 3, '');
   assert.deepEqual(view.wealth.points.map(({ date, liquid, direct }) => ({ date, liquid, direct })), [
     { date: '2025-12-31', liquid: 17_000, direct: 3_000 },
@@ -287,9 +288,9 @@ test('een opgeslagen grafiekreeks wordt teruggelezen en valt anders terug op tot
 });
 
 test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide samen', () => {
-  const withLoan = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-12-31', 3_000);
-  const both = addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-12-31', 100_000);
-  const data = applyRound(both, '2026-01-31', [{ assetId: 'loan', cents: 2_500 }, { assetId: 'mortgage', cents: 99_000 }]);
+  const withLoan = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-12-31', 3_000));
+  const both = unwrap(addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-12-31', 100_000));
+  const data = unwrap(applyRound(both, '2026-01-31', [{ assetId: 'loan', cents: 2_500 }, { assetId: 'mortgage', cents: 99_000 }]));
   const view = overview(data, '2026-01-31', 3, '');
   assert.deepEqual(debtPoints(view), [
     { date: '2025-12-31', debt: 103_000, loans: 3_000, mortgage: 100_000 },
@@ -303,20 +304,20 @@ test('de schuldgrafiek splitst schulden zonder hypotheek, de hypotheek en beide 
 });
 
 test('zonder lening én hypotheek toont de schuldgrafiek alle schulden, ook als er een andere reeks is bewaard', () => {
-  const withLoan = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-12-31', 3_000);
+  const withLoan = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-12-31', 3_000));
   const debt = overview(withLoan, '2025-12-31', 3, '', 3, 'mortgage').debt!;
   assert.equal(debt.choosable, false);
   assert.equal(debt.series, 'debt');
   assert.deepEqual(debt.points.map(row => row.debt), [3_000]);
   assert.equal(debt.change, null);
-  const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 3_000);
+  const cash = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 3_000));
   assert.equal(overview(cash, '2025-12-31', 3).debt, null);
 });
 
 test('een hypotheek die later begint, start in de schuldgrafiek bij zijn eerste stand en beide reeksen samen beginnen pas als ze er allebei zijn', () => {
-  const withLoan = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2018-05-01', 12_000);
-  const both = addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2018-05-11', 200_000);
-  const data = applyRound(both, '2018-06-30', [{ assetId: 'loan', cents: 11_000 }, { assetId: 'mortgage', cents: 199_000 }]);
+  const withLoan = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2018-05-01', 12_000));
+  const both = unwrap(addAsset(withLoan, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2018-05-11', 200_000));
+  const data = unwrap(applyRound(both, '2018-06-30', [{ assetId: 'loan', cents: 11_000 }, { assetId: 'mortgage', cents: 199_000 }]));
   const series = (debtSeries: DebtSeries) => overview(data, '2018-06-30', 'all', '', 'all', debtSeries);
   assert.deepEqual(debtPoints(series('loans')), [
     { date: '2018-05-01', debt: null, loans: 12_000, mortgage: null },
@@ -338,9 +339,9 @@ test('een opgeslagen schuldreeks wordt teruggelezen en valt anders terug op beid
 });
 
 test('de periodes van drie en vijf jaar tellen terug vanaf de maand van de peildatum', () => {
-  let data = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2020-12-31', 9_000);
+  let data = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2020-12-31', 9_000));
   for (const [date, cents] of [['2021-12-31', 8_000], ['2023-01-31', 7_000], ['2023-12-31', 6_000], ['2025-12-31', 5_000]] as const) {
-    data = applyRound(data, date, [{ assetId: 'loan', cents }]);
+    data = unwrap(applyRound(data, date, [{ assetId: 'loan', cents }]));
   }
   assert.deepEqual(overview(data, '2025-12-31', 36, '').wealth.points.map(row => row.date), ['2023-01-31', '2023-12-31', '2025-12-31']);
   assert.deepEqual(overview(data, '2025-12-31', 60, '').wealth.points.map(row => row.date), ['2021-12-31', '2023-01-31', '2023-12-31', '2025-12-31']);
@@ -348,8 +349,8 @@ test('de periodes van drie en vijf jaar tellen terug vanaf de maand van de peild
 });
 
 test('de schuldgrafiek heeft een eigen periode, los van de vermogensgrafiek', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2024-01-31', 5_000);
-  const data = applyRound(applyRound(start, '2025-06-30', [{ assetId: 'loan', cents: 4_000 }]), '2026-01-31', [{ assetId: 'loan', cents: 3_000 }]);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2024-01-31', 5_000));
+  const data = unwrap(applyRound(unwrap(applyRound(start, '2025-06-30', [{ assetId: 'loan', cents: 4_000 }])), '2026-01-31', [{ assetId: 'loan', cents: 3_000 }]));
   const view = overview(data, '2026-01-31', 3, '', 'all');
   assert.deepEqual(view.wealth.points.map(row => row.date), ['2026-01-31']);
   assert.deepEqual(view.debt!.points.map(row => [row.date, row.label, row.debt]), [['2024-01-31', "jan '24", 5_000], ['2025-06-30', "jun '25", 4_000], ['2026-01-31', "jan '26", 3_000]]);
@@ -377,10 +378,10 @@ test('de as toont het jaar bij een periode van een jaar of langer', () => {
 });
 
 test('de vermogensgrafiek kan alleen de beleggingen tonen', () => {
-  const fund = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 10_000);
-  const second = addAsset(fund, { id: 'etf', name: 'ETF', kind: 'investment' }, '2026-01-31', 5_000);
-  const cash = addAsset(second, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 7_000);
-  const data = applyRound(cash, '2026-02-28', [{ assetId: 'fund', cents: 11_000 }, { assetId: 'cash', cents: 8_000 }]);
+  const fund = unwrap(addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2026-01-31', 10_000));
+  const second = unwrap(addAsset(fund, { id: 'etf', name: 'ETF', kind: 'investment' }, '2026-01-31', 5_000));
+  const cash = unwrap(addAsset(second, { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 7_000));
+  const data = unwrap(applyRound(cash, '2026-02-28', [{ assetId: 'fund', cents: 11_000 }, { assetId: 'cash', cents: 8_000 }]));
   const view = overview(data, '2026-02-28', 3, '');
   assert.deepEqual(view.wealth.points.map(row => [row.date, row.investments, row.total]), [['2026-01-31', 15_000, 22_000], ['2026-02-28', 16_000, 24_000]]);
 });
@@ -404,8 +405,8 @@ test('schulden staan in het overzicht met een minteken, bezittingen zonder', () 
   assert.equal(shownCents('debt', 2_000), -2_000);
   assert.equal(shownCents('mortgage', 2_000), -2_000);
   assert.equal(shownCents('savings', 2_000), 2_000);
-  const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
-  const data = addAsset(cash, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 2_000);
+  const cash = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000));
+  const data = unwrap(addAsset(cash, { id: 'loan', name: 'Lening', kind: 'debt' }, '2026-01-31', 2_000));
   const view = overview(data, '2026-01-31', 3);
   assert.deepEqual(view.current.rows.map(row => [row.id, row.shown]), [['cash', 5_000], ['loan', -2_000]]);
   assert.deepEqual(view.statement.rows.map(row => [row.id, row.shown]), [['cash', 5_000], ['loan', -2_000]]);
@@ -420,14 +421,14 @@ test('de inzichten ontbreken zonder stand en vergelijken de maand met de maand e
 });
 
 test('zonder beleggingen of inleg ontbreken de inleggrafiek en de perioden', () => {
-  const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
+  const cash = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000));
   assert.equal(overview(cash, '2026-01-31', 3).contributions, null);
 });
 
 test('de inzichten vergelijken inleg en rendement met de maand ervoor en geven de mijlpaalbalk', () => {
-  const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2025-12-31', 1_000_000);
-  const january = applyRound(start, '2026-01-31', [{ assetId: 'fund', cents: 1_100_000, contribution: 50_000 }]);
-  const data = applyRound(january, '2026-02-28', [{ assetId: 'fund', cents: 1_180_000, contribution: 20_000 }]);
+  const start = unwrap(addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2025-12-31', 1_000_000));
+  const january = unwrap(applyRound(start, '2026-01-31', [{ assetId: 'fund', cents: 1_100_000, contribution: 50_000 }]));
+  const data = unwrap(applyRound(january, '2026-02-28', [{ assetId: 'fund', cents: 1_180_000, contribution: 20_000 }]));
   const insights = overview(data, '2026-03-05', 3).insights!;
   assert.deepEqual(insights.month.change, { contribution: -30_000, gain: 10_000 });
   assert.equal(insights.milestones?.next.pct, 18);
@@ -435,7 +436,7 @@ test('de inzichten vergelijken inleg en rendement met de maand ervoor en geven d
 });
 
 test('zonder inleg, rendement of mijlpalen ontbreken de inzichten, ook met een stand', () => {
-  const cash = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
+  const cash = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000));
   cash.preferences.milestoneStep = 0;
   const view = overview(cash, '2026-01-31', 3);
   assert.equal(view.hasStand, true);
@@ -443,15 +444,15 @@ test('zonder inleg, rendement of mijlpalen ontbreken de inzichten, ook met een s
 });
 
 test('liquide en direct beschikbare posten hebben ook hun getoonde bedrag', () => {
-  const data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000);
+  const data = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 5_000));
   const { current } = overview(data, '2026-01-31', 3);
   assert.deepEqual(current.liquidRows.map(row => row.shown), [5_000]);
   assert.deepEqual(current.directRows.map(row => row.shown), [5_000]);
 });
 
 test('inleg op een spaarrekening toont de inlegperioden ook zonder beleggingen', () => {
-  const start = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000);
-  const data = applyRound(start, '2026-01-31', [{ assetId: 'cash', cents: 6_000, contribution: 1_000 }]);
+  const start = unwrap(addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2025-12-31', 5_000));
+  const data = unwrap(applyRound(start, '2026-01-31', [{ assetId: 'cash', cents: 6_000, contribution: 1_000 }]));
   assert.equal(overview(data, '2026-01-31', 3).contributions?.periods.length, 1);
 });
 

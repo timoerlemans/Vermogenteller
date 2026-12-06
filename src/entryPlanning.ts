@@ -2,11 +2,15 @@ import { isDate, nextMeasurement } from './domain/dates.ts';
 import { parseCents } from './domain/money.ts';
 import { dateLabel, inputCents } from './format.ts';
 import { isDebt } from './ledger/model.ts';
-import { addAsset, applyRound, failure, nameError, closeAsset, contributionEntry, setNote } from './ledger/operations.ts';
+import { err, ok, unwrap } from './domain/result.ts';
+import { addAsset, applyRound, nameError, closeAsset, contributionEntry, setNote } from './ledger/operations.ts';
 import { activeOn, history, noteOn, snapshot } from './ledger/queries.ts';
 import { netChange } from './ledger/returns.ts';
 import type { Asset, Edit, Ledger } from './types/ledger.ts';
 import { isDebitDay, loanProposal } from './loan.ts';
+import { fieldText, problemText } from './messages.ts';
+import type { LedgerEdit, MoneyProblem } from './types/problems.ts';
+import type { Result } from './types/result.ts';
 import type { ClosureDraft, ContributionDefaults, ContributionDraft, ContributionField, EntryDraft, NewAssetDraft } from './types/entryPlanning.ts';
 
 function initialContribution(saved?: number): ContributionDraft {
@@ -31,19 +35,20 @@ function defaultContribution(data: Ledger, asset: Asset, date: string, unsaved: 
 
 function planContribution(data: Ledger, asset: Asset, date: string, input?: ContributionDraft, defaults: ContributionDefaults = {}): {
   field: ContributionField;
-  read: () => number | null | undefined;
+  /** The contribution to save: undefined leaves it as it is, null removes it. */
+  read: () => Result<number | null | undefined, MoneyProblem>;
 } {
   const entry = contributionEntry(data, asset, date);
-  if (entry.kind !== 'input') { return { field: entry, read: () => undefined }; }
+  if (entry.kind !== 'input') { return { field: entry, read: () => ok(undefined) }; }
   // A zero contribution on a debt would count every repayment as return, so debts are never automatic.
   const automatic = defaults.automatic === true && !isDebt(asset.kind);
   const unsaved = !entry.split && entry.saved === undefined;
   const fallback = defaultContribution(data, asset, date, unsaved, { ...defaults, automatic });
 
-  function read() {
-    if (!input) { return fallback.cents; }
-    if (input.mode === 'unknown') { return null; }
-    return input.mode === 'zero' ? 0 : parseCents(input.amount);
+  function read(): Result<number | null | undefined, MoneyProblem> {
+    if (!input) { return ok(fallback.cents); }
+    if (input.mode === 'unknown') { return ok(null); }
+    return input.mode === 'zero' ? ok(0) : parseCents(input.amount);
   }
 
   const draft = input ?? initialContribution(entry.saved ?? fallback.cents);
@@ -52,12 +57,10 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   if (!entry.split) { return { field: { kind: 'input', draft, ...labels }, read }; }
 
   const { from, to, cents, preview } = entry.split;
-  let result: ReturnType<typeof preview> | undefined;
-  try {
-    const entered = read();
-    if (entered != null) { result = preview(entered); }
-  } catch { /* The amount can be incomplete while typing. */ }
-
+  // The amount can be incomplete while typing; the split then shows no remainder.
+  const entered = read();
+  const remainder = entered.ok && entered.value != null ? preview(entered.value) : undefined;
+  const result = remainder && (remainder.ok ? { remaining: remainder.value } : { error: problemText(remainder.error) });
   return { field: { kind: 'input', draft, ...labels, split: { from, to, cents, ...result } }, read };
 }
 
@@ -69,15 +72,18 @@ function splitError(asset: Asset, field?: ContributionField) {
 
 /** The error of a typed contribution amount. */
 function amountError(draft?: ContributionDraft) {
-  return draft?.mode === 'amount' ? failure(() => parseCents(draft.amount)) : undefined;
+  const cents = draft?.mode === 'amount' ? parseCents(draft.amount) : undefined;
+  return cents && !cents.ok ? problemText(cents.error) : undefined;
 }
 
 function contributionName(asset: Asset) {
   return isDebt(asset.kind) ? 'het betaalde bedrag' : 'de netto-inleg';
 }
 
-function attempt<T>(run: () => T) {
-  try { return run(); } catch { return undefined; }
+/** The ledger after an edit; a refused edit throws its text, as the first error of the form. */
+function applied(edit: LedgerEdit): Ledger {
+  if (!edit.ok) { throw new Error(problemText(edit.error)); }
+  return edit.value;
 }
 
 export function planUpdate(data: Ledger, date: string, drafts: Record<string, EntryDraft>, note?: string) {
@@ -91,14 +97,16 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const contribution = planContribution(data, asset, date, draft?.contribution,
       { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
     const field = contribution.field;
-    const cents = balance.trim() ? attempt(() => parseCents(balance)) : undefined;
+    const parsed = balance.trim() ? parseCents(balance) : undefined;
+    const cents = parsed?.ok ? parsed.value : undefined;
     const typed = draft?.contribution;
     // A contribution without a balance cannot be saved; the field shows this once it is left or the form is submitted.
-    const balanceError = balance.trim() ? cents === undefined ? failure(() => parseCents(balance)) : undefined
+    const balanceError = parsed ? fieldText(parsed.ok ? undefined : parsed.error)
       : typed !== undefined ? 'Vul ook het saldo in.' : undefined;
     // Only the user's own amount can be invalid; a proposed or saved contribution always parses.
     const contributionError = amountError(typed);
-    const flow = attempt(contribution.read);
+    const read = contribution.read();
+    const flow = read.ok ? read.value : undefined;
     // A live return is only possible when the contribution period starts exactly at the previous balance.
     const gain = previous && cents !== undefined && field.kind === 'input' && !field.split && typeof flow === 'number'
       ? netChange(asset, previous.cents, cents) - flow : null;
@@ -108,25 +116,25 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
         ...(proposal ? { calculated: { debits: proposal.debits, payment: proposal.payment } } : {}),
         debitDay: isDebitDay(asset, date),
       },
-      edit(): Edit | undefined {
-        if (draft?.balance === undefined && draft?.contribution === undefined && !proposal) { return; }
+      /** The edit of this asset, none when nothing is entered, or the text of the first error. */
+      edit(): Result<Edit | undefined, string> {
+        if (draft?.balance === undefined && draft?.contribution === undefined && !proposal) { return ok(undefined); }
         if (!balance.trim()) {
-          if (draft?.contribution !== undefined) { throw new Error('Vul ook het saldo in voor ' + asset.name + '.'); }
-          return;
+          return draft?.contribution !== undefined ? err('Vul ook het saldo in voor ' + asset.name + '.') : ok(undefined);
         }
-        if (balanceError) { throw new Error('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
-        if (contributionError) { throw new Error('Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + contributionError); }
-        return { assetId: asset.id, cents: parseCents(balance), contribution: contribution.read() };
+        if (balanceError) { return err('Controleer het saldo van ' + asset.name + '. ' + balanceError); }
+        if (contributionError) { return err('Controleer ' + contributionName(asset) + ' van ' + asset.name + '. ' + contributionError); }
+        return ok({ assetId: asset.id, cents: cents!, contribution: unwrap(read) });
       },
     };
   });
   const latest = data.measurements.reduce((last, row) => row.date > last ? row.date : last, '');
   const rows = entries.map(entry => entry.row);
   const changedNote = note !== undefined && note.trim() !== noteOn(data, date);
-  const preview = attempt(() => {
-    const edits = entries.map(entry => entry.edit()).filter(edit => edit !== undefined);
-    return snapshot(edits.length ? applyRound(data, date, edits) : data, date);
-  });
+  const read = entries.map(entry => entry.edit());
+  const edits = read.flatMap(edit => edit.ok && edit.value ? [edit.value] : []);
+  const round = read.every(edit => edit.ok) ? edits.length ? applyRound(data, date, edits) : ok(data) : undefined;
+  const preview = round?.ok ? snapshot(round.value, date) : undefined;
   const counted = rows.filter(row => data.preferences.includeDebtReturn || !isDebt(row.asset.kind));
   return {
     rows,
@@ -140,14 +148,15 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     },
     apply() {
       // Per asset in screen order, so the summary names the same asset as the first field that shows an error.
-      const edits = entries.map(entry => {
+      for (const [index, entry] of entries.entries()) {
         const split = splitError(entry.row.asset, entry.row.contribution);
         if (split) { throw new Error(split); }
-        return entry.edit();
-      }).filter(edit => edit !== undefined);
+        const edit = read[index];
+        if (!edit.ok) { throw new Error(edit.error); }
+      }
       if (!edits.length && !changedNote) { throw new Error('Vul minstens één nieuw of aangepast saldo in.'); }
-      const next = edits.length ? applyRound(data, date, edits) : data;
-      return changedNote ? setNote(next, date, note!) : next;
+      const next = edits.length ? applyRound(data, date, edits) : ok(data);
+      return applied(next.ok && changedNote ? setNote(next.value, date, note!) : next);
     },
   };
 }
@@ -156,10 +165,11 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
 export function planNewAsset(data: Ledger, draft: NewAssetDraft, now: string) {
   const debt = isDebt(draft.kind);
   const balanceName = debt ? 'de openstaande schuld' : 'de beginstand';
-  const balanceError = failure(() => parseCents(draft.balance));
-  const cents = balanceError === undefined ? parseCents(draft.balance) : undefined;
+  const parsed = parseCents(draft.balance);
+  const balanceError = parsed.ok ? undefined : problemText(parsed.error);
+  const cents = parsed.ok ? parsed.value : undefined;
   const errors = {
-    name: nameError(draft.name),
+    name: fieldText(nameError(draft.name)),
     date: !isDate(draft.date) ? 'Kies de datum van de beginstand.'
       : draft.date > now ? 'Kies voor de beginstand een datum tot en met vandaag.' : undefined,
     balance: balanceError ?? (debt && cents !== undefined && cents < 0 ? 'Vul de openstaande schuld in als positief bedrag.' : undefined),
@@ -172,7 +182,7 @@ export function planNewAsset(data: Ledger, draft: NewAssetDraft, now: string) {
       if (errors.date) { throw new Error(errors.date); }
       if (errors.balance) { throw new Error('Controleer ' + balanceName + '. ' + errors.balance); }
       const asset = { id, name: draft.name.trim(), kind: draft.kind, ...(draft.availability ? { availability: draft.availability } : {}) };
-      return addAsset(data, asset, draft.date, cents!);
+      return applied(addAsset(data, asset, draft.date, cents!));
     },
   };
 }
@@ -185,8 +195,9 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
   const sourceContribution = asset && planContribution(data, asset, date, draft.contribution);
   const targetContribution = target && planContribution(data, target, date, draft.recipient?.contribution);
   const balance = draft.recipient?.balance ?? '';
-  const balanceCents = target ? attempt(() => parseCents(balance)) : undefined;
-  const balanceError = target && balanceCents === undefined ? failure(() => parseCents(balance)) : undefined;
+  const parsed = target ? parseCents(balance) : undefined;
+  const balanceCents = parsed?.ok ? parsed.value : undefined;
+  const balanceError = parsed && !parsed.ok ? problemText(parsed.error) : undefined;
   const errors = {
     date: !isDate(date) ? 'Kies de sluitingsdatum.'
       : latest && date < latest.date ? 'Kies een sluitingsdatum op of na de laatste stand van ' + dateLabel(latest.date) + '.'
@@ -220,9 +231,9 @@ export function planClosure(data: Ledger, assetId: string, date: string, draft: 
       const recipient = target && {
         assetId: target.id,
         cents: balanceCents!,
-        contribution: targetContribution?.read(),
+        contribution: targetContribution && unwrap(targetContribution.read()),
       };
-      return closeAsset(data, assetId, date, recipient, sourceContribution?.read());
+      return applied(closeAsset(data, assetId, date, recipient, sourceContribution && unwrap(sourceContribution.read())));
     },
   };
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { unwrap } from '../src/domain/result.ts';
 import { parseBalanceLines, parseDate } from '../src/balances.ts';
 import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } from '../src/entryPlanning.ts';
 import { inputCents } from '../src/format.ts';
@@ -16,9 +17,9 @@ const lastDate = '2026-03-31';
 const now = '2026-04-30';
 
 function withPeriod(contribution: number): Ledger {
-  const cash = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000);
-  const fund = addAsset(cash, { id: 'fund', name: 'Fonds', kind: 'investment' }, firstDate, 200_000);
-  return applyRound(fund, lastDate, [{ assetId: 'fund', cents: 300_000, contribution }]);
+  const cash = unwrap(addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000));
+  const fund = unwrap(addAsset(cash, { id: 'fund', name: 'Fonds', kind: 'investment' }, firstDate, 200_000));
+  return unwrap(applyRound(fund, lastDate, [{ assetId: 'fund', cents: 300_000, contribution }]));
 }
 
 function rowOf(plan: ReturnType<typeof planUpdate>, id: string) {
@@ -71,7 +72,7 @@ test('Bijwerken bewaart een hele inlegperiode bij onbekende inleg en splitst die
 
 test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekening', () => {
   const data = withPeriod(90_000);
-  const later = addAsset(data, { id: 'later', name: 'Later geopend', kind: 'savings' }, lastDate, 100);
+  const later = unwrap(addAsset(data, { id: 'later', name: 'Later geopend', kind: 'savings' }, lastDate, 100));
   const draft = {
     confirmed: true,
     recipientId: 'fund',
@@ -115,11 +116,11 @@ test('Post sluiten toont en bewaart dezelfde inleg voor een actieve tegenrekenin
 });
 
 test('Bijwerken stelt de inleg van de vorige periode voor en toont live rendement en totalen', () => {
-  const start = addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000);
-  const debt = addAsset(start, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
-  const data = applyRound(debt, splitDate, [
+  const start = unwrap(addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000));
+  const debt = unwrap(addAsset(start, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000));
+  const data = unwrap(applyRound(debt, splitDate, [
     { assetId: 'cash', cents: 120_000, contribution: 15_000 }, { assetId: 'loan', cents: 49_000, contribution: 1_000 },
-  ]);
+  ]));
   const plan = planUpdate(data, lastDate, { cash: { balance: '1400' }, loan: { balance: '481,50' } });
   const cash = rowOf(plan, 'cash')!;
   assert.equal(cash.contribution.kind === 'input' && cash.contribution.suggested, true);
@@ -151,7 +152,7 @@ test('Bijwerken berekent het rendement standaard automatisch als er geen eerdere
 });
 
 test('Bijwerken laat een bestaande stand met onbekende inleg onbekend', () => {
-  const data = applyRound(withPeriod(90_000), '2026-04-30', [{ assetId: 'cash', cents: 105_000, contribution: null }]);
+  const data = unwrap(applyRound(withPeriod(90_000), '2026-04-30', [{ assetId: 'cash', cents: 105_000, contribution: null }]));
   const plan = planUpdate(data, '2026-04-30', { cash: { balance: '1060' } });
   const cash = rowOf(plan, 'cash')!;
   assert.deepEqual(cash.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' }, automatic: true });
@@ -183,7 +184,7 @@ test('Bijwerken stelt een vorige inleg van nul voor', () => {
 });
 
 test('Bijwerken berekent het rendement van een schuld niet automatisch', () => {
-  const data = addAsset(withPeriod(90_000), { id: 'loan', name: 'Hypotheek', kind: 'mortgage' }, firstDate, 50_000);
+  const data = unwrap(addAsset(withPeriod(90_000), { id: 'loan', name: 'Hypotheek', kind: 'mortgage' }, firstDate, 50_000));
   const plan = planUpdate(data, '2026-04-30', { loan: { balance: '490' } });
   const loan = rowOf(plan, 'loan')!;
   assert.deepEqual(loan.contribution, { kind: 'input', draft: { mode: 'unknown', amount: '' } });
@@ -247,7 +248,7 @@ test('Post sluiten geeft per veld een melding en noemt het veld bij opslaan', ()
   const typed = planClosure(data, 'cash', lastDate, { confirmed: true, contribution: { mode: 'amount', amount: 'x' } }, now);
   assert.ok(typed.errors.contribution);
   assert.throws(() => typed.apply(), /^Error: Controleer de netto-inleg van Spaarrekening\./);
-  const withDebt = addAsset(data, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
+  const withDebt = unwrap(addAsset(data, { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000));
   const negative = planClosure(withDebt, 'cash', lastDate, { confirmed: true, recipientId: 'loan', recipient: { balance: '-10' } }, now);
   assert.equal(negative.errors.balance, 'Vul de openstaande schuld in als positief bedrag.');
   assert.throws(() => negative.apply(), /^Error: Controleer het nieuwe saldo van Studieschuld\. Vul de openstaande schuld in als positief bedrag\./);
@@ -274,8 +275,8 @@ test('het jaarbereik geeft per veld een melding', () => {
 });
 
 function withLoan(cents = 20_000_000, term: LoanTerm = { from: '2026-01-01', rate: 3875, payment: 100_000 }): Ledger {
-  const data = addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-15', cents);
-  return setLoan(data, 'house', { method: 'nominal', debitDay: 1, terms: [term] });
+  const data = unwrap(addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-15', cents));
+  return unwrap(setLoan(data, 'house', { method: 'nominal', debitDay: 1, terms: [term] }));
 }
 
 test('Bijwerken stelt voor een lening de berekende stand en inleg voor', () => {
@@ -301,7 +302,7 @@ test('een aangepaste stand verliest de berekende markering niet voor de inleg', 
 });
 
 test('geen voorstel zonder afschrijving, vóór de eerste periode, bij een latere stand of een gesloten post', () => {
-  const later = applyRound(withLoan(), '2026-04-01', [{ assetId: 'house', cents: 19_800_000 }]);
+  const later = unwrap(applyRound(withLoan(), '2026-04-01', [{ assetId: 'house', cents: 19_800_000 }]));
   const cases: [Ledger, string][] = [
     [withLoan(), '2026-01-20'],
     [withLoan(20_000_000, { from: '2026-04-01', rate: 3875, payment: 100_000 }), '2026-03-01'],
@@ -323,10 +324,10 @@ test('Bijwerken bewaart zonder wijziging de voorgestelde stand van een lening', 
 
 test('een nieuwe lening geldt standaard vanaf de laatste stand, zodat het eerste voorstel meteen werkt', () => {
   // The last stand is on the first of the month and the debit falls on the last working day of that month.
-  const data = addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-11-01', 20_000_000);
+  const data = unwrap(addAsset(blank(), { id: 'house', name: 'Hypotheek', kind: 'mortgage' }, '2026-11-01', 20_000_000));
   const from = loanDraft(data.assets[0], history(data, 'house'), '2026-12-02').terms[0].from;
   assert.equal(from, '2026-11-01');
-  const withTerm = setLoan(data, 'house', { method: 'nominal', debitDay: 0, terms: [{ from, rate: 3875, payment: 100_000 }] });
+  const withTerm = unwrap(setLoan(data, 'house', { method: 'nominal', debitDay: 0, terms: [{ from, rate: 3875, payment: 100_000 }] }));
   assert.deepEqual(rowOf(planUpdate(withTerm, '2027-01-01', {}), 'house')?.calculated, { debits: 2, payment: 100_000 });
 });
 
@@ -361,7 +362,7 @@ test('Bijwerken markeert een ontbrekend saldo bij een ingevulde inleg', () => {
 });
 
 test('Bijwerken noemt bij een schuld het betaalde bedrag', () => {
-  const start = addAsset(blank(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000);
+  const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Studieschuld', kind: 'debt' }, firstDate, 50_000));
   const plan = planUpdate(start, splitDate, { loan: { balance: '490', contribution: { mode: 'amount', amount: 'tien' } } });
   assert.throws(() => plan.apply(), /^Error: Controleer het betaalde bedrag van Studieschuld\./);
 });
