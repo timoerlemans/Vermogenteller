@@ -1,5 +1,6 @@
 // The D1 interface of the repository on top of node:sqlite. The Worker tests, the MCP server and local use share it,
-// so the repository has a second adapter besides the real D1.
+// so the repository has a second adapter besides the real D1. A batch only takes statements built by statements(),
+// since it reads their SQL and values back (asBound).
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Database, Statement } from '../worker/repository.ts';

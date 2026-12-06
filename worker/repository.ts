@@ -103,7 +103,7 @@ export class ConflictError extends Error {
 }
 
 export class InvalidLedgerError extends Error {
-  constructor() { super('De administratie is ongeldig en is niet opgeslagen.'); }
+  constructor(cause: unknown) { super('De administratie is ongeldig en is niet opgeslagen.', { cause }); }
 }
 
 /** Email addresses are stored trimmed and in lower case, so Ann@example.nl and ann@example.nl are one user. */
@@ -153,7 +153,12 @@ export async function loadLedger(db: Database, user: string): Promise<Stored> {
  */
 export async function saveLedger(db: Database, user: string, expected: number, value: unknown): Promise<Stored> {
   let data: Ledger;
-  try { data = validate(value); } catch { throw new InvalidLedgerError(); }
+  try { data = validate(value); }
+  catch (error) {
+    // validate rejects with a plain Error; a TypeError or the like is a bug, not a bad ledger, and stays a 500.
+    if (!(error instanceof Error) || error.constructor !== Error) { throw error; }
+    throw new InvalidLedgerError(error);
+  }
   const rows = toRows(data);
   const revision = expected + 1;
   const insert = (table: string, row: Record<string, unknown>) => {

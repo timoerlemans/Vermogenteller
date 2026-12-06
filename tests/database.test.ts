@@ -110,6 +110,9 @@ test('de repository valideert zelf en slaat een ongeldige administratie niet op'
 
   await assert.rejects(saveLedger(db, user, 1, broken), InvalidLedgerError);
   await assert.rejects(saveLedger(db, user, 1, { assets: 'geen lijst' }), InvalidLedgerError);
+  // A bug inside the validation is not reported as an invalid ledger.
+  const trap = { ...sample(), get assets(): never { throw new TypeError('kapot'); } };
+  await assert.rejects(saveLedger(db, user, 1, trap), TypeError);
   const stored = await loadLedger(db, user);
   assert.equal(stored.revision, 1);
   assert.deepEqual(sorted(stored.data), sorted(sample()));

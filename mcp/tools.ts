@@ -3,13 +3,12 @@ import { formatBalanceError, proposeBalances, saveBalances } from '../src/balanc
 import { history, lifetimeReturn, monthlyReturns, returns, snapshot,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
 import { schema } from '../db/sqlite.ts';
-import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger, userTables } from '../worker/repository.ts';
+import { ConflictError, findUserId, InvalidLedgerError, loadLedger, normalizeEmail, saveLedger, userTables } from '../worker/repository.ts';
 import { inline, type Source } from './sources.ts';
 
 export const maxRows = 500;
 /** The most bytes of rows, as JSON, that the sql tool returns; larger results are cut off at a whole row. */
 export const maxResultBytes = 1_000_000;
-
 
 /** The one user whose data the MCP server may read. */
 export type Account = { db: Source; userId: string; email: string };
@@ -233,6 +232,8 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   try { saved = await saveLedger(db, userId, request.revisie, data); }
   catch (error) {
     if (error instanceof ConflictError) { throw conflictError(); }
+    // The proposal is valid by construction, so this only happens after a bug; it names what was refused.
+    if (error instanceof InvalidLedgerError) { throw new Error('De nieuwe standen maken de administratie ongeldig; er is niets opgeslagen.', { cause: error }); }
     throw error;
   }
   return { saved: true, revisie: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };
