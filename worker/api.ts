@@ -6,6 +6,7 @@ import { ConflictError, loadLedger, saveLedger, userId, type Database } from './
 export type ApiEnv = AuthEnv & { DB: Database };
 
 const maxBody = 1_000_000;
+const accountChanged = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';
 
 /** Security headers for API responses; the static app gets its headers from public/_headers. */
 export const securityHeaders = {
@@ -36,7 +37,8 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   if (!email) { return failure(401, 'Je bent niet ingelogd. Vernieuw de pagina om opnieuw in te loggen.'); }
   const user = await userId(env.DB, email);
 
-  if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email }); }
+  // The ledger id ties an open tab to the account it loaded; a tab that is logged in as someone else since may not save.
+  if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email, ledger: user }); }
 
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
   if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) { return tooLarge(); }
@@ -44,7 +46,9 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   if (bytes.byteLength > maxBody) { return tooLarge(); }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }
-  const { expected, data } = (body ?? {}) as { expected?: unknown; data?: unknown };
+  const { expected, data, ledger: target } = (body ?? {}) as { expected?: unknown; data?: unknown; ledger?: unknown };
+  // Checked before anything else about the save, since a revision only means something within one ledger.
+  if (target !== user) { return json({ error: accountChanged, reason: 'account' }, 409); }
   if (!Number.isSafeInteger(expected) || (expected as number) < 0) { return failure(400, 'De revisie van de administratie ontbreekt.'); }
   let ledger;
   try { ledger = validate(data); } catch { return failure(400, 'De administratie is ongeldig en is niet opgeslagen.'); }

@@ -23,9 +23,11 @@ const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administ
 /** Why the ledger did not load, with the way out: log in again after an expired session, otherwise try again. */
 function LoadError({ failure, retry }: { failure: LoadFailure; retry(): void }) {
   return <div className="load-error"><p role="alert" className="error">{failure.message}</p>
-    {failure.sessionExpired
+    {failure.action === 'login'
       // Reloading the page lets Access show its login page, since the page itself sits behind Access.
       ? <button className="button primary" onClick={() => location.reload()}>Opnieuw inloggen</button>
+      : failure.action === 'reload'
+      ? <button className="button primary" onClick={() => location.reload()}><RotateCw size={17} /> Pagina vernieuwen</button>
       : <button className="button primary" onClick={retry}><RotateCw size={17} /> Opnieuw proberen</button>}
   </div>;
 }
