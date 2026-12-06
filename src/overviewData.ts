@@ -1,4 +1,4 @@
-import { activeOn, history, isDebt, kinds, monthlyReturns, netChange, previousMonth, returns, snapshot, type Kind, type Ledger } from './ledger.ts';
+import { activeOn, history, isDebt, kinds, lifetimeReturn, monthlyReturns, netChange, previousMonth, returns, shownCents, snapshot, type Kind, type Ledger } from './ledger.ts';
 
 export const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
@@ -12,7 +12,7 @@ export function chartLabel(date: string, range: OverviewRange) {
   const month = monthLabel.format(new Date(date.slice(0, 7) + '-01T00:00:00Z')).replace('.', '');
   return range !== 3 && range !== 6 ? month + " '" + date.slice(2, 4) : month;
 }
-/** The values the wealth chart can show; each is a field of every point in `deriveOverview(...).chart`. */
+/** The values the wealth chart can show; each is a field of every point in `overviewOf(...).wealth.points`. */
 export const chartSeriesKeys = ['total', 'liquid', 'direct', 'investments'] as const;
 export type ChartSeries = (typeof chartSeriesKeys)[number];
 /** Reads a stored series choice back, falling back to total wealth for anything unknown. */
@@ -83,15 +83,42 @@ function firstBalance(data: Ledger, include: (kind: Kind) => boolean, date: stri
   return data.measurements.filter(row => ids.has(row.assetId) && row.date <= date).map(row => row.date).sort()[0];
 }
 
-/** Everything the overview shows; the debt chart has its own period, which defaults to the period of the other charts. */
-export function deriveOverview(data: Ledger, date: string, range: OverviewRange, trendAssetId: string, debtRange: OverviewRange = range) {
+/** A snapshot per date, computed once for every chart, the comparison and the milestones of one overview. */
+function snapshots(data: Ledger) {
+  const known = new Map<string, ReturnType<typeof snapshot>>();
+  return (date: string) => {
+    let values = known.get(date);
+    if (!values) {
+      values = snapshot(data, date);
+      known.set(date, values);
+    }
+    return values;
+  };
+}
+
+/** What the overview page lets the user choose; the debt chart has its own period, which defaults to that of the other charts. */
+export type OverviewChoices = {
+  range: OverviewRange; debtRange?: OverviewRange; trendAssetId?: string; series?: ChartSeries; debtSeries?: DebtSeries;
+};
+
+/**
+ * Everything the overview page shows, for the given choices and ready to render: chart points with their axis labels,
+ * the debt series that can actually be shown, the month statement, the insights, goals with their bar values, and
+ * balances with the sign they are shown with.
+ */
+export function overviewOf(data: Ledger, date: string, choices: OverviewChoices) {
+  const { range, debtRange = range, trendAssetId = '', series = 'total' } = choices;
+  const at = snapshots(data);
   const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
   const from = firstDate(date, range, dates);
   const debtFrom = firstDate(date, debtRange, dates);
-  const current = snapshot(data, date);
+  const current = at(date);
   const boundary = previousMonth(date);
   const hasComparison = dates.some(point => point <= boundary) && dates.some(point => point > boundary);
-  const delta = hasComparison ? current.total - snapshot(data, boundary).total : null;
+  const delta = hasComparison ? current.total - at(boundary).total : null;
+  // Lists of balances carry shown, the amount with the sign the page shows; chart points stay positive, since a debt
+  // chart plots the outstanding amount and its change, and netChange keeps its own rule for what counts as an improvement.
+  const withShown = <T extends { kind: Kind; cents: number }>(rows: T[]) => rows.map(row => ({ ...row, shown: shownCents(row.kind, row.cents) }));
 
   const byKind = new Map<Kind, number>();
   for (const row of current.rows) {
@@ -102,10 +129,10 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
   const splitTotal = grouped.reduce((sum, row) => sum + row.value, 0);
 
   const chart = dates.filter(point => point >= from).map(point => {
-    const values = snapshot(data, point);
+    const values = at(point);
     const investments = values.rows.filter(row => row.kind === 'investment').reduce((sum, row) => sum + row.cents, 0);
-    const series: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct, investments };
-    return { date: point, ...series };
+    const amounts: Record<ChartSeries, number> = { total: values.total, liquid: values.liquid, direct: values.direct, investments };
+    return { date: point, label: chartLabel(point, range), ...amounts };
   });
   // Each debt series starts at the first balance of its own posts, so a mortgage taken out later does not start at zero.
   // Both together starts once loans and mortgage both have a balance, so the mortgage does not show as a jump from the loans alone.
@@ -117,22 +144,22 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     mortgage: mortgageStart,
   };
   const debtChart = dates.filter(point => point >= debtFrom).map(point => {
-    const values = snapshot(data, point);
+    const values = at(point);
     const mortgage = values.rows.filter(row => row.kind === 'mortgage').reduce((sum, row) => sum + row.cents, 0);
     const amounts: Record<DebtSeries, number> = { debt: values.debts, loans: values.debts - mortgage, mortgage };
     const debts = Object.fromEntries(debtSeriesKeys.map(key => [key, debtStart[key] !== undefined && point >= debtStart[key] ? amounts[key] : null])) as Record<DebtSeries, number | null>;
-    return { date: point, ...debts };
+    return { date: point, label: chartLabel(point, debtRange), ...debts };
   });
+  const hasLoansAndMortgage = data.assets.some(row => row.kind === 'debt') && data.assets.some(row => row.kind === 'mortgage');
+  // The choice between loans and mortgage only exists when there are both; otherwise the chart shows all debts.
+  const debtSeries: DebtSeries = hasLoansAndMortgage ? choices.debtSeries ?? 'debt' : 'debt';
+  const debtPoints = debtChart.filter(row => row[debtSeries] !== null);
+  const debtFirst = debtPoints[0];
+  const debtLast = debtPoints.at(-1);
   const selectedAsset = data.assets.find(row => row.id === trendAssetId) ?? data.assets[0];
   const assetChart = selectedAsset ? history(data, selectedAsset.id)
     .filter(row => row.date >= from && row.date <= date)
-    .map(row => ({ date: row.date, balance: row.cents })) : [];
-  const debtChange = Object.fromEntries(debtSeriesKeys.map(key => {
-    const shown = debtChart.filter(row => row[key] !== null);
-    const first = shown[0];
-    const last = shown.at(-1);
-    return [key, first && last && shown.length > 1 ? { from: first.date, cents: last[key]! - first[key]! } : null];
-  })) as Record<DebtSeries, { from: string; cents: number } | null>;
+    .map(row => ({ date: row.date, label: chartLabel(row.date, range), balance: row.cents })) : [];
 
   const goals = data.preferences.goals.map(goal => {
     const assets = data.assets.filter(row => goal.assetIds.includes(row.id));
@@ -149,23 +176,42 @@ export function deriveOverview(data: Ledger, date: string, range: OverviewRange,
     }
     const value = balance.total;
     const pct = percent(value, goal.cents);
-    return { ...detail, kind: 'savings' as const, value, pct, remaining: Math.max(0, goal.cents - value) };
+    // The bar stays between empty and full; the percentage next to it may go below zero or beyond a hundred.
+    return { ...detail, kind: 'savings' as const, value, pct, bar: Math.min(100, Math.max(pct, 0)), remaining: Math.max(0, goal.cents - value) };
   });
 
+  const hasStand = dates.length > 0;
+  const month = lastCompleteMonth(data, date);
+  const lifetime = lifetimeReturn(data, date);
+  const marks = milestones(data, date, at);
+  const versus = (now: number | null, before: number | null | undefined) =>
+    now === null || before === undefined || before === null ? null : now - before;
+  const monthly = monthlySeries(data, from, date).map(row => ({ ...row, label: chartLabel(row.month, range) }));
+
   return {
-    current, hasStand: dates.length > 0, delta, grouped, splitTotal, goals, chart, debtChart, debtChange, selectedAsset, assetChart,
-    hasContributions: data.assets.some(row => row.kind === 'investment') || data.contributions.length > 0,
+    hasStand, delta, grouped, splitTotal, goals,
+    current: { ...current, rows: withShown(current.rows), liquidRows: withShown(current.liquidRows), directRows: withShown(current.directRows) },
     note: data.notes.findLast(row => row.date <= date && row.date > boundary) ?? null,
-    hasDebt: data.assets.some(row => isDebt(row.kind)),
-    hasLoansAndMortgage: data.assets.some(row => row.kind === 'debt') && data.assets.some(row => row.kind === 'mortgage'),
-    monthly: monthlySeries(data, from, date),
-    periodRows: returns(data, date).reverse(),
+    insights: hasStand && (month.contribution !== null || lifetime || marks) ? {
+      month: { ...month, change: { contribution: versus(month.contribution, month.previous?.contribution), gain: versus(month.gain, month.previous?.gain) } },
+      lifetime, milestones: marks && { ...marks, bar: Math.max(0, marks.next.pct) },
+    } : null,
+    wealth: { series, points: chart },
+    debt: data.assets.some(row => isDebt(row.kind)) ? {
+      series: debtSeries, choosable: hasLoansAndMortgage, points: debtPoints,
+      change: debtFirst && debtLast && debtPoints.length > 1 ? { from: debtFirst.date, cents: debtLast[debtSeries]! - debtFirst[debtSeries]! } : null,
+    } : null,
+    asset: { selected: selectedAsset, points: assetChart },
+    statement: monthStatement(data, lastCompleteMonthEnd(date)),
+    contributions: data.assets.some(row => row.kind === 'investment') || data.contributions.length > 0
+      ? { monthly, periods: returns(data, date).reverse() } : null,
   };
 }
 
+export type OverviewModel = ReturnType<typeof overviewOf>;
+
 const sum = (values: number[]) => values.length ? values.reduce((total, value) => total + value, 0) : null;
 
-/** Month-end close: per asset the balance on the reference date, the change from the previous month, and this month's contributions and return. */
 /** The last day of the most recent month that has fully passed on the given date. */
 export function lastCompleteMonthEnd(date: string) {
   const next = new Date(date + 'T00:00:00Z');
@@ -173,6 +219,7 @@ export function lastCompleteMonthEnd(date: string) {
   return next.getUTCMonth() === new Date(date + 'T00:00:00Z').getUTCMonth() ? previousMonth(date) : date;
 }
 
+/** Month-end close: per asset the balance on the reference date, the change from the previous month, and this month's contributions and return. */
 export function monthStatement(data: Ledger, date: string) {
   const month = date.slice(0, 7);
   const now = snapshot(data, date);
@@ -188,6 +235,7 @@ export function monthStatement(data: Ledger, date: string) {
     const complete = own.length > 0 && own.every(row => row.contribution !== null);
     return [{
       id: asset.id, name: asset.name, kind: asset.kind, color: asset.color, debt: isDebt(asset.kind), closed, balance, previous,
+      shown: shownCents(asset.kind, balance),
       change: previous === null ? null : netChange(asset, previous, balance),
       contribution: complete ? sum(own.map(row => row.contribution!)) : null,
       gain: complete ? sum(own.map(row => row.gain!)) : null,
@@ -209,12 +257,15 @@ export function monthStatement(data: Ledger, date: string) {
 
 export type MonthStatement = ReturnType<typeof monthStatement>;
 
-/** Net worth milestones: every multiple of the step above the first balance, with the first reference date on which it was reached. */
-export function milestones(data: Ledger, date: string) {
+/**
+ * Net worth milestones: every multiple of the step above the first balance, with the first reference date on which it
+ * was reached. at gives the snapshot of a date, so an overview can share the ones it already computed.
+ */
+export function milestones(data: Ledger, date: string, at = (point: string) => snapshot(data, point)) {
   const step = data.preferences.milestoneStep;
   const dates = [...new Set(data.measurements.map(row => row.date).filter(point => point <= date))].sort();
   if (!step || !dates.length) { return null; }
-  const series = dates.map(point => ({ date: point, total: snapshot(data, point).total }));
+  const series = dates.map(point => ({ date: point, total: at(point).total }));
   const start = series[0].total;
   const reached: { cents: number; date: string }[] = [];
   let level = (Math.floor(start / step) + 1) * step;
@@ -232,7 +283,6 @@ export function milestones(data: Ledger, date: string) {
   };
 }
 
-/** Contributions and return for the month of the reference date, next to those of the previous month. */
 /** Contribution and return of the most recent complete month, compared with the month before. */
 export function lastCompleteMonth(data: Ledger, date: string) {
   date = lastCompleteMonthEnd(date);

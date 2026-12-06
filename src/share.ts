@@ -66,7 +66,7 @@ export function drawStatement(statement: MonthStatement, scale = 2) {
     x = pad;
     const values = [
       [row.name + (row.closed ? ' (gesloten)' : ''), ink],
-      [amount(row.debt ? -row.balance : row.balance), ink],
+      [amount(row.shown), ink],
       [amount(row.change, true), tone(row.change)],
       [amount(row.contribution, true), ink],
       [amount(row.gain, true), tone(row.gain)],
