@@ -7,6 +7,8 @@ import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } fro
 import { inline, type Source } from './sources.ts';
 
 export const maxRows = 500;
+/** The most bytes of rows, as JSON, that the sql tool returns; larger results are cut off at a whole row. */
+export const maxResultBytes = 1_000_000;
 
 /** Every table with a user_id column; the SQL tool only sees the rows of the current user in these. */
 export const userTables = ['ledgers', 'assets', 'measurements', 'contributions', 'loan_terms', 'notes', 'goals', 'goal_assets', 'revision_guard'];
@@ -70,6 +72,19 @@ function keywords(query: string) {
     match => (/^(--|\/\*)/.test(match) ? ' ' : '#').repeat(match.length));
 }
 
+/** Whether every parenthesis in the code closes one that opened before it, and all of them close. */
+function balanced(code: string) {
+  let depth = 0;
+  for (const char of code) {
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && --depth < 0) {
+      return false;
+    }
+  }
+  return depth === 0;
+}
+
 /** Shadows users and every user table with a CTE that only holds the rows of this user. */
 function scope(userId: string) {
   const id = inline('?', [userId]);
@@ -120,13 +135,29 @@ export async function sql({ db, userId }: Account, text: string) {
   if (escapes.test(code)) {
     throw new Error('Gebruik tabelnamen zonder schema, zoals assets in plaats van main.assets.');
   }
+  // The query goes inside a subquery below; a parenthesis too many would close it early, and what follows would read
+  // the real tables outside the scope of this user. An unclosed string or comment could likewise swallow the end.
+  if (!balanced(code) || /['"`[]/.test(code) || /\/\*(?![\s\S]*\*\/)/.test(query)) {
+    throw new Error('De query heeft haakjes, aanhalingstekens of commentaar die niet goed zijn afgesloten.');
+  }
   const lead = /^\s*with\s+(recursive\s+)?/i.exec(code);
   const scoped = lead
     ? `WITH ${lead[1] ? 'RECURSIVE ' : ''}${scope(userId)}, ${query.slice(lead[0].length)}`
     : `WITH ${scope(userId)}\n${query}`;
-  assertReadOnly(scoped);
-  const rows = await db.query(scoped);
-  return { rows: rows.slice(0, maxRows), truncated: rows.length > maxRows };
+  // The database stops after one row more than the tool returns, which is enough to tell that rows were left out.
+  const limited = `SELECT * FROM (\n${scoped}\n) LIMIT ${maxRows + 1}`;
+  assertReadOnly(limited);
+  const rows = await db.query(limited);
+  const kept: Record<string, unknown>[] = [];
+  let bytes = 2;
+  for (const row of rows.slice(0, maxRows)) {
+    bytes += Buffer.byteLength(JSON.stringify(row)) + 1;
+    if (bytes > maxResultBytes) {
+      break;
+    }
+    kept.push(row);
+  }
+  return { rows: kept, truncated: rows.length > kept.length };
 }
 
 /** Finds an asset by id or by its exact name, ignoring case. */

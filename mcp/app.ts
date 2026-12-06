@@ -69,7 +69,8 @@ export function createServer(db: Source, { email, write = false }: { email?: str
 
   server.registerTool('sql', {
     title: 'SQL-query',
-    description: 'Voert één alleen-lezen SELECT- of WITH-query uit op de database (maximaal 500 rijen). De tabellen bevatten alleen de rijen van deze gebruiker; gebruik tabelnamen zonder schema.',
+    description: 'Voert één alleen-lezen SELECT- of WITH-query uit op de database. Het antwoord heeft maximaal 500 rijen en 1 MB; truncated: true betekent dat er rijen zijn weggelaten. '
+      + 'Een query die langer dan 10 seconden duurt of meer dan 5 MB oplevert, wordt afgebroken. De tabellen bevatten alleen de rijen van deze gebruiker; gebruik tabelnamen zonder schema.',
     inputSchema: { query: z.string() }, annotations: readOnlyHints,
   }, ({ query }) => forAccount(account => sql(account, query)));
 

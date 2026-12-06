@@ -10,7 +10,7 @@ import { history, snapshot } from '../src/ledger.ts';
 import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
 import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
-import { addBalances, assertReadOnly, schema, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
+import { addBalances, assertReadOnly, schema, findAsset, ledgerInfo, maxResultBytes, maxRows, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample } from './fixtures.ts';
 
@@ -64,6 +64,14 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
     assert.ok(rows.every(row => row.id === ann.userId), table);
   }
   assert.deepEqual((await sql(ann, 'SELECT email FROM users')).rows, [{ email: 'ann@example.nl' }]);
+  // A parenthesis too many may not close the subquery around the query, which would leave the rest outside the scope.
+  for (const escape of ['SELECT text FROM notes) UNION SELECT text FROM (SELECT text FROM notes',
+    'SELECT email FROM users) UNION ALL SELECT email FROM (SELECT email FROM users WHERE (1',
+    "SELECT text FROM notes WHERE text = ')' ) UNION SELECT text FROM (SELECT text FROM notes",
+    "SELECT text FROM notes WHERE text = 'x", 'SELECT text FROM notes /* ) UNION']) {
+    await assert.rejects(sql(ann, escape), /niet goed zijn afgesloten/, escape);
+  }
+  assert.deepEqual((await sql(ann, "SELECT (1 + (2)) AS n, ')' AS p, '(' AS q -- )")).rows, [{ n: 3, p: ')', q: '(' }]);
   assert.deepEqual((await sql(ann, "SELECT COUNT(*) AS n FROM notes WHERE text = 'van Bob'")).rows, [{ n: 0 }]);
   assert.deepEqual((await sql(ann, '/* eerst */ WITH x AS (SELECT email FROM users) SELECT * FROM x')).rows, [{ email: 'ann@example.nl' }]);
   assert.deepEqual((await sql(ann, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT COUNT(*) AS c FROM n, users')).rows, [{ c: 3 }]);
@@ -318,6 +326,10 @@ function fakeWrangler() {
   const script = join(root, 'node_modules/.bin/wrangler');
   writeFileSync(script, `#!/bin/sh
 printf '%s\\n' "$*" >> '${log}'
+case "$*" in
+  *SLOW*) exec sleep 10 ;;
+  *BIG*) head -c 20000 /dev/zero | tr '\\0' x; exit 0 ;;
+esac
 for arg in "$@"; do
   case "$arg" in
     --file=*) file="\${arg#--file=}"; echo "FILE $file" >> '${log}'; cat "$file" >> '${log}'
@@ -392,5 +404,67 @@ test('de MCP-server leest zonder schrijfvlag een administratie uit de lokale D1 
     assert.equal(stored.data.assets.length, sample().assets.length);
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('de SQL-tool haalt bij de bron hoogstens één rij meer op dan hij teruggeeft, en kort te grote antwoorden in', async () => {
+  const db = await source();
+  const queries: string[] = [];
+  const ann = await openAccount({ ...db, query: text => {
+    queries.push(text);
+    return db.query(text);
+  } }, 'ann@example.nl');
+  // An endless recursion stops at the limit instead of running until the database gives up.
+  const endless = await sql(ann, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n');
+  assert.deepEqual([endless.rows.length, endless.truncated, endless.rows.at(-1)?.i], [maxRows, true, maxRows]);
+  assert.match(queries.at(-1)!, new RegExp(`LIMIT ${maxRows + 1}$`));
+  const few = await sql(ann, 'SELECT id FROM assets ORDER BY id DESC');
+  assert.deepEqual([few.rows.map(row => row.id), few.truncated], [['save', 'loan', 'fund'], false]);
+  // Rows that together are too large for one answer are cut off at a whole row, and marked as cut off.
+  const wide = await sql(ann, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100) SELECT i, printf('%.*c', 20000, 'x') AS t FROM n");
+  assert.equal(wide.truncated, true);
+  assert.ok(wide.rows.length > 0 && wide.rows.length < 100);
+  assert.ok(JSON.stringify(wide.rows).length <= maxResultBytes);
+});
+
+test('de lokale bron stopt een query die te lang duurt of een te groot resultaat geeft', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-test-'));
+  try {
+    const file = join(directory, 'd1.sqlite');
+    new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER)');
+    const db = localSource(file, false, { timeoutMs: 1000, maxBytes: 10_000 });
+    assert.deepEqual(await db.query('SELECT 1 AS a'), [{ a: 1 }]);
+    const started = Date.now();
+    await assert.rejects(db.query('WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT COUNT(*) FROM n'), /langer dan 1 seconde/);
+    assert.ok(Date.now() - started < 5000);
+    await assert.rejects(db.query("SELECT printf('%.*c', 20000, 'x') AS t"), /groter dan/);
+    await assert.rejects(db.query('SELECT * FROM nope'), /no such table/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('de REST-bron begrenst de duur en de grootte van een query', async () => {
+  const original = globalThis.fetch;
+  const settings = { accountId: 'a', databaseId: 'd', token: 't' };
+  try {
+    globalThis.fetch = (async (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+    })) as typeof fetch;
+    await assert.rejects(remoteSource(settings, false, { timeoutMs: 100, maxBytes: 10_000 }).query('SELECT 1'), /langer dan/);
+    globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, result: [{ results: [{ t: 'x'.repeat(20_000) }] }] }))) as typeof fetch;
+    await assert.rejects(remoteSource(settings, false, { timeoutMs: 1000, maxBytes: 10_000 }).query('SELECT 1'), /groter dan/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('de Wrangler-bron begrenst de duur en de grootte van een query', async () => {
+  const fake = fakeWrangler();
+  try {
+    await assert.rejects(wranglerSource(fake.root, false, { timeoutMs: 300, maxBytes: 10_000 }).query('SELECT SLOW'), /langer dan/);
+    await assert.rejects(wranglerSource(fake.root, false, { timeoutMs: 5000, maxBytes: 10_000 }).query('SELECT BIG'), /groter dan/);
+  } finally {
+    rmSync(fake.root, { recursive: true, force: true });
   }
 });

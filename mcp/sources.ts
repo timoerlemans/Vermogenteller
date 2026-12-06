@@ -1,11 +1,73 @@
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { Database, Statement } from '../worker/repository.ts';
 
-/** A database source that the Worker storage layer can read from and that can run raw SQL. */
+/**
+ * A database source that the Worker storage layer can read from and that can run raw SQL. query runs the SQL of the
+ * sql tool, within the limits of the source.
+ */
 export type Source = Database & { query(sql: string): Promise<Record<string, unknown>[]> };
+
+/** How long a query of the sql tool may run, and how many bytes its result may take on the way to the MCP server. */
+export type QueryLimits = { timeoutMs: number; maxBytes: number };
+export const queryLimits: QueryLimits = { timeoutMs: 10_000, maxBytes: 5_000_000 };
+
+const tooSlow = ({ timeoutMs }: QueryLimits) => new Error('De query duurde langer dan '
+  + (timeoutMs % 1000 ? timeoutMs + ' milliseconden' : timeoutMs === 1000 ? '1 seconde' : timeoutMs / 1000 + ' seconden')
+  + ' en is afgebroken. Maak hem eenvoudiger of beperk de rijen.');
+const tooLarge = ({ maxBytes }: QueryLimits) => new Error('Het resultaat van de query is groter dan ' + maxBytes
+  + ' bytes. Vraag minder kolommen of rijen op.');
+
+/**
+ * Runs a query of the sql tool on a local D1 file in a separate process, which is killed when it runs too long or
+ * writes too much: node:sqlite has no way to interrupt a query on the connection itself.
+ */
+function queryInProcess(file: string, limits: QueryLimits) {
+  return async (sql: string) => {
+    const { execFile } = await import('node:child_process');
+    const script = fileURLToPath(new URL('./readQuery.ts', import.meta.url));
+    return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+      const child = execFile(process.execPath, [script, file], { timeout: limits.timeoutMs, killSignal: 'SIGKILL', maxBuffer: limits.maxBytes },
+        (error, stdout, stderr) => {
+          if (error) {
+            const code = (error as { code?: unknown }).code;
+            reject(code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? tooLarge(limits)
+              : error.killed ? tooSlow(limits)
+              : new Error('De query kon niet worden uitgevoerd: ' + (stderr || error.message).slice(0, 2000)));
+            return;
+          }
+          const result = JSON.parse(stdout) as { rows: Record<string, unknown>[] } | { error: string };
+          if ('error' in result) {
+            reject(new Error(result.error));
+          } else {
+            resolve(result.rows);
+          }
+        });
+      // A process that is killed early closes its stdin; the callback above reports that, not a write error.
+      child.stdin?.on('error', () => undefined);
+      child.stdin?.end(sql);
+    });
+  };
+}
+
+/** Reads a response body as text, and fails once it exceeds max bytes, without reading further. */
+async function limitedText(response: Response, limits: QueryLimits) {
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let read = await reader?.read(); read && !read.done; read = await reader!.read()) {
+    size += read.value.byteLength;
+    if (size > limits.maxBytes) {
+      await reader!.cancel();
+      throw tooLarge(limits);
+    }
+    chunks.push(read.value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 /** A statement that remembers its SQL and bound values, so a batch can run it later. */
 export type BoundStatement = Statement & { sql: string; values: unknown[] };
@@ -83,16 +145,17 @@ function source(execute: Execute, batch: Batch, write: boolean): Source {
 
 /**
  * The local D1 of `wrangler dev`, opened read-only unless write is set.
- * With write set, raw SQL still goes through a separate read-only connection, so the sql tool cannot write.
- * A batch is one SQLite transaction on a single connection, so its reads come from one snapshot.
+ * Raw SQL of the sql tool runs in a separate process on a read-only connection, also with write set, so it cannot
+ * write and can be stopped. A batch is one SQLite transaction on a single connection, so its reads come from one snapshot.
  */
-export function localSource(file: string, write = false): Source {
-  const readerDatabase = new DatabaseSync(file, { readOnly: true });
-  const reader = sqliteExecute(readerDatabase);
-  // query and a batch share the read-only connection; a batch runs synchronously, so no query can come in between.
-  if (!write) { return source(reader, sqliteBatch(readerDatabase), false); }
+export function localSource(file: string, write = false, limits = queryLimits): Source {
+  const query = queryInProcess(file, limits);
+  if (!write) {
+    const reader = new DatabaseSync(file, { readOnly: true });
+    return { ...source(sqliteExecute(reader), sqliteBatch(reader), false), query };
+  }
   const writer = new DatabaseSync(file);
-  return { ...source(sqliteExecute(writer), sqliteBatch(writer), true), query: sql => reader(sql, []) };
+  return { ...source(sqliteExecute(writer), sqliteBatch(writer), true), query };
 }
 
 /** Finds the SQLite file that Wrangler uses for the local D1. */
@@ -110,14 +173,29 @@ type D1Response<T> = { success: boolean; errors?: { message: string }[]; result?
  * A batch goes to the query endpoint as one batch request, which D1 runs as one transaction: on a temporary D1 a batch
  * that ends in a failing CHECK left nothing behind, and a batch of reads sees one version.
  */
-export function remoteSource({ accountId, databaseId, token }: { accountId: string; databaseId: string; token: string }, write = false): Source {
+export function remoteSource({ accountId, databaseId, token }: { accountId: string; databaseId: string; token: string }, write = false,
+  limits = queryLimits): Source {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
-  const post = async <T>(body: unknown) => {
-    const response = await fetch(url, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const result = await response.json() as D1Response<T>;
+  /** Posts to D1; with limited, as for the sql tool, the request is aborted when it runs too long or answers too much. */
+  const post = async <T>(body: unknown, limited = false) => {
+    const init = { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    let result: D1Response<T>;
+    let response: Response;
+    if (limited) {
+      try {
+        response = await fetch(url, { ...init, signal: AbortSignal.timeout(limits.timeoutMs) });
+        const text = await limitedText(response, limits);
+        if (!text) {
+          throw new Error('D1 gaf een leeg antwoord (HTTP ' + response.status + ').');
+        }
+        result = JSON.parse(text) as D1Response<T>;
+      } catch (error) {
+        throw error instanceof DOMException && error.name === 'TimeoutError' ? tooSlow(limits) : error;
+      }
+    } else {
+      response = await fetch(url, init);
+      result = await response.json() as D1Response<T>;
+    }
     if (!response.ok || !result.success) { throw new Error('D1 weigerde de query: ' + (result.errors?.map(error => error.message).join('; ') || response.status)); }
     return result.result ?? [];
   };
@@ -125,7 +203,10 @@ export function remoteSource({ accountId, databaseId, token }: { accountId: stri
     const parts = await post({ batch: asBound(statements).map(({ sql, values }) => ({ sql, params: values })) });
     return parts.map(part => ({ results: part.results ?? [] }));
   };
-  return source(async <T>(sql: string, params: unknown[]) => (await post<T>({ sql, params })).at(-1)?.results ?? [], batch, write);
+  return {
+    ...source(async <T>(sql: string, params: unknown[]) => (await post<T>({ sql, params })).at(-1)?.results ?? [], batch, write),
+    query: async sql => (await post<Record<string, unknown>>({ sql, params: [] }, true)).at(-1)?.results ?? [],
+  };
 }
 
 /** Inlines parameters as SQL literals, for sources without bound parameters. */
@@ -141,15 +222,26 @@ export function inline(sql: string, values: unknown[]) {
   });
 }
 
-/** Runs Wrangler and returns its standard output; a failure keeps stdout and stderr, where D1 reports the cause. */
-async function wrangler(root: string, args: string[]) {
+/**
+ * Runs Wrangler and returns its standard output; a failure keeps stdout and stderr, where D1 reports the cause.
+ * With limits, as for the sql tool, Wrangler is stopped when it runs too long or writes too much.
+ */
+async function wrangler(root: string, args: string[], limits?: QueryLimits) {
   const { execFile } = await import('node:child_process');
   return new Promise<string>((resolve, reject) => execFile(
     join(root, 'node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--remote', ...args],
-    { cwd: root, maxBuffer: 50_000_000 },
-    (error, stdout, stderr) => error
-      ? reject(new Error('Wrangler kon de query niet uitvoeren: ' + [stderr, stdout, error.message].filter(Boolean).join('\n').slice(0, 2000)))
-      : resolve(stdout)));
+    { cwd: root, maxBuffer: limits?.maxBytes ?? 50_000_000, timeout: limits?.timeoutMs ?? 0, killSignal: 'SIGKILL' },
+    (error, stdout, stderr) => {
+      if (!error) {
+        resolve(stdout);
+      } else if (limits && (error as { code?: unknown }).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        reject(tooLarge(limits));
+      } else if (limits && error.killed) {
+        reject(tooSlow(limits));
+      } else {
+        reject(new Error('Wrangler kon de query niet uitvoeren: ' + [stderr, stdout, error.message].filter(Boolean).join('\n').slice(0, 2000)));
+      }
+    }));
 }
 
 /**
@@ -159,9 +251,9 @@ async function wrangler(root: string, args: string[]) {
  * the rows of each statement in order; D1 runs that request without other writes in between. This follows from the
  * source of Wrangler and the D1 documentation; the tests use a fake Wrangler, not a remote D1.
  */
-export function wranglerSource(root: string, write = false): Source {
-  const run = async <T>(sql: string) => {
-    const body = JSON.parse(await wrangler(root, ['--json', '--command', sql])) as { results: T[]; success: boolean }[];
+export function wranglerSource(root: string, write = false, limits = queryLimits): Source {
+  const run = async <T>(sql: string, limited = false) => {
+    const body = JSON.parse(await wrangler(root, ['--json', '--command', sql], limited ? limits : undefined)) as { results: T[]; success: boolean }[];
     if (!body.every(part => part.success)) { throw new Error('D1 weigerde de query.'); }
     return body;
   };
@@ -181,7 +273,10 @@ export function wranglerSource(root: string, write = false): Source {
     }
     return statements.map(() => ({ results: [] }));
   };
-  return source(async <T>(sql: string, values: unknown[]): Promise<T[]> => (await run<T>(inline(sql, values))).at(-1)?.results ?? [],
-    // An imported file returns no rows, so a batch of reads goes as a command, with or without the write flag.
-    write ? async statements => (readsOnly(statements) ? read : batch)(statements) : read, write);
+  return {
+    ...source(async <T>(sql: string, values: unknown[]): Promise<T[]> => (await run<T>(inline(sql, values))).at(-1)?.results ?? [],
+      // An imported file returns no rows, so a batch of reads goes as a command, with or without the write flag.
+      write ? async statements => (readsOnly(statements) ? read : batch)(statements) : read, write),
+    query: async sql => (await run<Record<string, unknown>>(sql, true)).at(-1)?.results ?? [],
+  };
 }
