@@ -1,6 +1,6 @@
 import { validate, type Ledger } from './ledger.ts';
 
-/** Reads the ledger that lived in IndexedDB before the move to the server; never writes. */
+/** Reads the ledger that lived in IndexedDB before the move to the server; never writes. deleteLegacy removes it. */
 export async function loadLegacy(): Promise<{ revision: number; data: Ledger } | null> {
   if (typeof indexedDB === 'undefined') { return null; }
   if ('databases' in indexedDB) {
@@ -32,6 +32,20 @@ export async function loadLegacy(): Promise<{ revision: number; data: Ledger } |
   } finally {
     db.close();
   }
+}
+
+/**
+ * Removes the ledger from before the move to the server from this browser, once the user chose to after migrating.
+ * While another tab still holds the old database open, it fails with that message; the browser then removes the
+ * database as soon as that tab closes, so the message says so instead of asking to try again.
+ */
+export function deleteLegacy(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('vermogenteller');
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error('De lokale kopie kon niet worden verwijderd.'));
+    request.onblocked = () => reject(new Error('De lokale kopie is nog open in een ander tabblad van Vermogenteller. Zodra je dat tabblad sluit, wordt ze verwijderd.'));
+  });
 }
 
 export const migrationMarker = 'vermogenteller-overgezet';
