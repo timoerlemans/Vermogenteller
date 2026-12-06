@@ -123,8 +123,10 @@ main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .featured .summary-icon { background: #654e8d; color: #f6f0ff; }
 .change { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; color: #d4f9e7; background: #ffffff1e; font-weight: 700; }
 .change.negative { color: #ffded1; }
-.dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.87fr) minmax(255px, 1fr); gap: 19px; align-items: start; }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px; align-items: start; }
 .dashboard-grid > article { align-self: stretch; }
+.overview-current { grid-template-columns: minmax(0, 1.87fr) minmax(255px, 1fr); margin-bottom: 19px; }
+.wealth-panel, .overview-analysis > .chart-panel:last-child:nth-child(odd of .chart-panel) { grid-column: 1 / -1; }
 .panel { padding: 20px; }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .card-heading p, .entry-heading p { margin-top: 4px; color: var(--muted); font-size: .82rem; }
@@ -282,6 +284,7 @@ dialog::backdrop { background: #26183978; }
 @media (max-width: 650px) {
   main { padding-top: 15px; }
   .dashboard-grid, .entry-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .overview-current { margin-bottom: 12px; }
   .settings-column { gap: 12px; }
   .panel { padding: 15px; }
   .asset-details { padding: 0; }
@@ -368,8 +371,8 @@ dialog::backdrop { background: #26183978; }
 .statement-totals { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 14px 0 0; }
 .statement-totals dt { color: var(--muted); font-size: .8rem; }
 .statement-totals dd { margin: 2px 0 0; font-weight: 750; }
-.insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 19px; margin-bottom: 19px; }
-@media (max-width: 650px) { .insight-grid { gap: 12px; margin-bottom: 12px; } }
+.insight-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19px; margin-bottom: 19px; }
+@media (max-width: 650px) { .insight-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; } }
 .insight-sub { color: var(--muted); font-size: .8rem; margin-top: 2px; }
 .insight-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; }
 .insight-card dt { color: var(--muted); font-size: .8rem; }

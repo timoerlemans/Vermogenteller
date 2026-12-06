@@ -98,7 +98,7 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
   const compare = (now: number | null, before: number | null | undefined) =>
     now === null || before === undefined || before === null ? null : now - before;
   if (month.contribution === null && !lifetime && !marks) { return null; }
-  return <section className="insight-grid" aria-label="Voortgang">
+  return <>
     <article className="panel insight-card"><h2>Afgelopen maand</h2><p className="insight-sub">{label(month.month)}</p>
       {month.contribution === null ? <p className="chart-empty">Nog geen volledige inleg en rendement voor {label(month.month)}.</p> : <dl>
         {/* The explanation sits in the dd of its value, the only content a dl group may hold besides dt and dd. */}
@@ -125,7 +125,7 @@ function Insights({ data, date }: { data: Ledger; date: string }) {
         <li key={mark.cents}><Flag size={14} /><b>{wholeEuros(mark.cents)}</b><span>{dateLabel(mark.date)}</span></li>)}</ul>
         : <p className="field-note">Nog geen mijlpaal behaald sinds je eerste stand.</p>}
     </article>}
-  </section>;
+  </>;
 }
 
 function Statement({ statement }: { statement: MonthStatement }) {
@@ -222,10 +222,8 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
       </article>
     </section>
 
-    {hasStand && <Insights data={data} date={date} />}
-
-    <section className="dashboard-grid">
-      <article className="panel chart-panel">
+    <section className="dashboard-grid overview-current" aria-label="Vermogen en bezittingen">
+      <article className="panel chart-panel wealth-panel">
         <div className="card-heading wealth-heading"><div><h2>{shownLabel.name} door de tijd</h2><p>Stand per peildatum</p></div>
           <div className="chart-controls">
             <RangePicker label="Grafiekperiode" range={range} setRange={setRange} />
@@ -251,6 +249,16 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <ChartData summary="Peildata en bedragen" rows={dateRows(chart, point => point[shownSeries])} />
       </article>
 
+      <article className="panel holdings-panel">
+        <div className="card-heading"><div><h2>Je bezittingen en schulden</h2><p>Laatst gemeten stand per post</p></div>
+          <button className="text-button" onClick={assets}>Alle posten <ArrowRight size={16} /></button>
+        </div>
+        {current.rows.length ? <ul className="holdings">{current.rows.map(row => <li key={row.id}>
+          <AssetIcon kind={row.kind} /><div><b>{row.name}</b><span>{kinds[row.kind]} · {dateLabel(row.date)}</span></div>
+          <strong>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</strong>
+        </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
+      </article>
+
       <article className="panel distribution-panel">
         <div className="card-heading"><div><h2>Verdeling bezittingen</h2><p>Op de gekozen peildatum</p></div></div>
         {grouped.length ? <>
@@ -267,16 +275,10 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
           </li>)}</ul>
         </> : <p className="chart-empty">Geen positieve bezittingen op deze datum.</p>}
       </article>
+    </section>
 
-      <article className="panel holdings-panel">
-        <div className="card-heading"><div><h2>Je bezittingen en schulden</h2><p>Laatst gemeten stand per post</p></div>
-          <button className="text-button" onClick={assets}>Alle posten <ArrowRight size={16} /></button>
-        </div>
-        {current.rows.length ? <ul className="holdings">{current.rows.map(row => <li key={row.id}>
-          <AssetIcon kind={row.kind} /><div><b>{row.name}</b><span>{kinds[row.kind]} · {dateLabel(row.date)}</span></div>
-          <strong>{euros(isDebt(row.kind) ? -row.cents : row.cents)}</strong>
-        </li>)}</ul> : <p className="chart-empty">Geen standen op deze peildatum.</p>}
-      </article>
+    <section className="insight-grid" aria-label="Voortgang">
+      {hasStand && <Insights data={data} date={date} />}
 
       {/* Without goals only an invitation, so the panel keeps to its content instead of matching the row's height. */}
       <article className={'panel goal-panel' + (goals.length ? '' : ' compact')}><div className="card-heading">
@@ -301,8 +303,9 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         {!goals.length && <p>Stel een streefbedrag in en kies de posten die meetellen.</p>}
         <button className="text-button" onClick={settings}>{goals.length ? 'Spaardoelen beheren' : 'Spaardoel instellen'} <ArrowRight size={16} /></button>
       </article>
+    </section>
 
-      {/* Right after the current state and before the detailed charts, so on a phone it is not at the bottom of a long page. */}
+    <section className="dashboard-grid overview-analysis" aria-label="Maandoverzicht en detailgrafieken">
       {statement.rows.length > 0 && <Statement statement={statement} />}
 
       {view.hasContributions && <article className="panel chart-panel">
