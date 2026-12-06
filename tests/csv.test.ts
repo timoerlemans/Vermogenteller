@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unwrap } from '../src/domain/result.ts';
-import { csv, encrypt } from '../src/backup.ts';
-import { parseCsv } from '../src/restore.ts';
+import { csv, parseCsv } from '../src/backup/csv.ts';
+import { encrypt } from '../src/backup/crypto.ts';
 import { blank } from '../src/ledger/model.ts';
 import { addAsset } from '../src/ledger/operations.ts';
 import { sample, sorted } from './fixtures.ts';

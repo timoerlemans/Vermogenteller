@@ -5,7 +5,7 @@ import { isDebt, shownCents } from './ledger/model.ts';
 import { activeOn, history, snapshot } from './ledger/queries.ts';
 import { lifetimeReturn, monthlyReturns, netChange, returns } from './ledger/returns.ts';
 import type { Kind, Ledger } from './types/ledger.ts';
-import type { Month, OverviewChoices } from './types/overview.ts';
+import type { Month, MonthStatement, OverviewChoices } from './types/overview.ts';
 
 const overviewRanges = [3, 6, 12, 36, 60, 'all'] as const;
 export type OverviewRange = (typeof overviewRanges)[number];
@@ -226,7 +226,7 @@ export function lastCompleteMonthEnd(date: string) {
 }
 
 /** Month-end close: per asset the balance on the reference date, the change from the previous month, and this month's contributions and return. */
-export function monthStatement(data: Ledger, date: string) {
+export function monthStatement(data: Ledger, date: string): MonthStatement {
   const month = date.slice(0, 7);
   const now = snapshot(data, date);
   const before = snapshot(data, previousMonth(date));
@@ -260,8 +260,6 @@ export function monthStatement(data: Ledger, date: string) {
     },
   };
 }
-
-export type MonthStatement = ReturnType<typeof monthStatement>;
 
 /**
  * Net worth milestones: every multiple of the step above the first balance, with the first reference date on which it

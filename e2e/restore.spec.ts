@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { csv, encrypt } from '../src/backup.ts';
+import { csv } from '../src/backup/csv.ts';
+import { encrypt } from '../src/backup/crypto.ts';
 import { example } from '../src/example.ts';
 import { validate } from '../src/ledger/validate.ts';
 import type { Ledger } from '../src/types/ledger.ts';

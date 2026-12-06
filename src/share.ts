@@ -1,5 +1,5 @@
 import { euros, monthYear, signed } from './format.ts';
-import type { MonthStatement } from './overviewData.ts';
+import type { MonthStatement } from './types/overview.ts';
 
 export const statementTitle = (statement: MonthStatement) => 'Overzicht ' + monthYear(statement.month);
 

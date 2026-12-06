@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from './backup.ts';
+import { csv } from './backup/csv.ts';
+import { encrypt, minPasswordLength, passwordErrors } from './backup/crypto.ts';
+import { fileSizeError } from './backup/files.ts';
 import { prepare, readSource } from './restore.ts';
 import { newId, saveFile } from './browser.ts';
 import { today } from './clock.ts';

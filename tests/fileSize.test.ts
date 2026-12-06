@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { blank, maxSaveBytes } from '../src/ledger/model.ts';
 import { validate } from '../src/ledger/validate.ts';
 import type { Ledger } from '../src/types/ledger.ts';
-import { csv, decrypt, encrypt, fileSizeError, maxBackupBytes, maxCsvBytes, readImport } from '../src/backup.ts';
-import { parseCsv } from '../src/restore.ts';
+import { csv, parseCsv } from '../src/backup/csv.ts';
+import { decrypt, encrypt } from '../src/backup/crypto.ts';
+import { fileSizeError, maxBackupBytes, maxCsvBytes, readImport } from '../src/backup/files.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 

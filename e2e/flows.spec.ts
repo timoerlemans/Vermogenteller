@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
-import { encrypt } from '../src/backup.ts';
+import { encrypt } from '../src/backup/crypto.ts';
 import { example } from '../src/example.ts';
 import { seed, savings, stored } from './ledger.ts';
 

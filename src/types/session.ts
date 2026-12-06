@@ -36,3 +36,23 @@ export type LoadFailure = { message: string; action: 'login' | 'reload' | 'retry
 
 /** What the app tells the user about where their data stands; shared by the sidebar and the top bar. */
 export type SaveStatus = 'loading' | 'offline' | 'example' | 'saving' | 'failed' | 'saved';
+
+/** The ledger as this browser knows it; createLedgerSession in ledgerSession.ts makes one, useLedger subscribes to it. */
+export interface LedgerSession {
+  getState(): SessionState;
+  /** Calls listener after every change of the state; returns the function that stops that. */
+  subscribe(listener: () => void): () => void;
+  /** Loads the ledger, or joins the load that runs; resolves with the loaded ledger, or null when loading failed. */
+  load(received?: (loaded: LoadResponse) => void): Promise<LoadResponse | null>;
+  /** Saves a change after the saves before it; basedOn is the revision a whole ledger was based on. */
+  save(change: Change, basedOn?: number): Promise<Stored>;
+  /** A form tells whether it holds input that is not saved yet; owner is any object that identifies the form. */
+  reportInput(owner: object, unsaved: boolean): void;
+  /** Whether a form on screen holds input that is not saved; leaving the page would lose it. */
+  hasUnsavedInput(): boolean;
+  /**
+   * Whether closing the browser now would lose something: unsaved input, saves that have not finished,
+   * or a change whose save failed and that is not saved yet by a later one.
+   */
+  hasUnsavedWork(): boolean;
+}

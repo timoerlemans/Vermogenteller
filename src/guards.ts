@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { needsOwnLedger, type Route } from './routes.ts';
+import type { LedgerSession } from './types/session.ts';
 
 const leaveQuestion = 'Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je deze pagina verlaten zonder op te slaan?';
 const startQuestion = 'Je bekijkt nu voorbeeldgegevens. Wil je je eigen administratie starten? Je kunt later terug naar het voorbeeld zolang je nog geen posten hebt.';
@@ -62,7 +63,7 @@ export function useExampleFallback({ own, loading }: { own: boolean; loading: bo
  * Warns before the page closes while work is not saved, and returns a check whether another screen may be opened that
  * asks the user first: saves keep running on another screen, so only input that is not submitted yet makes that lose something.
  */
-export function useLeaveWarning(session: { hasUnsavedInput(): boolean; hasUnsavedWork(): boolean }) {
+export function useLeaveWarning(session: Pick<LedgerSession, 'hasUnsavedInput' | 'hasUnsavedWork'>) {
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
       if (session.hasUnsavedWork()) {
