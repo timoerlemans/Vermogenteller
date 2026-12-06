@@ -7,7 +7,7 @@ import { deleteImpact } from '../src/ledger/queries.ts';
 import { validate } from '../src/ledger/validate.ts';
 import { changes } from '../src/restore.ts';
 import { setLoan } from '../src/ledger/operations.ts';
-import { sample } from './fixtures.ts';
+import { brokenRule, sample } from './fixtures.ts';
 
 function fixture() {
   let data = blank();
@@ -37,7 +37,7 @@ test('hernoemen en een kleur kiezen werkt, een lege naam of ongeldige kleur niet
 test('een ongeldige kleur maakt het bestand ongeldig', () => {
   const data = fixture();
   const broken = { ...data, assets: data.assets.map(row => row.id === 'cash' ? { ...row, color: 'red' } : row) };
-  assert.throws(() => validate(broken), /ongeldig/);
+  assert.equal(brokenRule(broken), 'assetColor');
 });
 
 test('verplaatsen blijft binnen bezittingen of schulden', () => {

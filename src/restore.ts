@@ -5,8 +5,8 @@ import { parseCents } from './domain/money.ts';
 import { dateLabel, euros } from './format.ts';
 import { availabilityLabels, kinds } from './labels.ts';
 import { allowsZeroGoal, defaultAvailability, isDebt } from './ledger/model.ts';
-import { LedgerError, validate } from './ledger/validate.ts';
-import { errorMessage } from './messages.ts';
+import { check } from './ledger/validate.ts';
+import { errorMessage, violationText } from './messages.ts';
 import type { Asset, Availability, Contribution, Kind, Ledger, Measurement } from './types/ledger.ts';
 import { BackupPasswordError, csvHeader, decrypt, readImport } from './backup.ts';
 import type { ImportFormat, Proposal, RestoreFailure, RestoreSource } from './types/backup.ts';
@@ -178,15 +178,12 @@ export function parseCsv(text: string, current: Ledger): Ledger {
   const goals = current.preferences.goals
     .map(goal => ({ ...goal, assetIds: goal.assetIds.filter(id => assets.has(id)) }))
     .filter(goal => goal.assetIds.length && (goal.cents > 0 || allowsZeroGoal(assetList, goal.assetIds)));
-  try {
-    return validate({ assets: assetList, measurements, contributions, notes: current.notes, preferences: { ...current.preferences, goals } });
-  } catch (error) {
-    if (!(error instanceof LedgerError)) { throw error; }
-    const { list, index = -1 } = error.place ?? {};
-    const line = list === 'measurements' ? measurementLines[index] : list === 'contributions' ? contributionLines[index]
-      : list === 'assets' ? assetLines.get(assetList[index]?.id) : undefined;
-    // Notes, preferences and goals come from the current ledger, so a problem there has no line in the CSV.
-    const reason = error.reason[0].toUpperCase() + error.reason.slice(1) + '.';
-    throw new Error(line ? `Regel ${line}: ${error.reason}.` : `De CSV past niet bij je administratie: ${reason}`, { cause: error });
-  }
+  const checked = check({ assets: assetList, measurements, contributions, notes: current.notes, preferences: { ...current.preferences, goals } });
+  if (checked.ok) { return checked.value; }
+  const { list, index = -1 } = checked.error.place ?? {};
+  const line = list === 'measurements' ? measurementLines[index] : list === 'contributions' ? contributionLines[index]
+    : list === 'assets' ? assetLines.get(assetList[index]?.id) : undefined;
+  // Notes, preferences and goals come from the current ledger, so a problem there has no line in the CSV.
+  const reason = violationText(checked.error);
+  throw new Error(line ? `Regel ${line}: ${reason}.` : `De CSV past niet bij je administratie: ${reason[0].toUpperCase() + reason.slice(1)}.`);
 }

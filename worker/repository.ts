@@ -1,5 +1,7 @@
 import { blank } from '../src/ledger/model.ts';
-import { LedgerError, validate } from '../src/ledger/validate.ts';
+import { check } from '../src/ledger/validate.ts';
+import { violationText } from '../src/messages.ts';
+import type { LedgerViolation } from '../src/types/problems.ts';
 import type { Ledger, Stored } from '../src/types/ledger.ts';
 import type { Database } from './types/database.ts';
 import type { AssetRow, ContributionRow, GoalAssetRow, GoalRow, LedgerRow, LoanTermRow, MeasurementRow, NoteRow, Rows } from './types/rows.ts';
@@ -43,7 +45,7 @@ function fromRows(rows: Rows): Ledger {
     const list = termsByAsset.get(row.asset_id);
     if (list) { list.push(row); } else { termsByAsset.set(row.asset_id, [row]); }
   }
-  return validate({
+  const checked = check({
     assets: byPosition(rows.assets).map(row => ({
       id: row.id, name: row.name, kind: row.kind,
       ...(row.availability ? { availability: row.availability } : {}),
@@ -67,6 +69,9 @@ function fromRows(rows: Rows): Ledger {
       })),
     },
   });
+  // A stored ledger was valid when it was saved, so this is a bug; the message names the broken rule for the log.
+  if (!checked.ok) { throw new Error('De opgeslagen administratie is ongeldig: ' + violationText(checked.error) + '.'); }
+  return checked.value;
 }
 
 export class ConflictError extends Error {
@@ -74,7 +79,11 @@ export class ConflictError extends Error {
 }
 
 export class InvalidLedgerError extends Error {
-  constructor(cause: LedgerError) { super('De administratie is ongeldig en is niet opgeslagen: ' + cause.reason + '.', { cause }); }
+  readonly violation: LedgerViolation;
+  constructor(violation: LedgerViolation) {
+    super('De administratie is ongeldig en is niet opgeslagen: ' + violationText(violation) + '.');
+    this.violation = violation;
+  }
 }
 
 /** Email addresses are stored trimmed and in lower case, so Ann@example.nl and ann@example.nl are one user. */
@@ -123,13 +132,9 @@ export async function loadLedger(db: Database, user: string): Promise<Stored> {
  * expected. An invalid ledger throws InvalidLedgerError and changes nothing.
  */
 export async function saveLedger(db: Database, user: string, expected: number, value: unknown): Promise<Stored> {
-  let data: Ledger;
-  try { data = validate(value); }
-  catch (error) {
-    // Any other error, such as a TypeError, is a bug and not a bad ledger, so it stays a 500.
-    if (!(error instanceof LedgerError)) { throw error; }
-    throw new InvalidLedgerError(error);
-  }
+  const checked = check(value);
+  if (!checked.ok) { throw new InvalidLedgerError(checked.error); }
+  const data = checked.value;
   const rows = toRows(data);
   const revision = expected + 1;
   const insert = (table: string, row: Record<string, unknown>) => {
