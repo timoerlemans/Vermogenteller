@@ -10,7 +10,7 @@ import { history, snapshot } from '../src/ledger.ts';
 import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
 import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
-import { addBalances, assertReadOnly, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
+import { addBalances, assertReadOnly, schema, findAsset, ledgerInfo, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample } from './fixtures.ts';
 
@@ -172,7 +172,9 @@ test('zonder schrijfvlag blijft de MCP-server alleen-lezen', async () => {
     const file = join(directory, 'd1.sqlite');
     new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER CHECK (x > 0))');
     const readOnly = localSource(file);
-    assert.throws(() => readOnly.batch([readOnly.prepare('INSERT INTO t VALUES (1)')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('INSERT INTO t VALUES (1)')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1; INSERT INTO t VALUES (1)')]), /leest alleen/);
+    assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT COUNT(*) AS n FROM t')]), [{ results: [{ __proto__: null, n: 0 }] }]);
     await assert.rejects(readOnly.query('INSERT INTO t VALUES (1)'), /readonly/);
     const writable = localSource(file, true);
     await writable.batch([writable.prepare('INSERT INTO t VALUES (?)').bind(1)]);
@@ -292,7 +294,11 @@ test('de REST-bron schrijft een batch in één verzoek en weigert zonder schrijf
   try {
     const settings = { accountId: 'a', databaseId: 'd', token: 't' };
     const readOnly = remoteSource(settings);
-    assert.throws(() => readOnly.batch([]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('DELETE FROM notes')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1; DELETE FROM notes')]), /leest alleen/);
+    // A batch of reads goes as one request too, and returns the rows of each statement.
+    assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT 1'), readOnly.prepare('SELECT ?').bind(2)]), [{ results: [] }, { results: [] }]);
+    assert.deepEqual(bodies.splice(0), [{ batch: [{ sql: 'SELECT 1', params: [] }, { sql: 'SELECT ?', params: [2] }] }]);
     const db = remoteSource(settings, true);
     await db.batch([db.prepare('INSERT INTO notes VALUES (?, ?)').bind('u', null), db.prepare('DELETE FROM notes WHERE x = ?').bind(3)]);
     assert.deepEqual(bodies, [{ batch: [{ sql: 'INSERT INTO notes VALUES (?, ?)', params: ['u', null] }, { sql: 'DELETE FROM notes WHERE x = ?', params: [3] }] }]);
@@ -325,19 +331,27 @@ test('de Wrangler-bron importeert een batch als één SQL-bestand en ruimt het o
   const fake = fakeWrangler();
   try {
     const readOnly = wranglerSource(fake.root);
-    assert.throws(() => readOnly.batch([]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('DELETE FROM notes')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1;\nDELETE FROM notes')]), /leest alleen/);
+    // With the write flag such a statement is no read either, so it goes to the file import and never to --command.
+    assert.deepEqual(await wranglerSource(fake.root, true).batch([readOnly.prepare('SELECT 1; DELETE FROM notes')]), [{ results: [] }]);
     assert.deepEqual(await readOnly.query('SELECT 1 AS x'), [{ x: 1 }]);
+    // A batch of reads goes as one command, with or without the write flag, since an imported file returns no rows.
+    assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT ? AS x').bind("Ann's")]), [{ results: [{ x: 1 }] }]);
+    assert.deepEqual(await wranglerSource(fake.root, true).batch([readOnly.prepare('SELECT 2')]), [{ results: [{ x: 1 }] }]);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1'), readOnly.prepare('SELECT 2')]), /niet voor elke query/);
 
     const db = wranglerSource(fake.root, true);
     await db.batch([db.prepare('INSERT INTO notes VALUES (?, ?, ?)').bind('u', null, "Ann's"), db.prepare('DELETE FROM notes WHERE x = ?').bind(3)]);
     const log = fake.log();
     assert.match(log, /d1 execute DB --remote --json --command SELECT 1 AS x/);
+    assert.match(log, /--json --command SELECT 'Ann''s' AS x;\n/);
     assert.match(log, /d1 execute DB --remote --file=\S+batch\.sql --yes/);
     assert.match(log, /INSERT INTO notes VALUES \('u', NULL, 'Ann''s'\);\nDELETE FROM notes WHERE x = 3;\n/);
     const file = /^FILE (.*)$/m.exec(log)![1];
     assert.equal(existsSync(dirname(file)), false);
 
-    await assert.rejects(db.batch([db.prepare("SELECT 'FAIL'")]), /CHECK constraint failed/);
+    await assert.rejects(db.batch([db.prepare("INSERT INTO notes VALUES ('FAIL')")]), /CHECK constraint failed/);
     const failed = [...fake.log().matchAll(/^FILE (.*)$/gm)].at(-1)![1];
     assert.equal(existsSync(dirname(failed)), false);
   } finally {
@@ -360,4 +374,20 @@ test('standen_toevoegen verwijdert met inleg null de inleg van een overschreven 
   const after = (await loadLedger(db, ann.userId)).data;
   assert.equal(after.contributions.some(row => row.assetId === 'loan'), false);
   assert.equal(after.contributions.length, before.contributions.length - 1);
+});
+
+test('de MCP-server leest zonder schrijfvlag een administratie uit de lokale D1 in één momentopname', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'vermogenteller-test-'));
+  try {
+    const file = join(directory, 'd1.sqlite');
+    new DatabaseSync(file).exec(schema());
+    const writable = localSource(file, true);
+    const user = await userId(writable, 'ann@example.nl');
+    await saveLedger(writable, user, 0, sample());
+    const stored = await loadLedger(localSource(file), user);
+    assert.equal(stored.revision, 1);
+    assert.equal(stored.data.assets.length, sample().assets.length);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

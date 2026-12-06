@@ -10,7 +10,8 @@ export interface Statement {
 }
 export interface Database {
   prepare(sql: string): Statement;
-  batch(statements: Statement[]): Promise<unknown[]>;
+  /** Runs the statements in one transaction and returns the rows of each; a batch of reads sees one snapshot. */
+  batch(statements: Statement[]): Promise<{ results: unknown[] }[]>;
 }
 
 export class ConflictError extends Error {
@@ -34,20 +35,26 @@ export async function userId(db: Database, email: string) {
   return (await findUserId(db, email))!;
 }
 
+/**
+ * Reads the revision and all rows of a ledger in one batch. A batch runs as one transaction, so the rows and the
+ * revision come from the same version even while a save runs; separate queries could mix two versions.
+ */
 export async function loadLedger(db: Database, user: string): Promise<Stored> {
-  const ledger = await db.prepare('SELECT revision, rhythm, chart, include_debt_return, milestone_step FROM ledgers WHERE user_id = ?')
-    .bind(user).first<LedgerRow>();
+  const select = (sql: string) => db.prepare(sql).bind(user);
+  const results = (await db.batch([
+    select('SELECT revision, rhythm, chart, include_debt_return, milestone_step FROM ledgers WHERE user_id = ?'),
+    select('SELECT id, position, name, kind, availability, closed_on, color, interest_method, debit_day FROM assets WHERE user_id = ?'),
+    select('SELECT asset_id, date, cents FROM measurements WHERE user_id = ? ORDER BY date, asset_id'),
+    select('SELECT asset_id, from_date, to_date, cents FROM contributions WHERE user_id = ? ORDER BY to_date, asset_id'),
+    select('SELECT asset_id, from_date, rate, payment_cents FROM loan_terms WHERE user_id = ?'),
+    select('SELECT date, text FROM notes WHERE user_id = ? ORDER BY date'),
+    select('SELECT id, position, name, cents FROM goals WHERE user_id = ?'),
+    select('SELECT goal_id, asset_id, position FROM goal_assets WHERE user_id = ?'),
+  ])).map(result => result.results);
+  const [ledgers, assets, measurements, contributions, loanTerms, notes, goals, goalAssets] = results as [LedgerRow[], AssetRow[],
+    MeasurementRow[], ContributionRow[], LoanTermRow[], NoteRow[], GoalRow[], GoalAssetRow[]];
+  const ledger = ledgers[0];
   if (!ledger) { return { revision: 0, data: blank() }; }
-  const rows = <T>(sql: string) => db.prepare(sql).bind(user).all<T>().then(result => result.results);
-  const [assets, measurements, contributions, loanTerms, notes, goals, goalAssets] = await Promise.all([
-    rows<AssetRow>('SELECT id, position, name, kind, availability, closed_on, color, interest_method, debit_day FROM assets WHERE user_id = ?'),
-    rows<MeasurementRow>('SELECT asset_id, date, cents FROM measurements WHERE user_id = ? ORDER BY date, asset_id'),
-    rows<ContributionRow>('SELECT asset_id, from_date, to_date, cents FROM contributions WHERE user_id = ? ORDER BY to_date, asset_id'),
-    rows<LoanTermRow>('SELECT asset_id, from_date, rate, payment_cents FROM loan_terms WHERE user_id = ?'),
-    rows<NoteRow>('SELECT date, text FROM notes WHERE user_id = ? ORDER BY date'),
-    rows<GoalRow>('SELECT id, position, name, cents FROM goals WHERE user_id = ?'),
-    rows<GoalAssetRow>('SELECT goal_id, asset_id, position FROM goal_assets WHERE user_id = ?'),
-  ]);
   const { revision, ...settings } = ledger;
   return { revision, data: fromRows({ ledger: settings, assets, measurements, contributions, loanTerms, notes, goals, goalAssets }) };
 }
