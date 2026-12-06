@@ -21,9 +21,17 @@ function accounts(): Ledger {
 test('een post sluiten met een tegenrekening slaat pas na de bevestiging alles samen op', async ({ page, request }) => {
   await seed(request, accounts());
   await page.goto('/#bezittingen');
+  // Every save goes through a PUT, so counting them shows whether a click saved anything, also one still on its way.
+  const saves: string[] = [];
+  page.on('request', sent => {
+    if (sent.method() === 'PUT' && new URL(sent.url()).pathname === '/api/ledger') {
+      saves.push(sent.url());
+    }
+  });
   await page.getByRole('button', { name: 'Oude spaarrekening' }).click();
   await page.getByRole('button', { name: 'Post sluiten' }).click();
   const dialog = page.getByRole('dialog', { name: 'Oude spaarrekening sluiten' });
+  // The date first: changing it clears the other account and the confirmation.
   await dialog.getByLabel('Sluitingsdatum').fill('2026-03-15');
   await dialog.getByLabel('Tegenrekening').selectOption({ label: 'Nieuwe spaarrekening' });
   await dialog.getByLabel('Nieuw saldo van Nieuwe spaarrekening').fill('3.700,00');
@@ -33,7 +41,9 @@ test('een post sluiten met een tegenrekening slaat pas na de bevestiging alles s
   const confirm = dialog.getByRole('checkbox', { name: 'Ik bevestig een eindstand van € 0 op deze datum.' });
   await expect(confirm).toBeFocused();
   await expect(confirm).toHaveAccessibleDescription(/Bevestig de eindstand van € 0\./);
+  await expect(dialog.getByText('Bevestig de eindstand van € 0.', { exact: true }).first()).toBeVisible();
   await expect(dialog).toBeVisible();
+  expect(saves).toEqual([]);
   expect(await stored(request)).toEqual(accounts());
 
   await confirm.check();
@@ -42,6 +52,13 @@ test('een post sluiten met een tegenrekening slaat pas na de bevestiging alles s
   await page.reload();
   await page.getByRole('button', { name: 'Oude spaarrekening' }).click();
   await expect(page.getByText('Gesloten op 15 maart 2026')).toBeVisible();
+  // The closed post lists its final balance on the closing date above the older balances.
+  const closed = page.locator('section.asset-details', { has: page.getByRole('button', { name: 'Oude spaarrekening' }) });
+  await expect(closed.locator('.holdings li')).toHaveText(['15 maart 2026Sluitingsstand€ 0,00', '28 februari 2026€ 3.100,00', '31 januari 2026€ 3.000,00']);
+  await page.getByRole('button', { name: 'Nieuwe spaarrekening' }).click();
+  const other = page.locator('section.asset-details', { has: page.getByRole('button', { name: 'Nieuwe spaarrekening' }) });
+  await expect(other.locator('.holdings li').first()).toHaveText('15 maart 2026€ 3.700,00');
+  expect(saves).toHaveLength(1);
 
   // The closing date, the final balance of € 0 and the new balance of the other account on the same date, older ones kept.
   const data = await stored(request);
