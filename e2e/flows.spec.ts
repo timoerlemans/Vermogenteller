@@ -52,10 +52,10 @@ test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async (
 
 test('na een mislukte eerste lading laadt Opnieuw proberen de eigen administratie', async ({ page, request }) => {
   await seed(request, savings());
-  let failed = false;
+  let requests = 0;
   await page.route('**/api/ledger', async route => {
-    if (!failed) {
-      failed = true;
+    requests++;
+    if (requests === 1) {
       await route.abort();
       return;
     }
@@ -63,8 +63,11 @@ test('na een mislukte eerste lading laadt Opnieuw proberen de eigen administrati
   });
   await page.goto('/#bezittingen');
   await expect(page.getByRole('alert')).toHaveText('Geen verbinding. Controleer je internet en probeer het opnieuw.');
+  // The mount loads once; only the retry asks again.
+  expect(requests).toBe(1);
   await page.getByRole('button', { name: 'Opnieuw proberen' }).click();
-  // The retry runs the onLoaded of a later render, which switches to the own ledger since it has a revision.
+  // The loaded ledger has a revision, so onLoaded switches from the example to the own ledger.
   await expect(page.getByRole('heading', { name: 'Testrekening' })).toBeVisible();
   await expect(page.getByText('Voorbeeldgegevens')).toHaveCount(0);
+  expect(requests).toBe(2);
 });
