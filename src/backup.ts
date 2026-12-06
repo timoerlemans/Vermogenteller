@@ -1,4 +1,4 @@
-import { allowsZeroGoal, availabilityLabels, defaultAvailability, isDebt, isDate, dateLabel, euros, inputCents, kinds, parseCents, validate,
+import { allowsZeroGoal, availabilityLabels, defaultAvailability, isDebt, isDate, dateLabel, euros, inputCents, kinds, maxSaveBytes, parseCents, validate,
   type Asset, type Availability, type Contribution, type Kind, type Ledger, type Measurement } from './ledger.ts';
 
 const encoder = new TextEncoder();
@@ -115,6 +115,39 @@ export function changes(before: Ledger, after: Ledger) {
   compare(before.notes, after.notes, row => row.date, row => 'Notitie bij ' + dateLabel(row.date));
   if (JSON.stringify(before.preferences) !== JSON.stringify(after.preferences)) { result.push('Spaardoelen of voorkeuren wijzigen'); }
   return result;
+}
+
+/**
+ * The largest file read for a restore, checked before reading it, so that a wrong or huge file cannot freeze the tab.
+ * A backup of the largest ledger the server stores is its JSON encrypted and in base64, so 4/3 of maxSaveBytes plus
+ * a small envelope; 1.5 MB leaves room for that. tests/fileSize.test.ts checks it with the largest such ledger.
+ */
+export const maxBackupBytes = 1.5 * maxSaveBytes;
+
+/**
+ * The largest CSV read for an import. A CSV repeats the name, id and details of an asset on every row, and doubles the
+ * quotes in a name; since validate allows names of at most 200 characters, the export of the largest ledger can be
+ * about nine times its JSON; 10 MB leaves room for that.
+ */
+export const maxCsvBytes = 10 * maxSaveBytes;
+
+export type ImportFormat = 'csv' | 'backup';
+
+const megabytes = (size: number) => (size / 1_000_000).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' MB';
+
+/** Why a file of size bytes is too large to read as a CSV or a backup, or undefined when it is not. */
+export function fileSizeError(size: number, format: ImportFormat) {
+  const max = format === 'csv' ? maxCsvBytes : maxBackupBytes;
+  if (size <= max) { return undefined; }
+  const what = format === 'csv' ? 'een CSV-export' : 'een back-up';
+  return `Dit bestand is ${megabytes(size)}, te groot voor ${what} van Vermogenteller (hoogstens ${megabytes(max)}). Kies een ander bestand.`;
+}
+
+/** Reads a chosen file as text, after checking its size, so a file that is too large is never read. */
+export function readImport(file: Pick<File, 'size' | 'text'>, format: ImportFormat) {
+  const error = fileSizeError(file.size, format);
+  if (error) { return Promise.reject(new Error(error)); }
+  return file.text();
 }
 
 const csvHeader = ['Post', 'Type', 'Peildatum', 'Saldo', 'Inleg vanaf', 'Netto-inleg', 'Id', 'Beschikbaarheid', 'Gesloten op', 'Kleur'];
