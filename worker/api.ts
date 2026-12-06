@@ -1,11 +1,11 @@
 import type { JWTVerifyGetKey } from 'jose';
-import { validate } from '../src/ledger.ts';
+import { maxLedgerBytes, validate } from '../src/ledger.ts';
 import { authenticate, type AuthEnv } from './auth.ts';
 import { ConflictError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
 
 export type ApiEnv = AuthEnv & { DB: Database };
 
-const maxBody = 1_000_000;
+const maxBody = maxLedgerBytes;
 
 /**
  * Reads the body of a request, counting bytes as they arrive; returns null as soon as it exceeds max bytes, and stops

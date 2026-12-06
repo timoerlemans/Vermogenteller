@@ -10,6 +10,9 @@ export const kinds = {
 } as const;
 
 export type Kind = keyof typeof kinds;
+
+/** The most bytes of JSON the server accepts for one save, the ledger id and revision included. */
+export const maxLedgerBytes = 1_000_000;
 export const availabilityLabels = {
   direct: 'Direct beschikbaar',
   convertible: 'Op korte termijn om te zetten',

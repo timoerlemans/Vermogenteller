@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { BackupPasswordError, changes, csv, decrypt, encrypt, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
+import { BackupPasswordError, changes, csv, decrypt, encrypt, fileSizeError, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
 import { today } from './clock.ts';
 import { allowsZeroGoal, conflictId, euros, GoalConflictError, goalErrors, inputCents, mergeGoals, milestoneSteps, readGoals, wholeEuros, type Asset, type Goal, type GoalConflict, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
@@ -304,8 +304,9 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
     setShown(revision);
     setChangedMeanwhile(true);
   }
+  // The size is known without reading the file, so a file that is too large is refused before it is read at all.
   const fileError = !file ? (csvImport ? 'Kies een CSV-bestand.' : 'Kies een back-upbestand.')
-    : contentError?.field === 'file' ? contentError.text : undefined;
+    : fileSizeError(file.size, csvImport ? 'csv' : 'backup') ?? (contentError?.field === 'file' ? contentError.text : undefined);
   const passwordError = !csvImport && !password ? 'Vul het back-upwachtwoord in.'
     : contentError?.field === 'password' ? contentError.text : undefined;
 

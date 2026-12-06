@@ -1,4 +1,4 @@
-import { allowsZeroGoal, availabilityLabels, defaultAvailability, isDebt, isDate, dateLabel, euros, inputCents, kinds, parseCents, validate,
+import { allowsZeroGoal, availabilityLabels, defaultAvailability, isDebt, isDate, dateLabel, euros, inputCents, kinds, maxLedgerBytes, parseCents, validate,
   type Asset, type Availability, type Contribution, type Kind, type Ledger, type Measurement } from './ledger.ts';
 
 const encoder = new TextEncoder();
@@ -115,6 +115,29 @@ export function changes(before: Ledger, after: Ledger) {
   compare(before.notes, after.notes, row => row.date, row => 'Notitie bij ' + dateLabel(row.date));
   if (JSON.stringify(before.preferences) !== JSON.stringify(after.preferences)) { result.push('Spaardoelen of voorkeuren wijzigen'); }
   return result;
+}
+
+/**
+ * The largest file read for a restore, checked before reading it, so that a wrong or huge file cannot freeze the tab.
+ * A backup of the largest ledger the server stores is its JSON encrypted and in base64, so 4/3 of maxLedgerBytes plus
+ * a small envelope; 1.5 MB leaves room for that. tests/fileSize.test.ts checks it with the largest such ledger.
+ */
+export const maxBackupBytes = 1.5 * maxLedgerBytes;
+
+/**
+ * The largest CSV read for an import. A CSV repeats the name, id and details of an asset on every row, and doubles the
+ * quotes in a name, so the export of the largest ledger can be about nine times its JSON; 10 MB leaves room for that.
+ */
+export const maxCsvBytes = 10 * maxLedgerBytes;
+
+/** Why a file of size bytes is too large to read as a CSV or a backup, or undefined when it is not. */
+export function fileSizeError(size: number, format: 'csv' | 'backup') {
+  const max = format === 'csv' ? maxCsvBytes : maxBackupBytes;
+  if (size <= max) { return undefined; }
+  const limit = (max / 1_000_000).toLocaleString('nl-NL') + ' MB';
+  return format === 'csv'
+    ? `Dit bestand is te groot voor een CSV-export van Vermogenteller (hoogstens ${limit}). Kies een ander bestand.`
+    : `Dit bestand is te groot voor een back-up van Vermogenteller (hoogstens ${limit}). Kies een ander bestand.`;
 }
 
 const csvHeader = ['Post', 'Type', 'Peildatum', 'Saldo', 'Inleg vanaf', 'Netto-inleg', 'Id', 'Beschikbaarheid', 'Gesloten op', 'Kleur'];
