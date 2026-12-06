@@ -14,6 +14,7 @@
     "db:migrate": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "mcp": "node mcp/server.ts",
+    "audit": "node scripts/audit.ts",
     "lint": "eslint .",
     "anonimiseer": "node scripts/anonimiseer-rabobank.ts"
   },
