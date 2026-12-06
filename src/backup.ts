@@ -3,6 +3,7 @@ import { availabilityLabels, kinds } from './labels.ts';
 import { maxSaveBytes } from './ledger/model.ts';
 import { validate } from './ledger/validate.ts';
 import type { Ledger } from './types/ledger.ts';
+import type { ImportFormat } from './types/backup.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -99,9 +100,6 @@ export const maxBackupBytes = 1.5 * maxSaveBytes;
  * about nine times its JSON; 10 MB leaves room for that.
  */
 export const maxCsvBytes = 10 * maxSaveBytes;
-
-export type ImportFormat = 'csv' | 'backup';
-
 
 /** Why a file of size bytes is too large to read as a CSV or a backup, or undefined when it is not. */
 export function fileSizeError(size: number, format: ImportFormat) {

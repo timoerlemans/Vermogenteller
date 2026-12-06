@@ -72,6 +72,16 @@ test('de rekenlogica laadt geen opmaak of labels', () => {
   assert.deepEqual([...loaded].filter(file => file === 'src/format.ts' || file === 'src/labels.ts'), []);
 });
 
+test('types staan in een eigen typesbestand, behalve types die van een waarde in de code afhangen', () => {
+  const typeFiles = /^(src|worker|mcp)\/types\/|^db\/types\.ts$|\.d\.ts$/;
+  // A type that is read off a value in the same file (typeof, ReturnType or z.infer) stays next to that value.
+  const derived = /^(export )?type \w+ = .*\b(typeof|ReturnType|z\.infer)\b/;
+  const declared = ['src', 'worker', 'mcp', 'db'].flatMap(sources).filter(file => !typeFiles.test(file)).flatMap(file =>
+    readFileSync(join(root, file), 'utf8').split('\n').filter(line => /^\s*(export )?(type|interface) \w+/.test(line) && !derived.test(line))
+      .map(line => file + ': ' + line.trim()));
+  assert.deepEqual(declared, []);
+});
+
 test('de soorten en beschikbaarheden die validate accepteert, zijn precies die met een label, in dezelfde volgorde', () => {
   assert.deepEqual(kindKeys, Object.keys(kinds));
   assert.deepEqual(availabilityKeys, Object.keys(availabilityLabels));

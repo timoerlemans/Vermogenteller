@@ -1,10 +1,5 @@
 import { AccountChangedError, SessionExpiredError } from './storage.ts';
-
-/**
- * Why the ledger could not be loaded, or can no longer be used, and the way out: logging in again, reloading the page
- * for the account the tab is logged in as now, or trying again.
- */
-export type LoadFailure = { message: string; action: 'login' | 'reload' | 'retry' };
+import type { LoadFailure } from './types/session.ts';
 
 // The button below the message says what to do, so the message itself does not.
 const sessionExpiredMessage = 'Je sessie is verlopen.';

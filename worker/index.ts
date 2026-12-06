@@ -1,6 +1,5 @@
-import { api, failure, type ApiEnv } from './api.ts';
-
-type Env = ApiEnv & { DB: D1Database; ASSETS: Fetcher };
+import { api, failure } from './api.ts';
+import type { Env } from './types/env.ts';
 
 export default {
   async fetch(request, env) {

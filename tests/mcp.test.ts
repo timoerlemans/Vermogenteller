@@ -9,10 +9,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { history, snapshot } from '../src/ledger/queries.ts';
 import { loadLedger, saveLedger, userId, userTables } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
-import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
+import { inline, localSource, remoteSource, wranglerSource } from '../mcp/sources.ts';
 import { addBalances, assertReadOnly, findAsset, ledgerInfo, maxResultBytes, maxRows, openAccount, performance, sql, wealth } from '../mcp/tools.ts';
 import { memoryDatabase, schema } from '../db/sqlite.ts';
 import { sample } from './fixtures.ts';
+import type { Source } from '../mcp/types/sources.ts';
 
 async function source(): Promise<Source> {
   const db = memoryDatabase();

@@ -33,4 +33,3 @@ export type SaveResponse = z.infer<typeof saveResponse>;
 /** The answer to a refused request; reason marks a save from a tab that belongs to another account. */
 // reason is any string here, so an unknown reason from a newer Worker still shows its message.
 export const errorResponse = z.object({ error: z.string(), reason: z.optional(z.string()) });
-export type ErrorResponse = { error: string; reason?: 'account' };

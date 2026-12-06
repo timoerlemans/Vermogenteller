@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank } from '../src/ledger/model.ts';
 import { moveAsset, setLoan } from '../src/ledger/operations.ts';
-import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database, type Statement } from '../worker/repository.ts';
+import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId } from '../worker/repository.ts';
 import { memoryDatabase } from '../db/sqlite.ts';
 import { sample, sorted } from './fixtures.ts';
+import type { Database, Statement } from '../worker/types/database.ts';
 
 test('een nieuwe gebruiker begint met een lege administratie op revisie 0', async () => {
   const db = memoryDatabase();

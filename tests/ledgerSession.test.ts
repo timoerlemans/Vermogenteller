@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank } from '../src/ledger/model.ts';
 import type { Ledger, Stored } from '../src/types/ledger.ts';
-import { createLedgerSession, OutdatedError, type LedgerStore } from '../src/ledgerSession.ts';
+import { createLedgerSession, OutdatedError } from '../src/ledgerSession.ts';
 import { AccountChangedError, ConflictError, SessionExpiredError } from '../src/storage.ts';
+import type { LedgerStore } from '../src/types/session.ts';
 
 /** An in-memory server: holds one ledger with a revision and refuses a save on top of an older revision. */
 function memoryStore(start: Stored = { revision: 1, data: blank() }) {

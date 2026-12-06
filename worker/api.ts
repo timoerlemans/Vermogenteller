@@ -1,11 +1,10 @@
 import type { JWTVerifyGetKey } from 'jose';
-import { saveRequest, type ErrorResponse, type LoadResponse, type SaveResponse } from '../src/apiContract.ts';
+import { saveRequest, type LoadResponse, type SaveResponse } from '../src/apiContract.ts';
 import { maxSaveBytes } from '../src/ledger/model.ts';
-import { authenticate, type AuthEnv } from './auth.ts';
-import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
-
-export type ApiEnv = AuthEnv & { DB: Database };
-
+import { authenticate } from './auth.ts';
+import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId } from './repository.ts';
+import type { ErrorResponse } from '../src/types/api.ts';
+import type { ApiEnv } from './types/env.ts';
 
 /**
  * Reads the body of a request, counting bytes as they arrive; returns null as soon as it exceeds max bytes, and stops

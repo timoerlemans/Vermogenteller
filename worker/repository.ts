@@ -1,45 +1,14 @@
 import { blank } from '../src/ledger/model.ts';
 import { LedgerError, validate } from '../src/ledger/validate.ts';
 import type { Ledger, Stored } from '../src/types/ledger.ts';
-
-/** The part of the D1 API that the storage uses; in tests node:sqlite fills this role. */
-export interface Statement {
-  bind(...values: unknown[]): Statement;
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-}
-export interface Database {
-  prepare(sql: string): Statement;
-  /** Runs the statements in one transaction and returns the rows of each; a batch of reads sees one snapshot. */
-  batch(statements: Statement[]): Promise<{ results: unknown[] }[]>;
-}
+import type { Database } from './types/database.ts';
+import type { AssetRow, ContributionRow, GoalAssetRow, GoalRow, LedgerRow, LoanTermRow, MeasurementRow, NoteRow, Rows } from './types/rows.ts';
 
 /** The tables that hold a ledger, children before their parents, so they can be emptied in this order. */
 const ledgerTables = ['goal_assets', 'goals', 'notes', 'contributions', 'measurements', 'loan_terms', 'assets'] as const;
 
 /** Every table with a user_id column. The MCP SQL tool only shows the rows of the current user in these. */
 export const userTables: readonly string[] = ['ledgers', ...ledgerTables, 'revision_guard'];
-
-type LedgerRow = { revision: number; rhythm: string; chart: string; include_debt_return: number; milestone_step: number };
-type AssetRow = { id: string; position: number; name: string; kind: string; availability: string | null; closed_on: string | null; color: string | null;
-  interest_method: string | null; debit_day: number | null; };
-type MeasurementRow = { asset_id: string; date: string; cents: number };
-type ContributionRow = { asset_id: string; from_date: string; to_date: string; cents: number };
-type LoanTermRow = { asset_id: string; from_date: string; rate: number; payment_cents: number };
-type NoteRow = { date: string; text: string };
-type GoalRow = { id: string; position: number; name: string; cents: number };
-type GoalAssetRow = { goal_id: string; asset_id: string; position: number };
-
-type Rows = {
-  ledger: Omit<LedgerRow, 'revision'>;
-  assets: AssetRow[];
-  measurements: MeasurementRow[];
-  contributions: ContributionRow[];
-  loanTerms: LoanTermRow[];
-  notes: NoteRow[];
-  goals: GoalRow[];
-  goalAssets: GoalAssetRow[];
-};
 
 /** Converts a ledger into rows per table; the order of assets and goals goes into position. */
 function toRows(data: Ledger): Rows {

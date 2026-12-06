@@ -52,3 +52,6 @@ export type BalanceCheck = BalanceEntry & (
 
 /** Where in a ledger validate found a problem: a list and the position of the row in it, counted from 0. */
 export type LedgerPlace = { list: 'assets' | 'measurements' | 'contributions' | 'notes' | 'goals' | 'preferences'; index?: number };
+
+/** The preferences on the settings page that are saved as soon as they change. */
+export type Choices = Pick<Preferences, 'rhythm' | 'chart' | 'includeDebtReturn' | 'milestoneStep'>;

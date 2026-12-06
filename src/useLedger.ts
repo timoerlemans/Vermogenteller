@@ -4,7 +4,8 @@ import type { Ledger, Stored } from './types/ledger.ts';
 import { deleteLegacy, loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, store } from './storage.ts';
 import { saveStatus } from './saveStatus.ts';
-import { createLedgerSession, type Change } from './ledgerSession.ts';
+import { createLedgerSession } from './ledgerSession.ts';
+import type { Change } from './types/session.ts';
 
 const modeKey = 'vermogenteller-mode';
 

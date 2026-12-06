@@ -1,16 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
 import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from './backup.ts';
-import { prepare, readSource, type RestoreFailure, type RestoreSource } from './restore.ts';
+import { prepare, readSource } from './restore.ts';
 import { today } from './clock.ts';
 import { euros, inputCents, wholeEuros } from './format.ts';
 import { conflictId, GoalConflictError, goalErrors, mergeGoals, readGoals } from './ledger/goals.ts';
 import { allowsZeroGoal, milestoneSteps } from './ledger/model.ts';
-import type { Asset, Goal, GoalConflict, GoalDraft, Ledger, Preferences } from './types/ledger.ts';
-import { withoutAttempt, type Choices } from './choices.ts';
+import type { Asset, Choices, Goal, GoalConflict, GoalDraft, Ledger, Preferences } from './types/ledger.ts';
+import { withoutAttempt } from './choices.ts';
 import { OutdatedError } from './ledgerSession.ts';
 import { logoutUrl } from './logout.ts';
 import { BusyButton, Dialog, errorText, FieldGroup, FormErrors, InputField, ScrollList, useFieldError, useFormErrors, useReportUnsaved } from './ui.tsx';
+import type { RestoreFailure, RestoreSource } from './types/backup.ts';
 
 function goalDrafts(goals: Goal[]): GoalDraft[] {
   return goals.map(({ cents, ...goal }) => ({ ...goal, amount: inputCents(cents) }));

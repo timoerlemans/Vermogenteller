@@ -3,6 +3,7 @@ import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircl
 import { closeOnBack } from './dialogHistory.ts';
 import { dateLabel } from './format.ts';
 import type { Asset, Kind } from './types/ledger.ts';
+import type { Toast } from './types/ui.ts';
 
 export const colors: Record<Kind, string> = {
   savings: '#8c77d2',
@@ -297,8 +298,6 @@ export function CheckboxField({ label, error, onValue, ...props }: Omit<InputHTM
   return <div className="checkbox-field"><label className="checkbox"><input {...props} type="checkbox" {...check.describe}
     onChange={event => { check.onType(); onValue(event.target.checked); }} onBlur={check.onLeave} /> {label}</label>{check.message}</div>;
 }
-
-export type Toast = { text: string; id: number };
 
 /**
  * A short-lived status message that disappears by itself. Every call shows a new message with its own id,

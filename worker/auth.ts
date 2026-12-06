@@ -1,6 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
-
-export type AuthEnv = { ACCESS_TEAM_DOMAIN?: string; ACCESS_AUD?: string; DEV_USER_EMAIL?: string };
+import type { AuthEnv } from './types/env.ts';
 
 const keySets = new Map<string, JWTVerifyGetKey>();
 

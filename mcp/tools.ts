@@ -5,14 +5,13 @@ import { lifetimeReturn, monthlyReturns, returns } from '../src/ledger/returns.t
 import type { Asset, BalanceCheck, BalanceEntry, Ledger, Stored } from '../src/types/ledger.ts';
 import { schema } from '../db/sqlite.ts';
 import { ConflictError, findUserId, InvalidLedgerError, loadLedger, normalizeEmail, saveLedger, userTables } from '../worker/repository.ts';
-import { inline, type Source } from './sources.ts';
+import { inline } from './sources.ts';
+import type { Source } from './types/sources.ts';
+import type { Account, BalanceRequest } from './types/tools.ts';
 
 export const maxRows = 500;
 /** The most bytes of rows, as JSON, that the sql tool returns; larger results are cut off at a whole row. */
 export const maxResultBytes = 1_000_000;
-
-/** The one user whose data the MCP server may read. */
-export type Account = { db: Source; userId: string; email: string };
 
 export async function openAccount(db: Source, email: string): Promise<Account> {
   const userId = await findUserId(db, email);
@@ -161,13 +160,6 @@ export function findAsset(data: Ledger, key: string): Asset {
   throw new Error((matches.length ? `Er zijn meerdere posten met de naam ${key}; gebruik de id.` : `Er is geen post ${key}.`)
     + ' Beschikbare posten: ' + available + '.');
 }
-
-/**
- * One balance as the MCP tool receives it: date, amount in cents and the optional net contribution since the previous balance.
- * Without inleg an existing contribution stays; inleg null removes the contribution that ends on an overwritten date.
- */
-type BalanceInput = { datum: string; centen: number; inleg?: number | null };
-export type BalanceRequest = { post: string; standen: BalanceInput[]; overschrijven?: boolean; opslaan?: boolean; revisie?: number };
 
 /** One row of the preview: the balance, its status and, where relevant, the existing amount, the contribution period, the removed contribution or the error. */
 function previewRow(check: BalanceCheck) {
