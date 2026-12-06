@@ -4,7 +4,7 @@
 
 Vermogenteller is a Dutch-language React and TypeScript app built with Vite. `src/main.tsx` mounts the app; `src/routes.ts` handles hash navigation, `src/useLedger.ts` loads and saves the ledger, and `src/Sidebar.tsx` holds the navigation. `src/Overview.tsx`, `src/Entries.tsx`, and `src/Settings.tsx` contain the main screens. Reuse shared UI from `src/ui.tsx` and styles from `src/styles.css`.
 
-Keep ledger calculations and validation in `src/ledger.ts`, the API client in `src/storage.ts`, the read-only IndexedDB import in `src/legacy.ts`, and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. The Cloudflare Worker lives in `worker/` (API, Access authentication, D1 repository) and the D1 schema in `migrations/`. Tests live in `tests/`; `tests/d1.ts` runs the migrations on `node:sqlite`. The web app manifest and icons live in `public/`.
+Keep ledger calculations and validation in `src/ledger.ts`, the API client in `src/storage.ts`, the read-only IndexedDB import in `src/legacy.ts`, and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. The Cloudflare Worker lives in `worker/` (API, Access authentication, D1 repository) and the D1 schema in `migrations/`. Tests live in `tests/`; `tests/d1.ts` runs the migrations on `node:sqlite`. Browser tests live in `e2e/*.spec.ts` and seed fictional data through the API with `e2e/ledger.ts`. The web app manifest and icons live in `public/`.
 
 ## Build, Test, and Development
 
@@ -14,6 +14,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` and an empty `ACCESS_AUD=` in `.dev.vars` (the login bypass only works without an `ACCESS_AUD`) and run `npm run db:migrate:local` first.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
+- `npm run test:e2e` runs the Playwright browser tests in `e2e/` against the built app, the Worker, and a fresh local D1 in `.wrangler/e2e` on 127.0.0.1:8788 (`npx playwright install chromium` once first).
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run mcp` starts the read-only MCP server in `mcp/` (local D1, or the remote one via Wrangler or the Cloudflare D1 REST API). It only reads the ledger of the user in `VERMOGENTELLER_EMAIL`.

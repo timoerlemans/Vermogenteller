@@ -1,0 +1,28 @@
+import { defineConfig, devices } from '@playwright/test';
+import { baseURL } from './e2e/env.ts';
+
+export default defineConfig({
+  testDir: 'e2e',
+  // All tests share the ledger of one local user, so they run one after the other.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  // No retries: a flaky test should fail, not pass on a second try.
+  retries: 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    baseURL,
+    locale: 'nl-NL',
+    timezoneId: 'Europe/Amsterdam',
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: 'node e2e/server.ts',
+    url: baseURL + '/',
+    // Always a fresh server, so every run starts from the same empty database.
+    reuseExistingServer: false,
+    timeout: 180_000,
+    stdout: 'pipe',
+  },
+});
