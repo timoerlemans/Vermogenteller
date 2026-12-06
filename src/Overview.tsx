@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, Download, Flag, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, CreditCard, Download, Flag, HandCoins, House, Landmark, PencilLine, Plus, Wallet } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
 import { compactEuros, dateLabel, decimal, euros, monthYear, signed, wholeEuros } from './format.ts';
@@ -206,6 +206,21 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
         <strong>{hasStand ? euros(current.direct) : '—'}</strong>
         <p className="summary-note">Het deel van je liquide middelen dat je meteen kunt gebruiken.</p>
         <Breakdown rows={current.directRows} />
+      </article>
+      <article className="summary-card debt-total"><div className="summary-top"><span className="summary-icon debt"><HandCoins size={20} /></span><span>Totale schulden</span></div>
+        <strong>{hasStand ? euros(current.debts) : '—'}</strong>
+        <p className="summary-note">Het openstaande bedrag van al je schulden.</p>
+        <Breakdown rows={current.debtRows} />
+      </article>
+      <article className="summary-card"><div className="summary-top"><span className="summary-icon debt"><House size={19} /></span><span>Hypotheek</span></div>
+        <strong>{hasStand ? euros(current.mortgage) : '—'}</strong>
+        <p className="summary-note">Openstaand op je hypotheken.</p>
+        <Breakdown rows={current.mortgageRows} />
+      </article>
+      <article className="summary-card"><div className="summary-top"><span className="summary-icon debt"><CreditCard size={19} /></span><span>Overig</span></div>
+        <strong>{hasStand ? euros(current.otherDebts) : '—'}</strong>
+        <p className="summary-note">Openstaand op je overige schulden.</p>
+        <Breakdown rows={current.otherDebtRows} />
       </article>
     </section>
 

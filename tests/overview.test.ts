@@ -22,6 +22,22 @@ function debtPoints(view: OverviewModel) {
   return view.debt!.points.map(({ date, debt, loans, mortgage }) => ({ date, debt, loans, mortgage }));
 }
 
+test('het overzicht toont schulden per kaart als openstaand bedrag, ook zonder hypotheek', () => {
+  let data = addAsset(blank(), { id: 'cash', name: 'Sparen', kind: 'savings' }, '2026-01-31', 100_000);
+  data = addAsset(data, { id: 'car', name: 'Autolening', kind: 'debt' }, '2026-01-31', 40_000);
+  const without = overview(data, '2026-01-31', 12).current;
+  assert.deepEqual([without.debts, without.mortgage, without.otherDebts], [40_000, 0, 40_000]);
+  assert.deepEqual(without.mortgageRows, []);
+  data = addAsset(data, { id: 'home', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-31', 25_000_000);
+  const { current } = overview(data, '2026-01-31', 12);
+  const shown = (rows: { id: string; shown: number }[]) => rows.map(row => [row.id, row.shown]);
+  // The debt cards list the outstanding amount, where the total wealth lists a debt as a negative amount.
+  assert.deepEqual(shown(current.debtRows), [['home', 25_000_000], ['car', 40_000]]);
+  assert.deepEqual(shown(current.mortgageRows), [['home', 25_000_000]]);
+  assert.deepEqual(shown(current.otherDebtRows), [['car', 40_000]]);
+  assert.deepEqual(shown(current.rows.filter(row => row.id === 'car')), [['car', -40_000]]);
+});
+
 function investmentHistory() {
   const start = addAsset(blank(), { id: 'fund', name: 'Fonds', kind: 'investment' }, '2024-01-31', 10_000);
   const olderReturn = applyRound(start, '2024-02-29', [{ assetId: 'fund', cents: 12_000, contribution: 1_000 }]);

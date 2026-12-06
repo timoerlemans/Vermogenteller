@@ -299,6 +299,25 @@ test('validate weigert een ongeldige beschikbaarheid, stand of inlegperiode en n
   assert.deepEqual(validate(structuredClone(data)), data);
 });
 
+test('de schulden splitsen in hypotheek en overige schulden die samen het totaal zijn', () => {
+  let data = addAsset(fixture(), { id: 'car', name: 'Autolening', kind: 'debt' }, '2026-01-31', 40_000);
+  data = addAsset(data, { id: 'home', name: 'Hypotheek', kind: 'mortgage' }, '2026-01-31', 25_000_000);
+  data = closeAsset(applyRound(data, '2026-02-28', [{ assetId: 'home', cents: 24_900_000 }]), 'car', '2026-02-28');
+  const january = snapshot(data, '2026-01-31');
+  assert.equal(january.mortgage, 25_000_000);
+  assert.equal(january.otherDebts, 340_000);
+  assert.equal(january.debts, january.mortgage + january.otherDebts);
+  assert.deepEqual(january.mortgageRows.map(row => row.id), ['home']);
+  assert.deepEqual(january.otherDebtRows.map(row => row.id), ['debt', 'car']);
+  // A closed debt no longer counts, and the other debts keep their latest balance on the reference date.
+  const february = snapshot(data, '2026-02-28');
+  assert.deepEqual([february.debts, february.mortgage, february.otherDebts], [25_200_000, 24_900_000, 300_000]);
+  // Without a mortgage the split still adds up, with zero for the mortgage.
+  const none = snapshot(fixture(), '2026-01-31');
+  assert.deepEqual([none.debts, none.mortgage, none.otherDebts], [300_000, 0, 300_000]);
+  assert.deepEqual(none.mortgageRows, []);
+});
+
 test('sluiten met tegenboeking is atomair en bewaart historie', () => {
   const data = fixture();
   const closed = closeAsset(data, 'cash', '2026-02-28', { assetId: 'fund', cents: 1_500_000, contribution: 1_000_000 });

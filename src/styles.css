@@ -113,6 +113,7 @@ main:focus, main h1[tabindex="-1"]:focus { outline: 0; }
 .summary-icon, .asset-icon { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 11px; flex: 0 0 auto; }
 .summary-icon.purple, .asset-icon.savings { background: #eee8f9; color: #6650a7; }
 .summary-icon.peach, .asset-icon.property { background: #fbece4; color: #975c42; }
+.summary-icon.debt { background: #efecf2; color: #62596e; }
 .asset-icon.investment { background: #e9e1f3; color: #59428e; }
 .asset-icon.debt, .asset-icon.mortgage { background: #efecf2; color: #62596e; }
 .asset-icon.other { background: #e8f2f1; color: #3c7478; }
@@ -298,7 +299,8 @@ dialog::backdrop { background: #26183978; }
   .section-heading p { font-size: .86rem; }
   .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
   .summary-card { padding: 12px; border-radius: 14px; }
-  .summary-card.featured { grid-column: 1 / -1; padding: 15px; }
+  .summary-card.featured, .summary-card.debt-total { grid-column: 1 / -1; }
+  .summary-card.featured { padding: 15px; }
   .summary-card.featured strong { font-size: 2.15rem; }
   .summary-top { font-size: .8rem; gap: 7px; }
   .summary-icon { width: 32px; height: 32px; }
