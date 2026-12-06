@@ -14,6 +14,11 @@ test('LCOV wordt per bestand gelezen, met regels, takken en functies', () => {
   ]);
 });
 
+test('absolute en Windows-paden worden paden zoals in de repository', () => {
+  const absolute = `SF:${process.cwd()}/src/a.ts\nend_of_record\nSF:src\\entries\\b.tsx\nend_of_record\n`;
+  assert.deepEqual(parseLcov(absolute).map(file => file.file), ['src/a.ts', 'src/entries/b.tsx']);
+});
+
 test('de samenvatting telt de bestanden op en noemt de niet geladen bestanden apart', () => {
   const text = summary('Test', parseLcov(lcov), ['src/c.ts']);
   assert.match(text, /\| \*\*Totaal\*\* \(2 bestanden\) \| 75,00% \| 75,00% \| 50,00% \|/);

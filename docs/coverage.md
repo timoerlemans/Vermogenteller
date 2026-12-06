@@ -4,7 +4,7 @@ Gemeten op 6 december 2026 op `main` na PR #171, met `npm run test:coverage` en 
 
 | Meting | Bestanden | Regels | Takken | Functies |
 | :-- | --: | --: | --: | --: |
-| Node (`npm test`, 322 tests) | 46 | 94,76% | 95,24% | 94,98% |
+| Node (`npm test`, 323 tests) | 46 | 94,76% | 95,24% | 94,98% |
 | Browser (Playwright, 28 tests in Chromium) | 53 | 63,64% | 52,97% | 62,93% |
 
 ## Wat elke meting dekt

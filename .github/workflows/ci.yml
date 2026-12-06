@@ -33,9 +33,9 @@ jobs:
           path: coverage/node/
           if-no-files-found: ignore
           retention-days: 14
-      # A failed upload does not fail the build: Codecov is a view of the numbers, not a check.
+      # A failed upload does not fail the build: Codecov is a view of the numbers, not a check. Only after a green
+      # run: a failed run leaves a partial report that would show as a drop in coverage.
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: ${{ !cancelled() }}
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/node/lcov.info
@@ -75,8 +75,8 @@ jobs:
           path: coverage/browser/
           if-no-files-found: ignore
           retention-days: 14
+      # Only after a green run: a failed run leaves a partial report that would show as a drop in coverage.
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: ${{ !cancelled() }}
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/browser/lcov.info

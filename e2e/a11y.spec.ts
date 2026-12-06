@@ -1,4 +1,5 @@
-import { test, expect, type Page } from './coverage.ts';
+import type { Page } from '@playwright/test';
+import { test, expect } from './coverage.ts';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
 import { encrypt } from '../src/backup/crypto.ts';

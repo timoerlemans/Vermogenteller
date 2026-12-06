@@ -11,7 +11,7 @@
     "test": "node --test --test-isolation=none tests/*.test.ts",
     "test:coverage": "node scripts/coverage.ts",
     "test:e2e": "playwright test",
-    "test:e2e:coverage": "COVERAGE=1 playwright test && node scripts/coverageSummary.ts browser",
+    "test:e2e:coverage": "node scripts/e2eCoverage.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",

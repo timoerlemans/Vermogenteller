@@ -1,9 +1,8 @@
 // The summary of an LCOV report: lines, branches and functions in total and per file, and the source files in scope
 // that the report lacks because no test loaded them. Writes summary.md next to the report and, in GitHub Actions,
-// adds it to the summary of the job. Used by scripts/coverage.ts and, for the browser, by npm run coverage:summary.
+// adds it to the summary of the job. Used by scripts/coverage.ts and scripts/e2eCoverage.ts.
 import { appendFileSync, globSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, relative } from 'node:path';
 
 type Count = { found: number; hit: number };
 type FileCoverage = { file: string; lines: Count; branches: Count; functions: Count };
@@ -15,7 +14,8 @@ export function parseLcov(text: string): FileCoverage[] {
   for (const line of text.split(/\r?\n/)) {
     const [key, value = ''] = line.split(/:(.*)/s);
     if (key === 'SF') {
-      current = { file: value, lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 }, functions: { found: 0, hit: 0 } };
+      // As in the repository: relative and with forward slashes, also for absolute or Windows paths.
+      current = { file: relative(process.cwd(), value).replaceAll('\\', '/'), lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 }, functions: { found: 0, hit: 0 } };
       files.push(current);
     } else if (current) {
       const number = Number(value);
@@ -53,6 +53,9 @@ export function summary(title: string, files: FileCoverage[], missing: string[])
 /** Writes and prints the summary of the report at lcov, with the files of the patterns that it lacks. */
 export function writeSummary(lcov: string, title: string, patterns: string[], exclude: string[]) {
   const files = parseLcov(readFileSync(lcov, 'utf8'));
+  if (!files.length) {
+    throw new Error(`${lcov} bevat geen enkel bestand.`);
+  }
   const measured = new Set(files.map(file => file.file));
   const missing = globSync(patterns, { exclude }).map(file => file.replaceAll('\\', '/')).filter(file => !measured.has(file)).sort();
   const text = summary(title, files, missing);
@@ -61,11 +64,4 @@ export function writeSummary(lcov: string, title: string, patterns: string[], ex
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
   }
-}
-
-// Not import.meta.main, which Node 22.18 lacks.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'browser') {
-  // The browser runs the app in src/; the service worker and type-only files never run in a page.
-  writeSummary('coverage/browser/lcov.info', 'Browsercoverage (Playwright, Chromium)', ['src/**/*.{ts,tsx}'],
-    ['src/types/**', 'src/**/*.d.ts', 'src/sw.ts']);
 }

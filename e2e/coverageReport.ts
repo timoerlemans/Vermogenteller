@@ -1,14 +1,16 @@
 // The browser coverage of npm run test:e2e with COVERAGE=1: Chromium measures the built JavaScript, and the source
 // maps of that build lead back to the files in src/. The report stays apart from the Node coverage of npm test, which
-// measures other files in another way (scripts/coverage.ts).
+// measures other files in another way (scripts/coverage.ts). Run it with npm run test:e2e:coverage (scripts/e2eCoverage.ts).
 import { rmSync } from 'node:fs';
 import { MCR, type CoverageReportOptions } from 'monocart-coverage-reports';
 
 export const measuring = process.env.COVERAGE === '1';
 
+const outputDir = './coverage/browser';
+
 export const coverageOptions: CoverageReportOptions = {
   name: 'Browsercoverage (Playwright, Chromium)',
-  outputDir: './coverage/browser',
+  outputDir,
   reports: ['lcovonly'],
   // The tests add to the cache; only setup clears it.
   cleanCache: false,
@@ -23,7 +25,7 @@ export const coverageOptions: CoverageReportOptions = {
 /** Global setup: a fresh report for every measured run, so a run that measures nothing leaves no old numbers. */
 export function clearCoverage() {
   if (measuring) {
-    rmSync(coverageOptions.outputDir!, { recursive: true, force: true });
+    rmSync(outputDir, { recursive: true, force: true });
   }
 }
 
