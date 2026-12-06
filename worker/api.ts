@@ -33,6 +33,7 @@ async function readBody(request: Request, max: number): Promise<Uint8Array | nul
   }
   return bytes;
 }
+
 // A page from before ledger ids existed sends none, and only a reload brings the current one.
 const outdatedPage = 'Deze pagina is verouderd. Er is niets opgeslagen. Vernieuw de pagina en voer je wijziging opnieuw in.';
 const accountChanged = 'Je bent intussen met een ander account ingelogd. Er is niets opgeslagen. Vernieuw de pagina om de administratie van dat account te openen.';
@@ -70,8 +71,10 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email, ledger: user }); }
 
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
+  // A quick refusal of an announced size; the count while reading is the real limit, also for a missing or wrong length.
   if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) { return tooLarge(); }
-  const bytes = await readBody(request, maxBody);
+  let bytes: Uint8Array | null;
+  try { bytes = await readBody(request, maxBody); } catch { return failure(400, 'De upload is afgebroken. Er is niets opgeslagen.'); }
   if (!bytes) { return tooLarge(); }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }
