@@ -7,6 +7,8 @@ import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } fro
 import { inline, type Source } from './sources.ts';
 
 export const maxRows = 500;
+/** The most bytes of rows, as JSON, that the sql tool returns; larger results are cut off at a whole row. */
+export const maxResultBytes = 1_000_000;
 
 /** Every table with a user_id column; the SQL tool only sees the rows of the current user in these. */
 export const userTables = ['ledgers', 'assets', 'measurements', 'contributions', 'loan_terms', 'notes', 'goals', 'goal_assets', 'revision_guard'];
@@ -124,9 +126,20 @@ export async function sql({ db, userId }: Account, text: string) {
   const scoped = lead
     ? `WITH ${lead[1] ? 'RECURSIVE ' : ''}${scope(userId)}, ${query.slice(lead[0].length)}`
     : `WITH ${scope(userId)}\n${query}`;
-  assertReadOnly(scoped);
-  const rows = await db.query(scoped);
-  return { rows: rows.slice(0, maxRows), truncated: rows.length > maxRows };
+  // The database stops after one row more than the tool returns, which is enough to tell that rows were left out.
+  const limited = `SELECT * FROM (\n${scoped}\n) LIMIT ${maxRows + 1}`;
+  assertReadOnly(limited);
+  const rows = await db.query(limited);
+  const kept: Record<string, unknown>[] = [];
+  let bytes = 2;
+  for (const row of rows.slice(0, maxRows)) {
+    bytes += Buffer.byteLength(JSON.stringify(row)) + 1;
+    if (bytes > maxResultBytes) {
+      break;
+    }
+    kept.push(row);
+  }
+  return { rows: kept, truncated: rows.length > kept.length };
 }
 
 /** Finds an asset by id or by its exact name, ignoring case. */
