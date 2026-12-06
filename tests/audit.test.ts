@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assess, type AuditReport } from '../scripts/audit.ts';
+import { assess, parseExceptions, RegistryUnreachable, type AuditReport } from '../scripts/audit.ts';
 
 /** A report in the format of npm audit --json, with one advisory per package. */
 function report(advisories: { id: string; name: string; severity: string }[]): AuditReport {
@@ -40,7 +40,28 @@ test('een uitzondering geldt tot en met haar einddatum en daarna niet meer', () 
 test('een onbereikbaar adviesregister is een andere uitkomst dan een gevonden advies', () => {
   const unreachable = { message: 'request to https://registry.npmjs.org/-/npm/v1/security/advisories/bulk failed, reason: getaddrinfo ENOTFOUND', error: { summary: '', detail: '' } };
   assert.throws(() => assess(unreachable, report([]), [], '2026-12-06'), /adviesregister.*ENOTFOUND/s);
-  assert.throws(() => assess(report([]), unreachable, [], '2026-12-06'), /adviesregister/);
+  assert.throws(() => assess(report([]), unreachable, [], '2026-12-06'), RegistryUnreachable);
+  // A local npm failure has an error code and is not reported as an outage of the register.
+  const noLockfile = { message: 'This command requires an existing lockfile.', error: { code: 'ENOLOCK', summary: 'This command requires an existing lockfile.', detail: '' } };
+  assert.throws(() => assess(noLockfile, report([]), [], '2026-12-06'),
+    (error: Error) => !(error instanceof RegistryUnreachable) && /ENOLOCK/.test(error.message));
+});
+
+test('een advies in productie én ontwikkeling telt als productie, en een onbekende ernst of ontbrekende URL blokkeert niet stil', () => {
+  const shared = report([{ ...prod, severity: 'moderate' }]);
+  shared.vulnerabilities!['build-tool'] = { name: 'build-tool', severity: 'moderate', via: ['runtime-lib'] };
+  assert.deepEqual(assess(shared, report([prod]), [], '2026-12-06').advisories.map(advisory => [advisory.scope, advisory.blocking]), [['productie', true]]);
+  const odd = { vulnerabilities: { 'odd-lib': { name: 'odd-lib', severity: 'severe', via: [{ name: 'odd-lib', title: 'Zonder URL', source: 42, severity: 'severe' }] } } };
+  const result = assess(odd, report([]), [], '2026-12-06');
+  assert.deepEqual(result.advisories.map(advisory => [advisory.id, advisory.blocking]), [['odd-lib#42', true]]);
+});
+
+test('ongeldige uitzonderingen worden geweigerd', () => {
+  assert.deepEqual(parseExceptions('[{ "advisory": "GHSA-aaaa-aaaa-aaaa", "reason": "Fictief", "until": "2026-12-31" }]').length, 1);
+  assert.throws(() => parseExceptions('[{ "advisory": "GHSA-aaaa-aaaa-aaaa", "reason": "Fictief", "until": "2026-6-1" }]'), /Ongeldige uitzondering/);
+  assert.throws(() => parseExceptions('[{ "advisory": "GHSA-aaaa-aaaa-aaaa", "until": "2026-12-31" }]'), /Ongeldige uitzondering/);
+  assert.throws(() => parseExceptions('{}'), /lijst/);
+  assert.throws(() => parseExceptions('[,'), /geen geldige JSON/);
 });
 
 test('een advies dat via een ander pakket binnenkomt, telt één keer, ook als meerdere pakketten het tonen', () => {

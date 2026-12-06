@@ -1,16 +1,20 @@
 // Checks the locked dependencies against the npm advisory database, for CI and locally with `npm run audit`.
 // Reads only package-lock.json (no install, no scripts) and never changes packages.
-// Exit codes: 0 nothing that blocks, 1 an advisory above the threshold, 2 the advisory database could not be checked.
+// Exit codes: 0 nothing that blocks, 1 an advisory above the threshold, 2 the advisory database could not be reached,
+// 3 the check itself failed (no or broken lockfile, invalid audit-exceptions.json).
 import { execFile } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** The parts of `npm audit --json` (report version 2) that the check uses; a failed audit has message and error instead. */
 export type AuditReport = {
-  vulnerabilities?: Record<string, { name: string; severity: string; via: (string | { name: string; title: string; url: string; severity: string })[] }>;
+  vulnerabilities?: Record<string, { name: string; severity: string; via: (string | { name: string; title: string; url?: string; source?: number; severity: string })[] }>;
   message?: string;
-  error?: unknown;
+  error?: { code?: string; summary?: string; detail?: string };
 };
+
+/** npm reached no advisory database: a network failure, not a finding and not a fault of this repository. */
+export class RegistryUnreachable extends Error {}
 /** A temporary exception for one advisory, by its GHSA id, with the reason and the last day it applies. */
 export type Exception = { advisory: string; reason: string; until: string };
 export type Advisory = {
@@ -24,7 +28,12 @@ export const thresholds = { productie: 'moderate', ontwikkeling: 'high' } as con
 
 function advisories(report: AuditReport, which: string) {
   if (!report.vulnerabilities) {
-    throw new Error(`Het adviesregister kon niet worden geraadpleegd (${which}): ` + (report.message || JSON.stringify(report.error ?? report)));
+    // npm gives a failed request to the advisory endpoint as a message without an error code; a local problem, such as
+    // a missing lockfile (ENOLOCK), has a code.
+    if (report.message && !report.error?.code) {
+      throw new RegistryUnreachable(`Het adviesregister kon niet worden geraadpleegd (${which}): ` + report.message);
+    }
+    throw new Error(`npm audit kon ${which} niet controleren: ` + [report.error?.code, report.error?.summary || report.message].filter(Boolean).join(' '));
   }
   const found = new Map<string, Omit<Advisory, 'scope' | 'blocking'>>();
   for (const vulnerability of Object.values(report.vulnerabilities)) {
@@ -33,8 +42,8 @@ function advisories(report: AuditReport, which: string) {
       if (typeof via === 'string') {
         continue;
       }
-      const id = via.url.split('/').pop() ?? via.url;
-      const known = found.get(id) ?? { id, title: via.title, url: via.url, severity: via.severity, packages: [] };
+      const id = via.url?.split('/').pop() || `${via.name}#${via.source ?? via.title}`;
+      const known = found.get(id) ?? { id, title: via.title, url: via.url ?? '', severity: via.severity, packages: [] };
       if (!known.packages.includes(via.name)) {
         known.packages.push(via.name);
       }
@@ -55,7 +64,9 @@ export function assess(all: AuditReport, production: AuditReport, exceptions: Ex
   const result = [...everything.values()].map((advisory): Advisory => {
     const scope = runtime.has(advisory.id) ? 'productie' : 'ontwikkeling';
     const exception = active.find(candidate => candidate.advisory === advisory.id);
-    const aboveThreshold = severities.indexOf(advisory.severity) >= severities.indexOf(thresholds[scope]);
+    // A severity this script does not know blocks, rather than slipping through.
+    const rank = severities.indexOf(advisory.severity);
+    const aboveThreshold = rank < 0 || rank >= severities.indexOf(thresholds[scope]);
     return { ...advisory, scope, blocking: aboveThreshold && !exception, exception };
   }).sort((a, b) => (a.scope === b.scope ? severities.indexOf(b.severity) - severities.indexOf(a.severity) : a.scope === 'productie' ? -1 : 1));
   return {
@@ -64,6 +75,27 @@ export function assess(all: AuditReport, production: AuditReport, exceptions: Ex
     expired: exceptions.filter(exception => exception.until < today && everything.has(exception.advisory)),
     unused: active.filter(exception => !everything.has(exception.advisory)),
   };
+}
+
+/** Reads the exceptions, and refuses an entry without a GHSA id, a reason, or an until date as YYYY-MM-DD (UTC). */
+export function parseExceptions(text: string): Exception[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    throw new Error('audit-exceptions.json is geen geldige JSON.');
+  }
+  if (!Array.isArray(list)) {
+    throw new Error('audit-exceptions.json moet een lijst zijn.');
+  }
+  for (const entry of list as Partial<Exception>[]) {
+    if (typeof entry?.advisory !== 'string' || !entry.advisory || typeof entry.reason !== 'string' || !entry.reason.trim()
+      || typeof entry.until !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.until)) {
+      throw new Error('Ongeldige uitzondering in audit-exceptions.json: ' + JSON.stringify(entry)
+        + '. Gebruik { "advisory": "GHSA-…", "reason": "…", "until": "YYYY-MM-DD" }.');
+    }
+  }
+  return list as Exception[];
 }
 
 function npmAudit(args: string[]) {
@@ -91,7 +123,6 @@ const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
 async function main() {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const exceptions = JSON.parse(readFileSync(root + 'audit-exceptions.json', 'utf8')) as Exception[];
   const summary = (text: string) => {
     if (process.env.GITHUB_STEP_SUMMARY) {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
@@ -99,12 +130,19 @@ async function main() {
   };
   let outcome;
   try {
+    const exceptions = parseExceptions(readFileSync(root + 'audit-exceptions.json', 'utf8'));
     outcome = assess(await npmAudit([]), await npmAudit(['--omit=dev']), exceptions, new Date().toISOString().slice(0, 10));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    annotate('error', 'Adviesregister onbereikbaar', message);
-    summary('## npm-securityadviezen\n\n⚠️ Niet gecontroleerd: het adviesregister was niet bereikbaar. Dit is geen gevonden advies; draai de controle later opnieuw.\n\n' + message);
-    process.exitCode = 2;
+    if (error instanceof RegistryUnreachable) {
+      annotate('error', 'Adviesregister onbereikbaar', message);
+      summary('## npm-securityadviezen\n\n⚠️ Niet gecontroleerd: het adviesregister was niet bereikbaar. Dit is geen gevonden advies; draai de controle later opnieuw.\n\n' + message);
+      process.exitCode = 2;
+    } else {
+      annotate('error', 'Controle mislukt', message);
+      summary('## npm-securityadviezen\n\n❌ De controle zelf is mislukt; dit is geen gevonden advies en ook geen storing van het register.\n\n' + message);
+      process.exitCode = 3;
+    }
     return;
   }
   const lines = ['## npm-securityadviezen', '',
@@ -116,12 +154,13 @@ async function main() {
   }
   for (const advisory of outcome.advisories) {
     const status = advisory.exception ? `uitzondering tot ${advisory.exception.until}: ${advisory.exception.reason}` : advisory.blocking ? 'blokkeert' : 'onder de drempel';
-    lines.push(`| [${advisory.id}](${advisory.url}) ${cell(advisory.title)} | ${advisory.severity} | ${advisory.scope} | ${advisory.packages.join(', ')} | ${cell(status)} |`);
+    lines.push(`| [${advisory.id}](${advisory.url}) ${cell(advisory.title)} | ${advisory.severity} | ${advisory.scope} | ${cell(advisory.packages.join(', '))} | ${cell(status)} |`);
     annotate(advisory.blocking ? 'error' : advisory.exception ? 'notice' : 'warning', `${advisory.severity} in ${advisory.scope}`,
       `${advisory.id} (${advisory.packages.join(', ')}): ${advisory.title} — ${status}`);
   }
   for (const exception of outcome.expired) {
-    annotate('error', 'Uitzondering verlopen', `${exception.advisory} gold tot ${exception.until}; los het advies op of verleng de uitzondering met een nieuwe reden.`);
+    const blocks = outcome.advisories.some(advisory => advisory.id === exception.advisory && advisory.blocking);
+    annotate(blocks ? 'error' : 'warning', 'Uitzondering verlopen', `${exception.advisory} gold tot ${exception.until}; los het advies op of verleng de uitzondering met een nieuwe reden.`);
   }
   for (const exception of outcome.unused) {
     annotate('notice', 'Uitzondering niet meer nodig', `${exception.advisory} komt niet meer voor; haal hem uit audit-exceptions.json.`);
