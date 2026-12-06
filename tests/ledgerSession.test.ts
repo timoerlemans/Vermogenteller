@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, type Ledger, type Stored } from '../src/ledger.ts';
-import { createLedgerSession, type LedgerStore } from '../src/ledgerSession.ts';
+import { createLedgerSession, OutdatedError, type LedgerStore } from '../src/ledgerSession.ts';
 import { ConflictError, SessionExpiredError } from '../src/storage.ts';
 
 /** An in-memory server: holds one ledger with a revision and refuses a save on top of an older revision. */
@@ -75,6 +75,31 @@ test('een hele administratie van een oudere versie overschrijft een eerdere opsl
   await first;
   await assert.rejects(stale, /net bijgewerkt terwijl je dit invulde/);
   assert.deepEqual(server.stored.data.notes.map(note => note.text), ['eerste']);
+});
+
+test('een vervanging op basis van een oudere voorvertoning wordt geweigerd en laat de nieuwere opslag staan', async () => {
+  const { server, session } = await loaded();
+  const shown = session.getState().stored.revision;
+  await session.save(data => withNote(data, 'na de voorvertoning'));
+  await assert.rejects(session.save(withNote(blank(), 'uit de back-up'), shown), OutdatedError);
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['na de voorvertoning']);
+  assert.deepEqual(server.calls, ['load', 'store 1']);
+});
+
+test('een vervanging na een wijziging op een ander apparaat wordt niet opnieuw toegepast', async () => {
+  const { server, session } = await loaded();
+  const shown = session.getState().stored.revision;
+  server.changeElsewhere(withNote(blank(), 'elders'));
+  await assert.rejects(session.save(withNote(blank(), 'uit de back-up'), shown), OutdatedError);
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['elders']);
+  // The newest version is loaded, so the dialog can show a new comparison with it.
+  assert.equal(session.getState().stored.revision, server.stored.revision);
+});
+
+test('een vervanging op de getoonde revisie wordt opgeslagen', async () => {
+  const { server, session } = await loaded();
+  await session.save(withNote(blank(), 'uit de back-up'), session.getState().stored.revision);
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['uit de back-up']);
 });
 
 test('de status staat pas op opgeslagen als de laatste opslag klaar is', async () => {

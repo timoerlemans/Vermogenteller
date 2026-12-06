@@ -52,8 +52,8 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     // Run on mount only; a retry calls loadLedger again from a later render, with that render's onLoaded.
   }, []);
 
-  async function save(change: Change) {
-    await session.save(change);
+  async function save(change: Change, basedOn?: number) {
+    await session.save(change, basedOn);
   }
 
   async function migrate() {
