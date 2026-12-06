@@ -21,17 +21,40 @@ export function pageTitle(route: Route) {
   return routeTitle(route) + ' · Vermogenteller';
 }
 
-/** Moves the focus to the heading of the new page, so a screen reader announces it; falls back to the main region. */
-function focusPage() {
-  const target = document.querySelector<HTMLElement>('#inhoud h1') ?? document.getElementById('inhoud');
-  if (!target) {
-    return;
-  }
+function focusQuietly(target: HTMLElement) {
   if (!target.hasAttribute('tabindex')) {
     target.setAttribute('tabindex', '-1');
   }
   // The page has already scrolled to the top, so the focus does not need to scroll it.
   target.focus({ preventScroll: true });
+}
+
+// Waits for the heading of a page that is still loading; a next move replaces it.
+let headingWatch: MutationObserver | undefined;
+
+/**
+ * Moves the focus to the heading of the new page, so a screen reader announces it; falls back to the main region.
+ * A screen that is still being fetched gets its heading later: the focus then follows it, unless the user moved it.
+ */
+function focusPage() {
+  headingWatch?.disconnect();
+  headingWatch = undefined;
+  const main = document.getElementById('inhoud');
+  const heading = main?.querySelector<HTMLElement>('h1');
+  if (!main || heading) {
+    if (heading) { focusQuietly(heading); }
+    return;
+  }
+  focusQuietly(main);
+  const watch = new MutationObserver(() => {
+    const later = main.querySelector<HTMLElement>('h1');
+    if (!later) { return; }
+    watch.disconnect();
+    if (headingWatch === watch) { headingWatch = undefined; }
+    if (document.activeElement === main) { focusQuietly(later); }
+  });
+  watch.observe(main, { childList: true, subtree: true });
+  headingWatch = watch;
 }
 
 /** Screens that show and change the personal ledger, so the example mode cannot show them. */

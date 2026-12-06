@@ -28,6 +28,9 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  componentDidCatch(error: unknown) {
+    console.error(error);
+  }
   render() {
     return this.state.failed
       ? <div className="load-error"><p role="alert" className="error">Dit scherm kon niet worden geladen.</p>
