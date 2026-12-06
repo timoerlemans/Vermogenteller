@@ -50,6 +50,9 @@ export interface LedgerSession {
   reportInput(owner: object, unsaved: boolean): void;
   /** Whether a form on screen holds input that is not saved; leaving the page would lose it. */
   hasUnsavedInput(): boolean;
-  /** Whether closing the browser now would lose something: unsaved input, unfinished saves, or a failed save. */
+  /**
+   * Whether closing the browser now would lose something: unsaved input, saves that have not finished,
+   * or a change whose save failed and that is not saved yet by a later one.
+   */
   hasUnsavedWork(): boolean;
 }

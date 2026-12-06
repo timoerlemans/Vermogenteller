@@ -173,7 +173,6 @@ export function createLedgerSession(store: LedgerStore): LedgerSession {
     },
     load,
     save,
-    /** A form tells whether it holds input that is not saved yet; owner is any object that identifies the form. */
     reportInput(owner: object, unsaved: boolean) {
       if (unsaved) {
         inputs.add(owner);
@@ -181,12 +180,7 @@ export function createLedgerSession(store: LedgerStore): LedgerSession {
         inputs.delete(owner);
       }
     },
-    /** Whether a form on screen holds input that is not saved; leaving the page would lose it. */
     hasUnsavedInput: () => inputs.size > 0,
-    /**
-     * Whether closing the browser now would lose something: unsaved input, saves that have not finished,
-     * or a change whose save failed and that is not saved yet by a later one.
-     */
     hasUnsavedWork: () => inputs.size > 0 || state.saving || state.saveFailed,
   };
 }
