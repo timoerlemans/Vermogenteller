@@ -22,6 +22,10 @@ function request(method: string, jwt?: string, body?: unknown, host = 'https://g
   });
 }
 const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({ DB: memoryDatabase(), ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ...extra });
+/** The id of the ledger of the user behind this token, as the app reads it when it loads. */
+async function ledgerOf(settings: ApiEnv, jwt: string): Promise<string> {
+  return (await (await api(request('GET', jwt), settings, keys)).json()).ledger;
+}
 
 test('alleen een geldige Access-token levert een gebruiker op', async () => {
   const settings = env();
@@ -56,9 +60,11 @@ test('de API laadt en bewaart de administratie van de ingelogde gebruiker', asyn
   const jwt = await token();
   const empty = await api(request('GET', jwt), settings, keys);
   assert.equal(empty.status, 200);
-  assert.deepEqual(await empty.json(), { revision: 0, data: blank(), email: 'ann@example.nl' });
+  const { ledger, ...rest } = await empty.json();
+  assert.deepEqual(rest, { revision: 0, data: blank(), email: 'ann@example.nl' });
+  assert.match(ledger, /^[0-9a-f-]{36}$/);
 
-  const saved = await api(request('PUT', jwt, { expected: 0, data: sample() }), settings, keys);
+  const saved = await api(request('PUT', jwt, { ledger, expected: 0, data: sample() }), settings, keys);
   assert.deepEqual([saved.status, await saved.json()], [200, { revision: 1 }]);
   const loaded = await (await api(request('GET', jwt), settings, keys)).json();
   assert.equal(loaded.revision, 1);
@@ -73,7 +79,7 @@ test('de API bewaart rente en maandbedrag van een schuld', async () => {
   const jwt = await token();
   const debt = sample().assets.find(row => row.kind === 'debt' || row.kind === 'mortgage')!;
   const data = setLoan(sample(), debt.id, { method: 'effective', debitDay: 15, terms: [{ from: '2026-01-01', rate: 2500, payment: 50_000 }] });
-  const saved = await api(request('PUT', jwt, { expected: 0, data }), settings, keys);
+  const saved = await api(request('PUT', jwt, { ledger: await ledgerOf(settings, jwt), expected: 0, data }), settings, keys);
   assert.equal(saved.status, 200);
   const loaded = await (await api(request('GET', jwt), settings, keys)).json();
   assert.deepEqual(loaded.data.assets.find((row: { id: string }) => row.id === debt.id).loan, data.assets.find(row => row.id === debt.id)!.loan);
@@ -82,17 +88,18 @@ test('de API bewaart rente en maandbedrag van een schuld', async () => {
 test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', async () => {
   const settings = env();
   const jwt = await token();
-  await api(request('PUT', jwt, { expected: 0, data: sample() }), settings, keys);
+  const ledger = await ledgerOf(settings, jwt);
+  await api(request('PUT', jwt, { ledger, expected: 0, data: sample() }), settings, keys);
 
-  const conflict = await api(request('PUT', jwt, { expected: 0, data: blank() }), settings, keys);
+  const conflict = await api(request('PUT', jwt, { ledger, expected: 0, data: blank() }), settings, keys);
   assert.equal(conflict.status, 409);
   assert.match((await conflict.json()).error, /gewijzigd/);
-  const invalid = await api(request('PUT', jwt, { expected: 1, data: { ...blank(), assets: 'kapot' } }), settings, keys);
+  const invalid = await api(request('PUT', jwt, { ledger, expected: 1, data: { ...blank(), assets: 'kapot' } }), settings, keys);
   assert.deepEqual([invalid.status, (await invalid.json()).error], [400, 'De administratie is ongeldig en is niet opgeslagen.']);
-  assert.equal((await api(request('PUT', jwt, { data: blank() }), settings, keys)).status, 400);
+  assert.equal((await api(request('PUT', jwt, { ledger, data: blank() }), settings, keys)).status, 400);
   assert.equal((await api(new Request('https://geld.example.nl/api/ledger', { method: 'PUT', body: '{', headers: { 'Cf-Access-Jwt-Assertion': jwt } }), settings, keys)).status, 400);
-  assert.equal((await api(request('PUT', jwt, { expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413);
-  const multibyte = JSON.stringify({ expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: '€'.repeat(400_000) }] } });
+  assert.equal((await api(request('PUT', jwt, { ledger, expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413);
+  const multibyte = JSON.stringify({ ledger, expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: '€'.repeat(400_000) }] } });
   assert.ok(multibyte.length < 1_000_000);
   const streamed = new Request('https://geld.example.nl/api/ledger', {
     method: 'PUT', headers: { 'Cf-Access-Jwt-Assertion': jwt }, body: new Blob([multibyte]).stream(), duplex: 'half',
@@ -101,4 +108,35 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
   assert.equal((await api(request('GET'), settings, keys)).status, 401);
   assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405);
   assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404);
+});
+
+test('een opslag voor de administratie van een ander account wordt geweigerd, ook bij dezelfde revisie', async () => {
+  const settings = env();
+  const ann = await token();
+  const bob = await token({ email: 'bob@example.nl' });
+  const annLedger = await ledgerOf(settings, ann);
+  const bobLedger = await ledgerOf(settings, bob);
+  assert.notEqual(annLedger, bobLedger);
+  await api(request('PUT', ann, { ledger: annLedger, expected: 0, data: sample() }), settings, keys);
+  await api(request('PUT', bob, { ledger: bobLedger, expected: 0, data: blank() }), settings, keys);
+
+  // A tab that loaded Ann's ledger is logged in as Bob now, with both ledgers at revision 1: the revision Ann's tab
+  // expects matches Bob's, or does not.
+  for (const expected of [1, 0]) {
+    const refused = await api(request('PUT', bob, { ledger: annLedger, expected, data: blank() }), settings, keys);
+    assert.equal(refused.status, 409);
+    assert.deepEqual((await refused.json()).reason, 'account');
+  }
+  const missing = await api(request('PUT', bob, { expected: 1, data: blank() }), settings, keys);
+  const missingBody = await missing.json();
+  assert.deepEqual([missing.status, missingBody.reason], [409, 'account']);
+  assert.match(missingBody.error, /verouderd/);
+  // An invalid ledger for another account is refused for the account, before anything about its contents.
+  const invalid = await api(request('PUT', bob, { ledger: annLedger, expected: 0, data: { assets: 'kapot' } }), settings, keys);
+  assert.equal(invalid.status, 409);
+
+  assert.equal((await (await api(request('GET', bob), settings, keys)).json()).revision, 1);
+  const annNow = await (await api(request('GET', ann), settings, keys)).json();
+  assert.equal(annNow.revision, 1);
+  assert.deepEqual(sorted(annNow.data), sorted(sample()));
 });

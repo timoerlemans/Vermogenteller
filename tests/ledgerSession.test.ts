@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, type Ledger, type Stored } from '../src/ledger.ts';
 import { createLedgerSession, OutdatedError, type LedgerStore } from '../src/ledgerSession.ts';
-import { ConflictError, SessionExpiredError } from '../src/storage.ts';
+import { AccountChangedError, ConflictError, SessionExpiredError } from '../src/storage.ts';
 
 /** An in-memory server: holds one ledger with a revision and refuses a save on top of an older revision. */
 function memoryStore(start: Stored = { revision: 1, data: blank() }) {
   let stored = start;
+  // The account the browser is logged in as; its ledger is the one the server loads and saves.
+  let account = 'ann';
   const calls: string[] = [];
   const failures: { load: unknown[]; store: unknown[] } = { load: [], store: [] };
   // While gate is set, a save waits for it, so that a test can look at the session halfway.
@@ -17,13 +19,16 @@ function memoryStore(start: Stored = { revision: 1, data: blank() }) {
       if (failures.load.length) {
         throw failures.load.shift();
       }
-      return { ...stored, email: 'ann@example.nl' };
+      return { ...stored, email: account + '@example.nl', ledger: account };
     },
-    async store(expected, data) {
+    async store(expected, data, ledger) {
       calls.push('store ' + expected);
       await gate;
       if (failures.store.length) {
         throw failures.store.shift();
+      }
+      if (ledger !== account) {
+        throw new AccountChangedError('Ander account.');
       }
       if (expected !== stored.revision) {
         throw new ConflictError('De administratie is elders gewijzigd.');
@@ -37,6 +42,8 @@ function memoryStore(start: Stored = { revision: 1, data: blank() }) {
     get stored() { return stored; },
     /** Another device saves in the meantime. */
     changeElsewhere(data: Ledger) { stored = { revision: stored.revision + 1, data }; },
+    /** The browser logs in as another account, for example in another tab, whose ledger is at the given version. */
+    logInAs(other: string, ledger: Stored) { account = other; stored = ledger; },
     hold() {
       let open = () => {};
       gate = new Promise(resolve => { open = resolve; });
@@ -205,7 +212,7 @@ test('opnieuw proberen na een laadfout wist de fout en laadt maar één keer teg
   server.failures.load.push(new SessionExpiredError());
   const session = createLedgerSession(server.port);
   assert.equal(await session.load(), null);
-  assert.deepEqual(session.getState().loadError, { message: 'Je sessie is verlopen.', sessionExpired: true });
+  assert.deepEqual(session.getState().loadError, { message: 'Je sessie is verlopen.', action: 'login' });
   const retry = session.load();
   assert.equal(session.load(), retry);
   assert.equal(session.getState().loadError, null);
@@ -222,7 +229,7 @@ test('wat de app met de geladen administratie doet, gebeurt nog tijdens het lade
   assert.deepEqual(seen, [true]);
   const failing = createLedgerSession(memoryStore().port);
   assert.equal(await failing.load(() => { throw new Error('Kapot.'); }), null);
-  assert.deepEqual(failing.getState().loadError, { message: 'Kapot.', sessionExpired: false });
+  assert.deepEqual(failing.getState().loadError, { message: 'Kapot.', action: 'retry' });
 });
 
 test('onopgeslagen invoer telt per formulier, en een lopende opslag telt alleen bij het sluiten van de pagina', async () => {
@@ -250,4 +257,93 @@ test('een mislukte opslag telt als onopgeslagen werk tot een volgende opslag luk
   assert.equal(session.hasUnsavedWork(), true);
   await session.save(data => withNote(data, 'gelukt'));
   assert.equal(session.hasUnsavedWork(), false);
+});
+
+const bobsLedger = (revision: number): Stored => ({ revision, data: withNote(blank(), 'van bob') });
+
+for (const revision of [1, 4]) {
+  test('na inloggen met een ander account op revisie ' + revision + ' komt er niets in diens administratie en eindigt de sessie', async () => {
+    const { server, session } = await loaded(memoryStore({ revision: 1, data: withNote(blank(), 'van ann') }));
+    server.logInAs('bob', bobsLedger(revision));
+    const first = session.save(data => withNote(data, 'hier'));
+    const waiting = session.save(withNote(blank(), 'ook hier'));
+    await assert.rejects(first, AccountChangedError);
+    await assert.rejects(waiting, AccountChangedError);
+    assert.deepEqual(server.stored, bobsLedger(revision));
+    const state = session.getState();
+    assert.deepEqual([state.stored, state.email, state.saving, state.saveFailed], [{ revision: 0, data: blank() }, '', false, false]);
+    assert.equal(state.loadError?.action, 'reload');
+    assert.equal(session.hasUnsavedWork(), false);
+    // Retrying does not move the session to the other ledger either.
+    assert.equal(await session.load(), null);
+    await assert.rejects(session.save(data => withNote(data, 'later')), AccountChangedError);
+    assert.deepEqual(server.stored, bobsLedger(revision));
+  });
+}
+
+test('blijkt bij het laden na een conflict een ander account ingelogd, dan wordt de wijziging daar niet nog eens geprobeerd', async () => {
+  const { server, session } = await loaded();
+  const calls = server.calls.length;
+  // A save that gets a conflict from a server that still checked Ann, and then loads Bob's ledger.
+  server.failures.store.push(new ConflictError('Elders gewijzigd.'));
+  const saving = session.save(data => withNote(data, 'hier'));
+  server.logInAs('bob', bobsLedger(1));
+  await assert.rejects(saving, AccountChangedError);
+  assert.deepEqual(server.calls.slice(calls), ['store 1', 'load']);
+  assert.deepEqual(server.stored, bobsLedger(1));
+  assert.equal(session.getState().loadError?.action, 'reload');
+});
+
+test('een nieuwe laadpoging die een ander account oplevert, toont de oude administratie niet en ook niet die van het andere account', async () => {
+  const server = memoryStore({ revision: 3, data: withNote(blank(), 'van ann') });
+  const session = createLedgerSession(server.port);
+  await session.load();
+  server.logInAs('bob', bobsLedger(3));
+  assert.equal(await session.load(), null);
+  assert.deepEqual(session.getState().stored, { revision: 0, data: blank() });
+  assert.equal(session.getState().loadError?.action, 'reload');
+});
+
+test('een opslag die nog onderweg was toen de sessie eindigde en toch slaagde, zet de oude administratie niet terug', async () => {
+  const server = memoryStore({ revision: 1, data: withNote(blank(), 'van ann') });
+  const session = createLedgerSession(server.port);
+  await session.load();
+  const release = server.hold();
+  const saving = session.save(data => withNote(data, 'onderweg'));
+  // While the save is on its way, a retry loads the ledger of the account the tab is logged in as now.
+  server.logInAs('bob', bobsLedger(1));
+  await session.load();
+  server.logInAs('ann', server.stored);
+  release();
+  await saving.catch(() => {});
+  assert.deepEqual(session.getState().stored, { revision: 0, data: blank() });
+  assert.equal(session.getState().loadError?.action, 'reload');
+});
+
+test('een opslag die nog onderweg was toen de sessie eindigde en wordt geweigerd, laat geen onopgeslagen werk achter', async () => {
+  const server = memoryStore({ revision: 1, data: withNote(blank(), 'van ann') });
+  const session = createLedgerSession(server.port);
+  await session.load();
+  const release = server.hold();
+  const saving = session.save(data => withNote(data, 'onderweg'));
+  server.logInAs('bob', bobsLedger(1));
+  await session.load();
+  // Until the answer is there, closing the page would still warn about the save on its way.
+  assert.equal(session.hasUnsavedWork(), true);
+  release();
+  await assert.rejects(saving, AccountChangedError);
+  assert.deepEqual(server.stored, bobsLedger(1));
+  const state = session.getState();
+  assert.deepEqual([state.stored, state.saving, state.saveFailed], [{ revision: 0, data: blank() }, false, false]);
+  assert.equal(session.hasUnsavedWork(), false);
+});
+
+test('opslaan voordat de administratie is geladen, gaat niet naar de server en beëindigt de sessie niet', async () => {
+  const server = memoryStore();
+  const session = createLedgerSession(server.port);
+  await assert.rejects(session.save(data => withNote(data, 'te vroeg')), /nog niet geladen/);
+  assert.deepEqual(server.calls, []);
+  assert.notEqual(await session.load(), null);
+  await session.save(data => withNote(data, 'later'));
+  assert.deepEqual(server.stored.data.notes.map(note => note.text), ['later']);
 });

@@ -12,6 +12,12 @@ export class SessionExpiredError extends Error {
 /** The ledger changed elsewhere since it was loaded, so the save was refused. */
 export class ConflictError extends Error {}
 
+/** The tab is logged in as another account than the one whose ledger it loaded, so the save was refused. */
+export class AccountChangedError extends Error {}
+
+/** A ledger as loaded: with the email address of the account and the id of its ledger. */
+export type Loaded = Stored & { email: string; ledger: string };
+
 async function call<T>(init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -32,18 +38,19 @@ async function call<T>(init?: RequestInit): Promise<T> {
     throw new Error('De server is niet bereikbaar. Probeer het later opnieuw.');
   }
   const body = await response.json();
+  if (response.status === 409 && body?.reason === 'account') { throw new AccountChangedError(String(body.error)); }
   if (response.status === 409) { throw new ConflictError(typeof body?.error === 'string' ? body.error : 'De administratie is elders gewijzigd.'); }
   if (!response.ok) { throw new Error(typeof body?.error === 'string' ? body.error : 'Opslaan is mislukt. Je kunt het opnieuw proberen.'); }
   return body as T;
 }
 
 export function load() {
-  return call<Stored & { email: string }>();
+  return call<Loaded>();
 }
 
-export async function store(expected: number, data: Ledger): Promise<Stored> {
+export async function store(expected: number, data: Ledger, ledger: string): Promise<Stored> {
   const { revision } = await call<{ revision: number }>({
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expected, data }),
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ledger, expected, data }),
   });
   return { revision, data };
 }

@@ -78,7 +78,7 @@ function serverWithChangeElsewhere(start: Ledger, elsewhere: (data: Ledger) => L
   return {
     get stored() { return stored; },
     port: {
-      async load() { return { ...stored, email: 'ann@example.nl' }; },
+      async load() { return { ...stored, email: 'ann@example.nl', ledger: 'ann' }; },
       async store(expected: number, data: Ledger) {
         if (!changed) {
           changed = true;
