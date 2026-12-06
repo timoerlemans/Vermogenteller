@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { changes } from './restore.ts';
+import { changes } from './backup/diff.ts';
 import { blank } from './ledger/model.ts';
 import type { Ledger } from './types/ledger.ts';
 import { BusyButton, Dialog, errorText, ScrollList } from './ui.tsx';

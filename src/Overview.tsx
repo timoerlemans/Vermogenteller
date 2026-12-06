@@ -5,12 +5,12 @@ import type { NameType, ValueType } from 'recharts/types/component/DefaultToolti
 import { compactEuros, dateLabel, decimal, euros, monthYear, signed, wholeEuros } from './format.ts';
 import { kinds } from './labels.ts';
 import type { Ledger } from './types/ledger.ts';
-import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewModel, type OverviewRange } from './overviewData.ts';
+import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type OverviewModel, type OverviewRange } from './overviewData.ts';
 import { saveFile } from './browser.ts';
 import { statementImage, statementTitle } from './share.ts';
 import { useStoredValue } from './useStoredValue.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
-import type { ChartRow } from './types/overview.ts';
+import type { ChartRow, MonthStatement } from './types/overview.ts';
 
 const chartTip = (value: ValueType | undefined, name: NameType | undefined) => [euros(Number(value ?? 0)), String(name ?? '')];
 const ranges = [

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unwrap } from '../src/domain/result.ts';
-import { csv, encrypt } from '../src/backup.ts';
+import { csv } from '../src/backup/csv.ts';
+import { encrypt } from '../src/backup/crypto.ts';
 import { blank } from '../src/ledger/model.ts';
 import { setNote } from '../src/ledger/operations.ts';
 import { check, validate } from '../src/ledger/validate.ts';
 import { errorMessage } from '../src/messages.ts';
-import { parseCsv, prepare, readSource } from '../src/restore.ts';
+import { parseCsv } from '../src/backup/csv.ts';
+import { prepare, readSource } from '../src/restore.ts';
 import { sample } from './fixtures.ts';
 
 const file = (text: string) => ({ size: text.length, text: async () => text });

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { writeFile } from 'node:fs/promises';
-import { encrypt } from '../src/backup.ts';
+import { encrypt } from '../src/backup/crypto.ts';
 import { example } from '../src/example.ts';
 import { debts, seed, savings } from './ledger.ts';
 

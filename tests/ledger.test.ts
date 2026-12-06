@@ -14,8 +14,9 @@ import { check, validate } from '../src/ledger/validate.ts';
 import { brokenRule } from './fixtures.ts';
 import type { LedgerViolation } from '../src/types/problems.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
-import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
-import { changes } from '../src/restore.ts';
+import { BackupPasswordError, encrypt, decrypt, minPasswordLength, passwordErrors } from '../src/backup/crypto.ts';
+import { csv } from '../src/backup/csv.ts';
+import { changes } from '../src/backup/diff.ts';
 
 /** Proposes and saves balances in one step, which also validates the ledger. */
 function addMeasurements(...args: Parameters<typeof proposeBalances>) {

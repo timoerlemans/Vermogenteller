@@ -3,7 +3,7 @@ import type { Stored } from './types/ledger.ts';
 import { loadFailure } from './loadFailure.ts';
 import type { LoadResponse } from './apiContract.ts';
 import { AccountChangedError, ConflictError } from './storage.ts';
-import type { Change, LedgerStore, SessionState } from './types/session.ts';
+import type { Change, LedgerSession, LedgerStore, SessionState } from './types/session.ts';
 
 /** A save refused because the ledger changed after the version it was based on; the newest version is loaded by then. */
 export class OutdatedError extends Error {}
@@ -18,7 +18,7 @@ const conflictNotReloaded = 'Je administratie is intussen op een ander apparaat 
  * The ledger as this browser knows it: loading, saving one change at a time on top of the newest revision, recovering
  * from a conflict, the save status, and the input on screen that is not saved yet. Free of React; useLedger subscribes to it.
  */
-export function createLedgerSession(store: LedgerStore) {
+export function createLedgerSession(store: LedgerStore): LedgerSession {
   let state: SessionState = { stored: { revision: 0, data: blank() }, email: '', loading: true, loadError: null, saving: false, saveFailed: false };
   const listeners = new Set<() => void>();
   let loading: Promise<LoadResponse | null> | null = null;

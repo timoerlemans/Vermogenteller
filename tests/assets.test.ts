@@ -5,7 +5,7 @@ import { blank } from '../src/ledger/model.ts';
 import { addAsset, applyRound, deleteAsset, editAsset, moveAsset } from '../src/ledger/operations.ts';
 import { deleteImpact } from '../src/ledger/queries.ts';
 import { validate } from '../src/ledger/validate.ts';
-import { changes } from '../src/restore.ts';
+import { changes } from '../src/backup/diff.ts';
 import { setLoan } from '../src/ledger/operations.ts';
 import { brokenRule, sample } from './fixtures.ts';
 
