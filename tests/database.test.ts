@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, moveAsset, setLoan } from '../src/ledger.ts';
-import { ConflictError, loadLedger, saveLedger, userId, type Database, type Statement } from '../worker/repository.ts';
-import { memoryDatabase } from './d1.ts';
+import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database, type Statement } from '../worker/repository.ts';
+import { memoryDatabase } from '../db/sqlite.ts';
 import { sample, sorted } from './fixtures.ts';
 
 test('een nieuwe gebruiker begint met een lege administratie op revisie 0', async () => {
@@ -100,4 +100,17 @@ test('een opslag die tijdens het laden landt, mengt de revisie en de rijen niet'
   // The whole ledger was read in the one call before the save, so it is revision 1 with its own rows.
   assert.equal(stored.revision, 1);
   assert.deepEqual(sorted(stored.data), sorted(before));
+});
+
+test('de repository valideert zelf en slaat een ongeldige administratie niet op', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  await saveLedger(db, user, 0, sample());
+  const broken = { ...sample(), measurements: [{ assetId: 'bestaat-niet', date: '2026-01-31', cents: 100 }] };
+
+  await assert.rejects(saveLedger(db, user, 1, broken), InvalidLedgerError);
+  await assert.rejects(saveLedger(db, user, 1, { assets: 'geen lijst' }), InvalidLedgerError);
+  const stored = await loadLedger(db, user);
+  assert.equal(stored.revision, 1);
+  assert.deepEqual(sorted(stored.data), sorted(sample()));
 });

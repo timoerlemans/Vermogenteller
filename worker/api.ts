@@ -1,7 +1,7 @@
 import type { JWTVerifyGetKey } from 'jose';
-import { maxSaveBytes, validate } from '../src/ledger.ts';
+import { maxSaveBytes } from '../src/ledger.ts';
 import { authenticate, type AuthEnv } from './auth.ts';
-import { ConflictError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
+import { ConflictError, InvalidLedgerError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
 
 export type ApiEnv = AuthEnv & { DB: Database };
 
@@ -81,12 +81,11 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   // Checked before anything else about the save, since a revision only means something within one ledger.
   if (target !== user) { return json({ error: target === undefined ? outdatedPage : accountChanged, reason: 'account' }, 409); }
   if (!Number.isSafeInteger(expected) || (expected as number) < 0) { return failure(400, 'De revisie van de administratie ontbreekt.'); }
-  let ledger;
-  try { ledger = validate(data); } catch { return failure(400, 'De administratie is ongeldig en is niet opgeslagen.'); }
   try {
-    const saved = await saveLedger(env.DB, user, expected as number, ledger);
+    const saved = await saveLedger(env.DB, user, expected as number, data);
     return json({ revision: saved.revision });
   } catch (error) {
+    if (error instanceof InvalidLedgerError) { return failure(400, error.message); }
     if (error instanceof ConflictError) { return failure(409, error.message); }
     throw error;
   }

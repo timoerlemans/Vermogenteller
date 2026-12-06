@@ -2,7 +2,8 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
+import { asBound, sqliteBatch, sqliteExecute, statements, type Batch, type Execute } from '../db/sqlite.ts';
 import type { Database, Statement } from '../worker/repository.ts';
 
 /**
@@ -67,53 +68,6 @@ async function limitedText(response: Response, limits: QueryLimits) {
     chunks.push(read.value);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
-/** A statement that remembers its SQL and bound values, so a batch can run it later. */
-export type BoundStatement = Statement & { sql: string; values: unknown[] };
-type Execute = <T>(sql: string, values: unknown[]) => Promise<T[]>;
-type Batch = Database['batch'];
-
-/** Builds the D1 statement interface on top of a function that runs SQL with values and returns the rows. */
-export function statements(execute: Execute) {
-  const statement = (sql: string, values: unknown[] = []): BoundStatement => ({
-    sql, values,
-    bind: (...next) => statement(sql, next),
-    all: async <T>() => ({ results: await execute<T>(sql, values) }),
-    first: async <T>() => (await execute<T>(sql, values))[0] ?? null,
-  });
-  return (sql: string) => statement(sql);
-}
-
-/** The statements of a batch with their SQL and values; every source builds them with statements(). */
-function asBound(batch: Statement[]) {
-  return batch as BoundStatement[];
-}
-
-/** Runs SQL on a node:sqlite database. */
-export function sqliteExecute(sqlite: DatabaseSync): Execute {
-  return async <T>(sql: string, values: unknown[]) => sqlite.prepare(sql).all(...values as SQLInputValue[]) as T[];
-}
-
-/**
- * Runs statements on a node:sqlite database in one transaction, like a D1 batch, and returns the rows of each.
- * Within the transaction SQLite reads one snapshot, so a batch of reads is consistent.
- */
-export function sqliteBatch(sqlite: DatabaseSync): Batch {
-  return async batch => {
-    const results: { results: unknown[] }[] = [];
-    sqlite.exec('BEGIN');
-    try {
-      for (const { sql, values } of asBound(batch)) {
-        results.push({ results: sqlite.prepare(sql).all(...values as SQLInputValue[]) });
-      }
-      sqlite.exec('COMMIT');
-    } catch (error) {
-      sqlite.exec('ROLLBACK');
-      throw error;
-    }
-    return results;
-  };
 }
 
 const readOnly = 'De MCP-server leest alleen; schrijven kan via de app.';
