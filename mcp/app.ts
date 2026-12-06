@@ -2,7 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { today } from '../src/clock.ts';
 import type { Source } from './sources.ts';
-import { addBalances, ledgerInfo, openAccount, performance, schema, sql, wealth, type Account } from './tools.ts';
+import { schema } from '../db/sqlite.ts';
+import { addBalances, ledgerInfo, openAccount, performance, sql, wealth, type Account } from './tools.ts';
 
 const readInstructions = 'Leest de Vermogenteller-administratie van één gebruiker (Cloudflare D1). Bedragen zijn integer centen, datums YYYY-MM-DD. Schulden (kind debt, mortgage) zijn positieve bedragen die van het vermogen afgaan. Gebruik eerst vermogen of rendement; gebruik sql voor andere vragen en raadpleeg dan schema.';
 const writeInstructions = ' Met standen_toevoegen voeg je standen voor één post toe: vraag eerst een voorvertoning op, laat die controleren en sla daarna op met opslaan: true en de revisie uit de voorvertoning. Zet overschrijven alleen aan als de gebruiker bestaande standen uitdrukkelijk wil vervangen.';

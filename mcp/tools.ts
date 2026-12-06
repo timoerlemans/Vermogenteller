@@ -1,17 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { formatBalanceError, proposeBalances, saveBalances } from '../src/balances.ts';
 import { history, lifetimeReturn, monthlyReturns, returns, snapshot,
   type Asset, type BalanceCheck, type BalanceEntry, type Ledger, type Stored } from '../src/ledger.ts';
-import { ConflictError, findUserId, loadLedger, normalizeEmail, saveLedger } from '../worker/repository.ts';
+import { schema } from '../db/sqlite.ts';
+import { ConflictError, findUserId, InvalidLedgerError, loadLedger, normalizeEmail, saveLedger, userTables } from '../worker/repository.ts';
 import { inline, type Source } from './sources.ts';
 
 export const maxRows = 500;
 /** The most bytes of rows, as JSON, that the sql tool returns; larger results are cut off at a whole row. */
 export const maxResultBytes = 1_000_000;
-
-/** Every table with a user_id column; the SQL tool only sees the rows of the current user in these. */
-export const userTables = ['ledgers', 'assets', 'measurements', 'contributions', 'loan_terms', 'notes', 'goals', 'goal_assets', 'revision_guard'];
 
 /** The one user whose data the MCP server may read. */
 export type Account = { db: Source; userId: string; email: string };
@@ -20,14 +17,6 @@ export async function openAccount(db: Source, email: string): Promise<Account> {
   const userId = await findUserId(db, email);
   if (!userId) { throw new Error('Er is geen gebruiker met e-mailadres ' + email + '.'); }
   return { db, userId, email: normalizeEmail(email) };
-}
-
-const migrations = new URL('../migrations/', import.meta.url);
-
-/** All migrations in name order, which together describe the current schema. */
-export function schema() {
-  return readdirSync(migrations).filter(name => name.endsWith('.sql')).sort()
-    .map(name => readFileSync(new URL(name, migrations), 'utf8')).join('\n');
 }
 
 /** The email address, revision and number of assets of the current user's ledger. */
@@ -243,6 +232,8 @@ export async function addBalances({ db, userId }: Account, request: BalanceReque
   try { saved = await saveLedger(db, userId, request.revisie, data); }
   catch (error) {
     if (error instanceof ConflictError) { throw conflictError(); }
+    // The proposal is valid by construction, so this only happens after a bug; it names what was refused.
+    if (error instanceof InvalidLedgerError) { throw new Error('De nieuwe standen maken de administratie ongeldig; er is niets opgeslagen.', { cause: error }); }
     throw error;
   }
   return { saved: true, revisie: saved.revision, ...outcome, latest: latestBalance(saved.data, asset.id) };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { api, securityHeaders } from '../worker/api.ts';
 import worker from '../worker/index.ts';
-import { memoryDatabase } from './d1.ts';
+import { memoryDatabase } from '../db/sqlite.ts';
 
 const hsts = 'max-age=31536000; includeSubDomains';
 

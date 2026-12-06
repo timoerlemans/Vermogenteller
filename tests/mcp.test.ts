@@ -7,11 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { history, snapshot } from '../src/ledger.ts';
-import { loadLedger, saveLedger, userId } from '../worker/repository.ts';
+import { loadLedger, saveLedger, userId, userTables } from '../worker/repository.ts';
 import { createServer, writeEnabled } from '../mcp/app.ts';
 import { inline, localSource, remoteSource, wranglerSource, type Source } from '../mcp/sources.ts';
-import { addBalances, assertReadOnly, schema, findAsset, ledgerInfo, maxResultBytes, maxRows, openAccount, performance, sql, userTables, wealth } from '../mcp/tools.ts';
-import { memoryDatabase } from './d1.ts';
+import { addBalances, assertReadOnly, findAsset, ledgerInfo, maxResultBytes, maxRows, openAccount, performance, sql, wealth } from '../mcp/tools.ts';
+import { memoryDatabase, schema } from '../db/sqlite.ts';
 import { sample } from './fixtures.ts';
 
 async function source(): Promise<Source> {

@@ -4,7 +4,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { blank, setLoan } from '../src/ledger.ts';
 import { api, type ApiEnv } from '../worker/api.ts';
 import { authenticate } from '../worker/auth.ts';
-import { memoryDatabase } from './d1.ts';
+import { memoryDatabase } from '../db/sqlite.ts';
 import { sample, sorted } from './fixtures.ts';
 
 const team = 'mijnteam.cloudflareaccess.com';
