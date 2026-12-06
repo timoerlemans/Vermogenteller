@@ -6,6 +6,7 @@ import { addAsset, applyRound, closeAsset } from '../src/ledger/operations.ts';
 import { snapshot } from '../src/ledger/queries.ts';
 import { lifetimeReturn } from '../src/ledger/returns.ts';
 import { validate } from '../src/ledger/validate.ts';
+import { brokenRule } from './fixtures.ts';
 import type { Ledger } from '../src/types/ledger.ts';
 import { chartLabel, chartSeriesOf, debtSeriesOf, lastCompleteMonthEnd, milestones, monthStatement, overviewOf, rangeOf, lastCompleteMonth, type DebtSeries, type OverviewModel, type OverviewRange } from '../src/overviewData.ts';
 
@@ -229,7 +230,7 @@ test('een mijlpaalstap van 0 zet mijlpalen uit', () => {
 test('een oude administratie krijgt de standaardmijlpaalstap', () => {
   const { milestoneStep: _step, ...preferences } = blank().preferences;
   assert.equal(validate({ ...blank(), preferences }).preferences.milestoneStep, 1_000_000);
-  assert.throws(() => validate({ ...blank(), preferences: { ...preferences, milestoneStep: 123 } }), /invalidLedger/);
+  assert.equal(brokenRule({ ...blank(), preferences: { ...preferences, milestoneStep: 123 } }), 'preferences');
 });
 
 test('totaal rendement ooit telt bekende perioden op en volgt de schuldvoorkeur', () => {

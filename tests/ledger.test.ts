@@ -11,6 +11,7 @@ import { planMeasurements } from '../src/balances.ts';
 import { snapshot, history, noteOn } from '../src/ledger/queries.ts';
 import { returns, monthlyReturns } from '../src/ledger/returns.ts';
 import { check, validate } from '../src/ledger/validate.ts';
+import { brokenRule } from './fixtures.ts';
 import type { LedgerViolation } from '../src/types/problems.ts';
 import { proposeBalances, saveBalances } from '../src/balances.ts';
 import { BackupPasswordError, encrypt, decrypt, csv, minPasswordLength, passwordErrors } from '../src/backup.ts';
@@ -93,10 +94,13 @@ test('een doel van nul euro kan worden hersteld als alleen schulden en hypotheke
   data.preferences.goals = [goal];
   const password = 'een eigen back-upwachtwoord';
   assert.deepEqual((await decrypt(await encrypt(data, password), password)).preferences.goals, [goal]);
-  for (const assetIds of [[], ['cash'], ['cash', 'debt'], ['debt', 'onbekend']]) {
-    assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, assetIds }] } }), /invalidLedger/);
+  const rules = { goalAssets: [[], ['debt', 'onbekend']], goalZeroAssets: [['cash'], ['cash', 'debt']] };
+  for (const [rule, lists] of Object.entries(rules)) {
+    for (const assetIds of lists) {
+      assert.equal(brokenRule({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, assetIds }] } }), rule);
+    }
   }
-  assert.throws(() => validate({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, cents: -1 }] } }), /invalidLedger/);
+  assert.equal(brokenRule({ ...data, preferences: { ...data.preferences, goals: [{ ...goal, cents: -1 }] } }), 'goalAmount');
 });
 
 test('een meetellende schuld kan niet worden omgezet naar een bezitting zolang het nuldoel bestaat', () => {
@@ -109,8 +113,8 @@ test('een meetellende schuld kan niet worden omgezet naar een bezitting zolang h
 test('spaardoelen met dubbele sleutels of ongeldige posten worden geweigerd', () => {
   const data = fixture();
   const goal = { id: 'buffer', name: 'Buffer', cents: 800_000, assetIds: ['cash'] };
-  for (const goals of [[goal, { ...goal }], [{ ...goal, assetIds: ['onbekend'] }]]) {
-    assert.throws(() => validate({ ...data, preferences: { rhythm: 'month', chart: 'line', goals } }), /invalidLedger/);
+  for (const [rule, goals] of [['goalId', [goal, { ...goal }]], ['goalAssets', [{ ...goal, assetIds: ['onbekend'] }]]] as const) {
+    assert.equal(brokenRule({ ...data, preferences: { rhythm: 'month', chart: 'line', goals } }), rule);
   }
 });
 
@@ -160,7 +164,7 @@ test('de categorie hypotheek blijft behouden bij herstel van een back-up', async
 
   assert.deepEqual(restored, data);
   assert.match(csv(restored), /"Woninglening";"Hypotheek"/);
-  assert.throws(() => validate({ ...data, measurements: [{ ...data.measurements[0], cents: -1 }] }), /invalidLedger/);
+  assert.equal(brokenRule({ ...data, measurements: [{ ...data.measurements[0], cents: -1 }] }), 'measurementNegativeDebt');
 });
 
 test('een categoriewijziging behoudt metingen en past de berekening op eerdere peildata aan', () => {
@@ -399,7 +403,7 @@ test('een oud bestand zonder notities of schuldrentevoorkeur wordt nog ingelezen
   const restored = validate({ ...rest, preferences });
   assert.deepEqual(restored.notes, []);
   assert.equal(restored.preferences.includeDebtReturn, true);
-  assert.throws(() => validate({ ...rest, preferences, notes: [{ date: '2026-01-31', text: '' }] }), /invalidLedger/);
+  assert.equal(brokenRule({ ...rest, preferences, notes: [{ date: '2026-01-31', text: '' }] }), 'noteText');
 });
 
 test('een notitie per peildatum blijft bewaard in een versleutelde back-up', async () => {
@@ -434,7 +438,7 @@ test('een grote administratie valideert binnen redelijke tijd', () => {
   assert.equal(valid.preferences.goals.length, 2_000);
   // The quadratic note check alone took seconds for this many notes.
   assert.ok(elapsed < 1_000, 'validatie duurde ' + Math.round(elapsed) + ' ms');
-  assert.throws(() => validate({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), /invalidLedger/);
+  assert.equal(brokenRule({ ...big, notes: [...big.notes, { date: day(39_999), text: 'Dubbel' }] }), 'noteDuplicate');
 });
 
 test('een reeks historische standen voor één post wordt in één keer opgeslagen', () => {

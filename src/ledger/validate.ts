@@ -117,7 +117,7 @@ export function check(value: unknown): Result<Ledger, LedgerViolation> {
   for (const { row, index } of intervals.sort((a, b) => a.row.from.localeCompare(b.row.from))) {
     const previous = endByAsset.get(row.assetId);
     if (previous && previous > row.from) {
-      return err({ rule: 'contributionOverlap', asset: nameOf(row.assetId), from: row.from, to: previous, place: { list: 'contributions', index } });
+      return err({ rule: 'contributionOverlap', asset: nameOf(row.assetId), earlierTo: previous, laterFrom: row.from, place: { list: 'contributions', index } });
     }
     endByAsset.set(row.assetId, row.to);
   }
@@ -150,7 +150,7 @@ export function check(value: unknown): Result<Ledger, LedgerViolation> {
     if (!record(row)) { return err({ rule: 'goalRecord', number: index + 1, place }); }
     const goal = labelOf(row, index);
     if (!nonempty(row.id) || goalIds.has(row.id)) { return err({ rule: 'goalId', goal, place }); }
-    if (!nonempty(row.name)) { return err({ rule: 'goalName', goal, place }); }
+    if (!nonempty(row.name)) { return err({ rule: 'goalName', number: index + 1, place }); }
     if (!validCents(row.cents) || row.cents < 0) { return err({ rule: 'goalAmount', goal, place }); }
     if (!Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
         !row.assetIds.every(id => typeof id === 'string' && assets.has(id))) {

@@ -75,7 +75,7 @@ export function violationText(violation: LedgerViolation): string {
     case 'contributionOffMeasurement':
       return `de inleg van ${quoted(violation.asset)} van ${violation.from} tot ${violation.to} begint of eindigt niet op een stand`;
     case 'contributionOverlap':
-      return `de inlegperiodes van ${quoted(violation.asset)} overlappen: één loopt tot ${violation.to}, een andere begint op ${violation.from}`;
+      return `de inlegperiodes van ${quoted(violation.asset)} overlappen: één loopt tot ${violation.earlierTo}, een andere begint op ${violation.laterFrom}`;
     case 'notesList': return 'de notities zijn geen lijst';
     case 'noteDate': return `notitie ${violation.number} heeft geen geldige datum`;
     case 'noteText': return `de notitie bij ${violation.date} is leeg of langer dan 1000 tekens`;
@@ -84,7 +84,7 @@ export function violationText(violation: LedgerViolation): string {
     case 'goalsList': return 'de spaardoelen zijn geen lijst';
     case 'goalRecord': return `spaardoel ${violation.number} is geen spaardoel`;
     case 'goalId': return `${goalLabel(violation.goal)} heeft geen sleutel, of dezelfde als een eerder doel`;
-    case 'goalName': return `${goalLabel(violation.goal)} heeft geen naam, of een naam van meer dan 200 tekens`;
+    case 'goalName': return `spaardoel ${violation.number} heeft geen naam, of een naam van meer dan 200 tekens`;
     case 'goalAmount': return `${goalLabel(violation.goal)} heeft een ongeldig doelbedrag`;
     case 'goalAssets': return `${goalLabel(violation.goal)} telt geen posten, dezelfde post twee keer of een onbekende post`;
     case 'goalZeroAssets': return `${goalLabel(violation.goal)} heeft doelbedrag € 0 maar telt ook bezittingen`;

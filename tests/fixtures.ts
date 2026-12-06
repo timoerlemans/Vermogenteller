@@ -1,6 +1,7 @@
 import { unwrap } from '../src/domain/result.ts';
 import { blank } from '../src/ledger/model.ts';
 import { addAsset, applyRound, closeAsset, editAsset, setLoan, setNote } from '../src/ledger/operations.ts';
+import { check } from '../src/ledger/validate.ts';
 import type { Ledger } from '../src/types/ledger.ts';
 
 export function sample(): Ledger {
@@ -26,4 +27,10 @@ export function sorted(data: Ledger) {
   const key = (row: { assetId: string; date?: string; from?: string }) => row.assetId + (row.date ?? row.from);
   return { ...data, measurements: [...data.measurements].sort((a, b) => key(a).localeCompare(key(b))),
     contributions: [...data.contributions].sort((a, b) => key(a).localeCompare(key(b))) };
+}
+
+/** The rule an invalid ledger breaks, or undefined when it is valid. */
+export function brokenRule(value: unknown) {
+  const result = check(value);
+  return result.ok ? undefined : result.error.rule;
 }

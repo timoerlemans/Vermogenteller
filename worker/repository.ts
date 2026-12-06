@@ -1,5 +1,5 @@
 import { blank } from '../src/ledger/model.ts';
-import { check, validate } from '../src/ledger/validate.ts';
+import { check } from '../src/ledger/validate.ts';
 import { violationText } from '../src/messages.ts';
 import type { LedgerViolation } from '../src/types/problems.ts';
 import type { Ledger, Stored } from '../src/types/ledger.ts';
@@ -45,7 +45,7 @@ function fromRows(rows: Rows): Ledger {
     const list = termsByAsset.get(row.asset_id);
     if (list) { list.push(row); } else { termsByAsset.set(row.asset_id, [row]); }
   }
-  return validate({
+  const checked = check({
     assets: byPosition(rows.assets).map(row => ({
       id: row.id, name: row.name, kind: row.kind,
       ...(row.availability ? { availability: row.availability } : {}),
@@ -69,6 +69,9 @@ function fromRows(rows: Rows): Ledger {
       })),
     },
   });
+  // A stored ledger was valid when it was saved, so this is a bug; the message names the broken rule for the log.
+  if (!checked.ok) { throw new Error('De opgeslagen administratie is ongeldig: ' + violationText(checked.error) + '.'); }
+  return checked.value;
 }
 
 export class ConflictError extends Error {
