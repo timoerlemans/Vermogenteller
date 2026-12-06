@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, moveAsset, setLoan } from '../src/ledger.ts';
-import { ConflictError, loadLedger, saveLedger, userId } from '../worker/repository.ts';
+import { ConflictError, loadLedger, saveLedger, userId, type Database, type Statement } from '../worker/repository.ts';
 import { memoryDatabase } from './d1.ts';
 import { sample, sorted } from './fixtures.ts';
 
@@ -59,4 +59,44 @@ test('gebruikers zien elkaars administratie niet', async () => {
 
   assert.equal((await loadLedger(db, ann)).data.assets.length, 3);
   assert.deepEqual((await loadLedger(db, bob)).data, blank());
+});
+
+/**
+ * A database on which a save in another request runs right after the first call of the code under test has answered,
+ * like a save that lands between two queries of a load.
+ */
+function saveBetweenCalls(db: Database, save: () => Promise<unknown>): Database {
+  let pending: (() => Promise<unknown>) | null = save;
+  async function after<T>(result: Promise<T>) {
+    const value = await result;
+    const run = pending;
+    pending = null;
+    if (run) {
+      await run();
+    }
+    return value;
+  }
+  type Wrapped = Statement & { inner: Statement };
+  const wrap = (inner: Statement): Wrapped => ({
+    inner,
+    bind: (...values) => wrap(inner.bind(...values)),
+    all: () => after(inner.all()),
+    first: () => after(inner.first()),
+  }) as Wrapped;
+  return {
+    prepare: sql => wrap(db.prepare(sql)),
+    batch: statements => after(db.batch(statements.map(statement => (statement as Wrapped).inner))),
+  };
+}
+
+test('een leesactie die met een opslag overlapt, geeft de hele oude of de hele nieuwe revisie', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  const before = sample();
+  await saveLedger(db, user, 0, before);
+  const after = { ...blank(), notes: [{ date: '2026-12-01', text: 'Alles verkocht' }] };
+  const stored = await loadLedger(saveBetweenCalls(db, () => saveLedger(db, user, 1, after)), user);
+  assert.equal((await loadLedger(db, user)).revision, 2);
+  const expected = stored.revision === 1 ? before : after;
+  assert.deepEqual(sorted(stored.data), sorted(expected));
 });
