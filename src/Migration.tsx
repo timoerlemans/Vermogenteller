@@ -3,26 +3,58 @@ import { changes } from './backup.ts';
 import { blank, type Ledger } from './ledger.ts';
 import { BusyButton, Dialog, errorText } from './ui.tsx';
 
-export function MigrationDialog({ local, migrate, skip, close }: {
-  local: Ledger; migrate: () => Promise<void>; skip: () => void; close: () => void;
+/**
+ * Offers to move the ledger that this browser holds from before the online storage, in three steps: the account it
+ * would go to, before any financial detail, since a shared browser profile can hold someone else's ledger; then what
+ * it contains; and once it is saved, whether to remove the local copy.
+ */
+export function MigrationDialog({ local, email, migrate, skip, close, deleteLocal }: {
+  local: Ledger; email: string; migrate: () => Promise<void>; skip: () => void; close: () => void; deleteLocal: () => Promise<void>;
 }) {
+  const [step, setStep] = useState<'choose' | 'review' | 'saved'>('choose');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function confirm() {
+
+  async function run(work: () => Promise<void>, then?: () => void) {
     setBusy(true);
     setError('');
-    try { await migrate(); }
-    catch (failure) { setError(errorText(failure)); }
+    try {
+      await work();
+      then?.();
+    } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
-  return <Dialog title="Lokale administratie overzetten" onClose={close} busy={busy}>
+
+  const failure = error && <p className="error" role="alert">{error}</p>;
+  return <Dialog title="Oude administratie in deze browser" onClose={close} busy={busy}>
     <div className="form-stack">
-      <p>In deze browser staat nog een administratie met {local.assets.length} posten en {local.measurements.length} metingen. Je online administratie is nog leeg. Zet de lokale gegevens over om ze op elk apparaat te kunnen gebruiken.</p>
-      <ul className="restore-diff">{changes(blank(), local).map((row, index) => <li key={index}>{row}</li>)}</ul>
-      <p className="field-note">De gegevens blijven ook in deze browser staan.</p>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="form-actions"><button className="button secondary" onClick={skip} disabled={busy}>Niet overzetten</button>
-        <BusyButton className="button primary" onClick={confirm} busy={busy} busyLabel="Overzetten…">Overzetten</BusyButton></div>
+      {step === 'choose' && <>
+        <p>In deze browser staat nog een administratie van vóór de online opslag. Je kunt haar overzetten naar het account
+          waarmee je nu bent ingelogd: <b>{email}</b>.</p>
+        <p className="field-note">Deel je deze browser met iemand anders? Controleer dan eerst of deze administratie van jou is.
+          Zet haar alleen over als ze bij dit account hoort.</p>
+        <div className="form-actions"><button className="button secondary" onClick={skip}>Niet overzetten</button>
+          <button className="button primary" onClick={() => setStep('review')}>Gegevens bekijken</button></div>
+      </>}
+      {step === 'review' && <>
+        <p>De lokale administratie heeft {local.assets.length} posten en {local.measurements.length} metingen. Je online
+          administratie is nog leeg.</p>
+        <ul className="restore-diff">{changes(blank(), local).map((row, index) => <li key={index}>{row}</li>)}</ul>
+        <p className="field-note">De gegevens blijven in deze browser staan. Na het overzetten kun je de lokale kopie verwijderen.</p>
+        {failure}
+        <div className="form-actions"><button className="button secondary" onClick={skip} disabled={busy}>Niet overzetten</button>
+          <BusyButton className="button primary" onClick={() => run(migrate, () => setStep('saved'))} busy={busy}
+            busyLabel="Overzetten…">Overzetten naar {email}</BusyButton></div>
+      </>}
+      {step === 'saved' && <>
+        <p>De administratie staat nu online bij <b>{email}</b>. In deze browser staat nog een lokale kopie.</p>
+        <p className="field-note">Verwijder de lokale kopie als anderen deze browser ook gebruiken. Dit kun je niet ongedaan maken.
+          De online administratie blijft bestaan.</p>
+        {failure}
+        <div className="form-actions"><button className="button secondary" onClick={close} disabled={busy}>Lokale kopie bewaren</button>
+          <BusyButton className="button danger" onClick={() => run(deleteLocal)} busy={busy}
+            busyLabel="Verwijderen…">Lokale kopie verwijderen</BusyButton></div>
+      </>}
     </div>
   </Dialog>;
 }

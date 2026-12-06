@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { today } from './clock.ts';
 import type { Ledger, Stored } from './ledger.ts';
-import { loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
+import { deleteLegacy, loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
 import { load, removeOfflineCache, store } from './storage.ts';
 import { saveStatus } from './saveStatus.ts';
 import { createLedgerSession, type Change } from './ledgerSession.ts';
@@ -61,7 +61,13 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
       return;
     }
     await save(legacy);
+    // The dialog stays open, to offer removing the local copy; the marker keeps it from being offered again.
     localStorage.setItem(migrationMarker, today());
+  }
+
+  /** Removes the local copy after a migration and closes the dialog. */
+  async function deleteLocalCopy() {
+    await deleteLegacy();
     setLegacy(null);
   }
 
@@ -72,7 +78,7 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
   }
 
   return {
-    session, state, loading, loadError, retry: loadLedger, email, legacy, status, save, migrate, skipMigration,
+    session, state, loading, loadError, retry: loadLedger, email, legacy, status, save, migrate, skipMigration, deleteLocalCopy,
     closeMigration: () => setLegacy(null),
   };
 }

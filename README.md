@@ -31,7 +31,7 @@ npm run test:e2e
 
 ## Gegevens bewaren
 
-De administratie staat per gebruiker in Cloudflare D1, in gewone tabellen met bedragen in centen en datums als `YYYY-MM-DD` (zie `migrations/`). Je opent haar op elk apparaat waar je inlogt. Een administratie die nog in IndexedDB van deze browser staat, biedt de app één keer aan om over te zetten.
+De administratie staat per gebruiker in Cloudflare D1, in gewone tabellen met bedragen in centen en datums als `YYYY-MM-DD` (zie `migrations/`). Je opent haar op elk apparaat waar je inlogt. Een administratie die nog in IndexedDB van deze browser staat, biedt de app één keer aan om over te zetten naar het ingelogde account. Daarna kun je de lokale kopie verwijderen.
 
 Via **Instellingen** maak je daarnaast een versleutelde back-up met een eigen wachtwoord of een CSV-export voor gebruik in een spreadsheet.
 

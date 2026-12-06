@@ -4,7 +4,7 @@
 
 Vermogenteller is a Dutch-language React and TypeScript app built with Vite. `src/main.tsx` mounts the app; `src/routes.ts` handles hash navigation, `src/useLedger.ts` loads and saves the ledger, and `src/Sidebar.tsx` holds the navigation. `src/Overview.tsx`, `src/Entries.tsx`, and `src/Settings.tsx` contain the main screens. Reuse shared UI from `src/ui.tsx` and styles from `src/styles.css`.
 
-Keep ledger calculations and validation in `src/ledger.ts`, the API client in `src/storage.ts`, the read-only IndexedDB import in `src/legacy.ts`, and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. The Cloudflare Worker lives in `worker/` (API, Access authentication, D1 repository) and the D1 schema in `migrations/`. Tests live in `tests/`; `tests/d1.ts` runs the migrations on `node:sqlite`. Browser tests live in `e2e/*.spec.ts` and seed fictional data through the API with `e2e/ledger.ts`. The web app manifest and icons live in `public/`.
+Keep ledger calculations and validation in `src/ledger.ts`, the API client in `src/storage.ts`, the IndexedDB import in `src/legacy.ts` (it only reads, and removes the local copy when the user asks), and encrypted backups and CSV export in `src/backup.ts`. Use the fictional ledger in `src/example.ts` for demo data. The Cloudflare Worker lives in `worker/` (API, Access authentication, D1 repository) and the D1 schema in `migrations/`. Tests live in `tests/`; `tests/d1.ts` runs the migrations on `node:sqlite`. Browser tests live in `e2e/*.spec.ts` and seed fictional data through the API with `e2e/ledger.ts`. The web app manifest and icons live in `public/`.
 
 ## Build, Test, and Development
 

@@ -163,11 +163,15 @@ function App() {
       </main>
     </div>
     {add && <AddDialog data={state.data} onClose={() => setAdd(false)} save={save} />}
-    {legacy && <MigrationDialog local={legacy} close={ledger.closeMigration} skip={ledger.skipMigration}
+    {legacy && <MigrationDialog local={legacy} email={email} close={ledger.closeMigration} skip={ledger.skipMigration}
       migrate={async () => {
         await ledger.migrate();
         makeOwn();
         showToast('Lokale administratie overgezet.');
+      }}
+      deleteLocal={async () => {
+        await ledger.deleteLocalCopy();
+        showToast('Lokale kopie verwijderd.');
       }} />}
     <ToastRegion toast={toast} />
   </div></UnsavedReport.Provider>;
