@@ -90,3 +90,21 @@ test('de hersteldialoog heeft geen axe-overtredingen en houdt de focus bij de fo
   await expect(dialog).toBeHidden();
   await expect(open).toBeFocused();
 });
+
+test.describe('in het donkere thema', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('hebben het overzicht, Bijwerken en Instellingen geen axe-overtredingen', async ({ page, request }) => {
+    await seed(request, debts(true));
+    await page.goto('/#overzicht');
+    await expect(page.getByRole('region', { name: 'Vermogen in cijfers' }).getByText('Totale schulden')).toBeVisible();
+    // The page follows the system: the dark values of styles.css apply.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgb(21, 18, 27)');
+    expect(await violations(page)).toEqual([]);
+    for (const screen of ['bijwerken', 'instellingen']) {
+      await page.goto(`/#${screen}`);
+      await expect(page.locator('main h1')).toBeVisible();
+      expect(await violations(page)).toEqual([]);
+    }
+  });
+});
