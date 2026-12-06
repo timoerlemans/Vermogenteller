@@ -15,6 +15,9 @@ export interface LedgerStore {
  */
 export type Change = Ledger | ((current: Ledger) => Ledger);
 
+/** A save refused because the ledger changed after the version it was based on; the newest version is loaded by then. */
+export class OutdatedError extends Error {}
+
 export type SessionState = {
   stored: Stored;
   email: string;
@@ -88,7 +91,7 @@ export function createLedgerSession(store: LedgerStore) {
     if (base !== null && base !== state.stored.revision) {
       // The caller built this ledger from a version that an earlier save in this browser has replaced since.
       finish(false);
-      throw new Error(outdated);
+      throw new OutdatedError(outdated);
     }
     for (let tries = 1; ; tries += 1) {
       try {
@@ -116,17 +119,18 @@ export function createLedgerSession(store: LedgerStore) {
       }
       // The next save goes on top of the newest version, while the page keeps what the user typed.
       finish(false, newer(latest));
-      throw new Error(conflict);
+      throw new OutdatedError(conflict);
     }
   }
 
   /**
    * Saves a change after the saves before it. Resolves with the saved ledger; rejects with a message for the user.
    * After a conflict the newest version is loaded, so a next save does not fail on the same conflict; a function change
-   * is then applied to that version once more.
+   * is then applied to that version once more. A whole ledger may name the revision it was based on, such as the one a
+   * preview compared it with; it is refused with an OutdatedError when the ledger is no longer that revision.
    */
-  function save(change: Change): Promise<Stored> {
-    const base = typeof change === 'function' ? null : state.stored.revision;
+  function save(change: Change, basedOn?: number): Promise<Stored> {
+    const base = typeof change === 'function' ? null : basedOn ?? state.stored.revision;
     waiting += 1;
     set({ saving: true });
     const run = queue.then(() => attempt(change, base));

@@ -111,8 +111,8 @@ function App() {
     navigate('bijwerken');
   }
 
-  async function save(change: Change, notice: string) {
-    await ledger.save(change);
+  async function save(change: Change, notice: string, basedOn?: number) {
+    await ledger.save(change, basedOn);
     showToast(notice);
   }
 
@@ -149,10 +149,14 @@ function App() {
             edit={update} save={save} preview={!own} />
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
             save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
-          : <Settings key={settingsVersion} data={state.data}
+          : <Settings key={settingsVersion} data={state.data} revision={state.revision}
             save={(change, notice) => save(current => ({ ...current, preferences: change(current.preferences) }), notice)}
-            // A restore replaces the ledger on purpose, so it goes on top of the newest version.
-            restore={async next => { await save(() => next, 'Back-up hersteld.'); setDate(today()); setSettingsVersion(version => version + 1); }}
+            // A restore replaces the version the user compared it with, and is refused once that version is no longer the newest.
+            restore={async (next, basedOn, notice) => {
+              await save(next, notice, basedOn);
+              setDate(today());
+              setSettingsVersion(version => version + 1);
+            }}
             email={email} showLogout={showLogout} />}
       </main>
     </div>
