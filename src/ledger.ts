@@ -91,16 +91,24 @@ export function readGoals(assets: readonly Asset[], goals: readonly GoalDraft[])
   return goals.map(({ id, name, amount, assetIds }) => ({ id, name: name.trim(), cents: parseCents(amount), assetIds }));
 }
 
-/** A goal that was changed both here and elsewhere since the version the form started from; undefined is a removed goal. */
-export type GoalConflict = { mine?: Goal; theirs?: Goal };
+/**
+ * A goal that cannot be saved as it is: changed both here and elsewhere since the version the form started from, or
+ * counting a post that was removed elsewhere. undefined is a removed goal.
+ */
+export type GoalConflict = { reason: 'changed' | 'removedPost'; mine?: Goal; theirs?: Goal };
+
+/** The id of the goal a conflict is about. */
+export function conflictId({ mine, theirs }: GoalConflict) {
+  return (mine ?? theirs)!.id;
+}
 
 /** Goals that cannot be merged without overwriting a change made elsewhere. */
 export class GoalConflictError extends Error {
   readonly conflicts: GoalConflict[];
   constructor(conflicts: GoalConflict[]) {
-    const names = conflicts.map(({ mine, theirs }) => '„' + (mine ?? theirs)!.name + '”').join(', ');
-    super((conflicts.length > 1 ? 'De spaardoelen ' : 'Het spaardoel ') + names + (conflicts.length > 1 ? ' zijn' : ' is')
-      + ' intussen ook in een ander venster of op een ander apparaat gewijzigd. Er is niets opgeslagen.');
+    const many = conflicts.length > 1;
+    super('Er is niets opgeslagen. ' + (many ? 'Deze spaardoelen botsen' : 'Dit spaardoel botst')
+      + ' met een wijziging in een ander venster of op een ander apparaat.');
     this.conflicts = conflicts;
   }
 }
@@ -134,12 +142,12 @@ export function mergeGoals(base: readonly Goal[], mine: readonly Goal[], theirs:
       if (there) {
         merged.push(there);
       }
-    } else if (sameGoal(there, before) && here?.assetIds.every(assetId => known.has(assetId)) !== false) {
-      if (here) {
-        merged.push(here);
-      }
-    } else {
-      conflicts.push({ mine: here, theirs: there });
+    } else if (!sameGoal(there, before)) {
+      conflicts.push({ reason: 'changed', mine: here, theirs: there });
+    } else if (here && !here.assetIds.every(assetId => known.has(assetId))) {
+      conflicts.push({ reason: 'removedPost', mine: here, theirs: there });
+    } else if (here) {
+      merged.push(here);
     }
   }
   if (conflicts.length) {

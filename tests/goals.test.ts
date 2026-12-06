@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GoalConflictError, mergeGoals, type Asset, type Goal } from '../src/ledger.ts';
+import { blank, GoalConflictError, mergeGoals, type Asset, type Goal, type Ledger } from '../src/ledger.ts';
+import { createLedgerSession } from '../src/ledgerSession.ts';
+import { ConflictError } from '../src/storage.ts';
 
 const assets: Asset[] = [
   { id: 'a', name: 'Spaarrekening', kind: 'savings' },
@@ -42,8 +44,7 @@ test('twee bewerkingen aan hetzelfde doel geven een conflict met beide versies',
   const theirs = { ...buffer, cents: 700000 };
   assert.throws(() => mergeGoals([buffer], [mine], [theirs], assets), (error: unknown) => {
     assert.ok(error instanceof GoalConflictError);
-    assert.deepEqual(error.conflicts, [{ mine, theirs }]);
-    assert.match(error.message, /Buffer/);
+    assert.deepEqual(error.conflicts, [{ reason: 'changed', mine, theirs }]);
     return true;
   });
 });
@@ -56,5 +57,60 @@ test('een eigen wijziging aan een doel dat elders is verwijderd, is een conflict
 
 test('een nieuw eigen doel met een post die elders is verwijderd, is een conflict', () => {
   const fresh: Goal = { id: 'g5', name: 'Nieuw', cents: 1, assetIds: ['b'] };
-  assert.throws(() => mergeGoals([], [fresh], [], [assets[0]]), GoalConflictError);
+  assert.throws(() => mergeGoals([], [fresh], [], [assets[0]]),
+    (error: unknown) => error instanceof GoalConflictError && error.conflicts[0].reason === 'removedPost');
+});
+
+test('een eigen verwijdering van een doel dat elders is gewijzigd, is een conflict', () => {
+  const theirs = { ...house, cents: 1 };
+  assert.throws(() => mergeGoals([buffer, house], [buffer], [buffer, theirs], assets),
+    (error: unknown) => error instanceof GoalConflictError && error.conflicts[0].mine === undefined && error.conflicts[0].theirs === theirs);
+});
+
+test('de eigen volgorde blijft, ook als de doelen elders anders staan', () => {
+  assert.deepEqual(names(mergeGoals([buffer, house], [house, buffer], [buffer, house], assets)), ['Huis 4000000', 'Buffer 500000']);
+});
+
+/** A server that takes one save elsewhere before the first save of the session arrives. */
+function serverWithChangeElsewhere(start: Ledger, elsewhere: (data: Ledger) => Ledger) {
+  let stored = { revision: 1, data: start };
+  let changed = false;
+  return {
+    get stored() { return stored; },
+    port: {
+      async load() { return { ...stored, email: 'ann@example.nl' }; },
+      async store(expected: number, data: Ledger) {
+        if (!changed) {
+          changed = true;
+          stored = { revision: stored.revision + 1, data: elsewhere(stored.data) };
+        }
+        if (expected !== stored.revision) {
+          throw new ConflictError('De administratie is elders gewijzigd.');
+        }
+        stored = { revision: stored.revision + 1, data };
+        return stored;
+      },
+    },
+  };
+}
+
+test('na een conflict houdt opslaan een doel dat een tweede sessie intussen heeft toegevoegd, en het meetritme van daar', async () => {
+  const start: Ledger = { ...blank(), assets, preferences: { ...blank().preferences, goals: [buffer] } };
+  const server = serverWithChangeElsewhere(start, data => ({ ...data, preferences: { ...data.preferences, rhythm: 'week', goals: [buffer, house] } }));
+  const session = createLedgerSession(server.port);
+  await session.load();
+  const trip: Goal = { id: 'g3', name: 'Reis', cents: 300000, assetIds: ['a'] };
+  await session.save(current => ({ ...current, preferences: { ...current.preferences, goals: mergeGoals([buffer], [buffer, trip], current.preferences.goals, current.assets) } }));
+  assert.deepEqual(names(server.stored.data.preferences.goals), ['Buffer 500000', 'Reis 300000', 'Huis 4000000']);
+  assert.equal(server.stored.data.preferences.rhythm, 'week');
+});
+
+test('na een conflict wordt een nieuw doel met een post die de tweede sessie heeft verwijderd niet opgeslagen', async () => {
+  const start: Ledger = { ...blank(), assets };
+  const server = serverWithChangeElsewhere(start, data => ({ ...data, assets: [assets[0]] }));
+  const session = createLedgerSession(server.port);
+  await session.load();
+  const fresh: Goal = { id: 'g5', name: 'Nieuw', cents: 1, assetIds: ['b'] };
+  await assert.rejects(session.save(current => ({ ...current, preferences: { ...current.preferences, goals: mergeGoals([], [fresh], current.preferences.goals, current.assets) } })), GoalConflictError);
+  assert.deepEqual(server.stored.data.preferences.goals, []);
 });

@@ -150,7 +150,7 @@ function App() {
           : route === 'bijwerken' ? <Update data={state.data} date={updateDate} setDate={setUpdateDate}
             save={save} add={begin} complete={() => { setDate(updateDate); navigate('overzicht'); }} />
           : <Settings key={settingsVersion} data={state.data} revision={state.revision}
-            save={(change, notice) => save(current => ({ ...current, preferences: change(current.preferences) }), notice)}
+            save={(change, notice) => save(current => ({ ...current, preferences: change(current.preferences, current) }), notice)}
             // A restore replaces the version the user compared it with, and is refused once that version is no longer the newest.
             restore={async (next, basedOn, notice) => {
               await save(next, notice, basedOn);
