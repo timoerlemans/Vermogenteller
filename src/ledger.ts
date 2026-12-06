@@ -766,7 +766,12 @@ export function validate(value: unknown): Ledger {
     const points = dates.get(asset.id);
     const place = { list: 'assets', index: indexOf.get(asset.id) } as const;
     if (!points?.size) { fail(`${named(asset.id)} heeft geen enkele stand`, place); }
-    if (asset.closedOn && points!.get(asset.closedOn) !== 0) { fail(`${named(asset.id)} is gesloten op ${asset.closedOn}, maar heeft daar geen stand van € 0`, place); }
+    if (asset.closedOn && points!.get(asset.closedOn) !== 0) {
+      // Points at the balance on the closing date when there is one, since that is the row to fix.
+      const closing = measurements.findIndex(row => row.assetId === asset.id && row.date === asset.closedOn);
+      fail(`${named(asset.id)} is gesloten op ${asset.closedOn}, maar heeft daar geen stand van € 0`,
+        closing < 0 ? place : { list: 'measurements', index: closing });
+    }
   }
   const contributions: Contribution[] = [];
   const endByAsset = new Map<string, { to: string; index: number }>();

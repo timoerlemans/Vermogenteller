@@ -13,7 +13,7 @@ export type RestoreFailure = { field: 'file' | 'password'; text: string };
 /** The ledger a restore would save, with the changes to the current one that the user confirms. */
 export type Proposal = { data: Ledger; changes: string[] };
 
-const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
+const errorText = (error: unknown) => error instanceof Error ? error.message : 'Er is iets misgegaan.';
 
 /**
  * Reads a chosen file: decrypts a backup with the password, or checks a CSV against the current ledger, so a CSV
@@ -89,9 +89,11 @@ function csvRows(text: string) {
   let line = 1;
   let start = 1;
   let quoted = false;
+  // The line where the open quote started, so a quote that is never closed is reported where it is.
+  let opened = 1;
   let closed = false;
   const source = text.replace(/^﻿/, '');
-  const broken = () => new Error(`Regel ${line}: een aanhalingsteken in de CSV staat op een onverwachte plek of is niet afgesloten.`);
+  const broken = (at = line) => new Error(`Regel ${at}: een aanhalingsteken in de CSV staat op een onverwachte plek of is niet afgesloten.`);
   const endRow = () => {
     cells.push(cell);
     if (cells.length > 1 || cells[0].trim()) { rows.push({ line: start, cells }); }
@@ -109,10 +111,10 @@ function csvRows(text: string) {
     } else if (char === ';') { cells.push(cell); cell = ''; closed = false; }
     else if (char === '\r' && source[index + 1] === '\n') { continue; }
     else if (char === '\n' || char === '\r') { line++; endRow(); }
-    else if (char === '"') { if (cell || closed) { throw broken(); } quoted = true; }
+    else if (char === '"') { if (cell || closed) { throw broken(); } quoted = true; opened = line; }
     else { if (closed) { throw broken(); } cell += char; }
   }
-  if (quoted) { throw broken(); }
+  if (quoted) { throw broken(opened); }
   endRow();
   return rows;
 }

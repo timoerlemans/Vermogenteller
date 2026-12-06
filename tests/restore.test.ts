@@ -51,7 +51,7 @@ test('een tegenstrijdige CSV noemt de regel en de reden', () => {
   assert.throws(() => parseCsv(gap, blank()), /^Error: Regel 2: de inleg van „Fonds” van 2026-01-31 tot 2026-02-28 begint of eindigt niet op een stand\.$/);
 });
 
-test('validate noemt reden en plaats van de eerste regel die niet klopt', () => {
+test('validate noemt de reden en de plaats van een regel die niet klopt', () => {
   const data = sample();
   const check = (value: unknown) => {
     try { validate(value); } catch (error) { assert.ok(error instanceof LedgerError); return [error.reason, error.place]; }
@@ -63,7 +63,29 @@ test('validate noemt reden en plaats van de eerste regel die niet klopt', () => 
     ['„=Studieschuld” heeft een negatieve schuld op 2026-04-30', { list: 'measurements', index: data.measurements.length }]);
   assert.deepEqual(check({ ...data, measurements: data.measurements.filter(row => row.assetId !== 'fund' || row.date !== '2026-03-31') }),
     ['„Fonds; "groei"” is gesloten op 2026-03-31, maar heeft daar geen stand van € 0', { list: 'assets', index: 2 }]);
+  const open = data.measurements.findIndex(row => row.assetId === 'fund' && row.date === '2026-03-31');
+  assert.deepEqual(check({ ...data, measurements: data.measurements.map((row, index) => index === open ? { ...row, cents: 500 } : row) }),
+    ['„Fonds; "groei"” is gesloten op 2026-03-31, maar heeft daar geen stand van € 0', { list: 'measurements', index: open }]);
   assert.deepEqual(check({ ...data, preferences: { ...data.preferences, goals: [{ ...data.preferences.goals[0], cents: -5 }] } }),
     ['spaardoel „Buffer” heeft een ongeldig doelbedrag', { list: 'goals', index: 0 }]);
   assert.match(new LedgerError('iets', undefined).message, /^De administratie in dit bestand is ongeldig: iets\.$/);
+});
+
+test('regelnummers kloppen met lege regels, LF-regeleinden en een cel over meerdere regels', () => {
+  const lines = (...rows: string[]) => rows.join('\n');
+  const row = (name: string, date: string, cents: string, from = '', contribution = '') =>
+    `"${name}";"Beleggingen";"${date}";"${cents}";"${from}";"${contribution}"`;
+  // A blank line and a name over two lines move the line of the duplicate balance to 6.
+  const text = lines(header, row('Fonds', '2026-01-31', '1,00'), '', row('Twee\nregels', '2026-01-31', '1,00'), row('Fonds', '2026-01-31', '2,00'));
+  assert.throws(() => parseCsv(text, blank()), /^Error: Regel 6: „Fonds” heeft twee standen op 2026-01-31\.$/);
+  // Periods are sorted for the overlap check; the line still is the one of the later row in the file.
+  const overlap = lines(header, row('Fonds', '2026-01-31', '1,00'), row('Fonds', '2026-03-31', '3,00', '2026-01-31', '1,00'),
+    row('Fonds', '2026-02-28', '2,00', '2026-01-31', '1,00'));
+  assert.throws(() => parseCsv(overlap, blank()), /^Error: Regel [34]: de inlegperiodes van „Fonds” overlappen/);
+});
+
+test('een aanhalingsteken dat niet sluit, wordt gemeld op de regel waar het opent', () => {
+  const text = [header, '"Sparen";"Spaargeld";"2026-01-31";"1,00";"";""', '"Sparen;Spaargeld;2026-02-28;1,00;;',
+    'Sparen;Spaargeld;2026-03-31;1,00;;', 'Sparen;Spaargeld;2026-04-30;1,00;;'].join('\r\n');
+  assert.throws(() => parseCsv(text, blank()), /^Error: Regel 3: een aanhalingsteken/);
 });

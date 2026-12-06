@@ -370,7 +370,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
       </>}
       <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
     </FormErrors></form>}
-    {result && 'error' in result && <p className="error" role="alert">Je administratie is intussen gewijzigd, en deze CSV past daar niet meer bij: {result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
+    {result && 'error' in result && <p className="error" role="alert">Je administratie is intussen gewijzigd. {result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
 }
