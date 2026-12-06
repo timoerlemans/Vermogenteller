@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blank, maxSaveBytes, validate, type Ledger } from '../src/ledger.ts';
-import { csv, decrypt, encrypt, fileSizeError, maxBackupBytes, maxCsvBytes, parseCsv, readImport } from '../src/backup.ts';
+import { csv, decrypt, encrypt, fileSizeError, maxBackupBytes, maxCsvBytes, readImport } from '../src/backup.ts';
+import { parseCsv } from '../src/restore.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 

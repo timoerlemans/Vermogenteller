@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { BackupPasswordError, changes, csv, decrypt, encrypt, fileSizeError, minPasswordLength, readImport, parseCsv, passwordErrors } from './backup.ts';
+import { csv, encrypt, fileSizeError, minPasswordLength, passwordErrors } from './backup.ts';
+import { prepare, readSource, type RestoreFailure, type RestoreSource } from './restore.ts';
 import { today } from './clock.ts';
 import { allowsZeroGoal, conflictId, euros, GoalConflictError, goalErrors, inputCents, mergeGoals, milestoneSteps, readGoals, wholeEuros, type Asset, type Goal, type GoalConflict, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
@@ -259,9 +260,6 @@ function BackupFields({ data, onStart, onDone, onBusy }: {
   </FormErrors></form>;
 }
 
-/** What the chosen file holds: a CSV is read again on top of each newer version, a decrypted back-up stays as it is. */
-type RestoreSource = { csv: string } | { backup: Ledger };
-
 function RestoreDialog({ data, revision, restore, csvImport, close }: {
   data: Ledger; revision: number; restore: (next: Ledger, basedOn: number, notice: string) => Promise<void>; csvImport: boolean; close: () => void;
 }) {
@@ -280,24 +278,13 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
   const [error, setError] = useState('');
   // Why the chosen file did not open: at the password field when the password does not fit, else at the file field.
   // It goes once another file or password is chosen.
-  const [contentError, setContentError] = useState<{ field: 'file' | 'password'; text: string }>();
+  const [contentError, setContentError] = useState<RestoreFailure>();
   const [busy, setBusy] = useState(false);
   const { form, reveal, failedSubmits } = useFormErrors();
   // A CSV keeps the current notes, preferences and goals, so it is read again whenever the ledger changes.
-  const result = useMemo<{ preview?: Ledger; error?: string }>(() => {
-    if (!source) {
-      return {};
-    }
-    if ('backup' in source) {
-      return { preview: source.backup };
-    }
-    try {
-      return { preview: parseCsv(source.csv, data) };
-    } catch (failure) {
-      return { error: errorText(failure) };
-    }
-  }, [source, data]);
-  const preview = result.preview;
+  const result = useMemo(() => source ? prepare(source, data) : undefined, [source, data]);
+  const proposal = result && 'proposal' in result ? result.proposal : undefined;
+  const preview = proposal?.data;
   // A newer version arrived while the comparison was on screen: show the comparison with it and ask again.
   // While a confirmation runs, its own save brings a newer version too; that one closes the dialog instead.
   if (source && !busy && revision !== shown) {
@@ -319,20 +306,16 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
     }
     setBusy(true);
     try {
-      const text = await readImport(file, csvImport ? 'csv' : 'backup');
-      if (csvImport) {
-        // Read once here, so that a file that does not fit is reported at the file field.
-        parseCsv(text, data);
-        setSource({ csv: text });
-      } else {
-        setSource({ backup: await decrypt(text, password) });
+      const read = await readSource(file, csvImport ? 'csv' : 'backup', password, data);
+      if ('failure' in read) {
+        setContentError(read.failure);
+        reveal();
+        return;
       }
+      setSource(read.source);
       setShown(latest.current);
       setChangedMeanwhile(false);
       setPassword('');
-    } catch (error) {
-      setContentError({ field: error instanceof BackupPasswordError ? 'password' : 'file', text: errorText(error) });
-      reveal();
     }
     finally { setBusy(false); }
   }
@@ -361,7 +344,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
     }
   }
 
-  const diff = preview ? changes(data, preview) : [];
+  const diff = proposal?.changes ?? [];
   return <Dialog title={csvImport ? 'CSV importeren' : 'Back-up herstellen'} onClose={close} busy={busy || backupBusy}>
     {preview ? <div className="form-stack">
       {changedMeanwhile && <p className="error" role="alert">Je administratie is intussen gewijzigd, op een ander apparaat of in een ander venster. Er is niets vervangen. Hieronder zie je de vergelijking met de nieuwste versie: bevestig opnieuw als die klopt.</p>}
@@ -387,7 +370,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
       </>}
       <BusyButton className="button primary left" busy={busy} busyLabel="Controleren…">Bestand controleren</BusyButton>
     </FormErrors></form>}
-    {result.error && <p className="error" role="alert">Je administratie is intussen gewijzigd, en deze CSV past daar niet meer bij: {result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
+    {result && 'error' in result && <p className="error" role="alert">Je administratie is intussen gewijzigd, en deze CSV past daar niet meer bij: {result.error} Er is niets vervangen. Kies het bestand opnieuw of annuleer.</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
 }

@@ -703,84 +703,139 @@ function nonempty(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 200;
 }
 
-export function validate(value: unknown): Ledger {
-  const error = new Error('De administratie in dit bestand is ongeldig.');
-  if (!record(value) || !Array.isArray(value.assets) || !Array.isArray(value.measurements) ||
-      !Array.isArray(value.contributions) || !record(value.preferences)) { throw error; }
-  const assets = new Map<string, Asset>();
-  for (const row of value.assets) {
-    if (!record(row) || !nonempty(row.id) || assets.has(row.id) || !nonempty(row.name) ||
-        typeof row.kind !== 'string' || !Object.hasOwn(kinds, row.kind) ||
-        (row.availability !== undefined && (typeof row.availability !== 'string' || !Object.hasOwn(availabilityLabels, row.availability) || isDebt(row.kind as Kind))) ||
-        (row.closedOn !== undefined && !isDate(row.closedOn)) || (row.color !== undefined && !isColor(row.color)) ||
-        (row.loan !== undefined && (!isDebt(row.kind as Kind) || !readLoan(row.loan)))) { throw error; }
-    assets.set(row.id, { id: row.id, name: row.name, kind: row.kind as Kind, ...(row.availability ? { availability: row.availability as Availability } : {}),
-      ...(row.closedOn ? { closedOn: row.closedOn } : {}), ...(row.color ? { color: row.color } : {}),
-      ...(row.loan ? { loan: readLoan(row.loan)! } : {}) });
+/** Where in a ledger validate found a problem: a list and the position of the row in it, counted from 0. */
+export type LedgerPlace = { list: 'assets' | 'measurements' | 'contributions' | 'notes' | 'goals' | 'preferences'; index?: number };
+
+/** A ledger that validate refuses, with the reason in Dutch and the place of the row that breaks a rule. */
+export class LedgerError extends Error {
+  readonly reason: string;
+  readonly place?: LedgerPlace;
+  constructor(reason: string, place?: LedgerPlace) {
+    super('De administratie in dit bestand is ongeldig: ' + reason + '.');
+    this.reason = reason;
+    this.place = place;
   }
+}
+
+export function validate(value: unknown): Ledger {
+  const fail = (reason: string, place?: LedgerPlace): never => { throw new LedgerError(reason, place); };
+  if (!record(value) || !Array.isArray(value.assets) || !Array.isArray(value.measurements) ||
+      !Array.isArray(value.contributions) || !record(value.preferences)) { fail('de lijsten met posten, standen, inleg of de voorkeuren ontbreken'); }
+  const data = value as Record<string, unknown> & { assets: unknown[]; measurements: unknown[]; contributions: unknown[]; preferences: Record<string, unknown> };
+  const assets = new Map<string, Asset>();
+  const indexOf = new Map<string, number>();
+  data.assets.forEach((row, index) => {
+    const place = { list: 'assets', index } as const;
+    if (!record(row)) { return fail(`post ${index + 1} is geen post`, place); }
+    const label = nonempty(row.name) ? `„${row.name}”` : `post ${index + 1}`;
+    if (!nonempty(row.id)) { fail(`${label} heeft geen geldige sleutel`, place); }
+    if (assets.has(row.id as string)) { fail(`${label} heeft dezelfde sleutel als een eerdere post`, place); }
+    if (!nonempty(row.name)) { fail(`post ${index + 1} heeft geen naam, of een naam van meer dan 200 tekens`, place); }
+    if (typeof row.kind !== 'string' || !Object.hasOwn(kinds, row.kind)) { fail(`${label} heeft een onbekende soort`, place); }
+    const kind = row.kind as Kind;
+    if (row.availability !== undefined && (typeof row.availability !== 'string' || !Object.hasOwn(availabilityLabels, row.availability) || isDebt(kind))) {
+      fail(`${label} heeft een ongeldige beschikbaarheid`, place);
+    }
+    if (row.closedOn !== undefined && !isDate(row.closedOn)) { fail(`${label} heeft een ongeldige sluitdatum`, place); }
+    if (row.color !== undefined && !isColor(row.color)) { fail(`${label} heeft een ongeldige kleur`, place); }
+    if (row.loan !== undefined && (!isDebt(kind) || !readLoan(row.loan))) { fail(`${label} heeft ongeldige rente of een ongeldig maandbedrag`, place); }
+    const id = row.id as string;
+    assets.set(id, { id, name: row.name as string, kind, ...(row.availability ? { availability: row.availability as Availability } : {}),
+      ...(row.closedOn ? { closedOn: row.closedOn as string } : {}), ...(row.color ? { color: row.color as string } : {}),
+      ...(row.loan ? { loan: readLoan(row.loan)! } : {}) });
+    indexOf.set(id, index);
+  });
+  const named = (id: string) => `„${assets.get(id)!.name}”`;
   const measurements: Measurement[] = [];
   const dates = new Map<string, Map<string, number>>();
-  for (const row of value.measurements) {
-    if (!record(row) || typeof row.assetId !== 'string' || !isDate(row.date) || !validCents(row.cents)) { throw error; }
-    const asset = assets.get(row.assetId);
+  data.measurements.forEach((row, index) => {
+    const place = { list: 'measurements', index } as const;
+    if (!record(row) || typeof row.assetId !== 'string' || !isDate(row.date) || !validCents(row.cents)) {
+      return fail(`stand ${index + 1} heeft geen geldige post, datum of bedrag`, place);
+    }
+    const asset = assets.get(row.assetId) ?? fail(`stand ${index + 1} hoort bij een onbekende post`, place);
     const points = dates.get(row.assetId) ?? new Map<string, number>();
-    if (!asset || points.has(row.date) || (isDebt(asset.kind) && row.cents < 0) ||
-        (asset.closedOn && row.date > asset.closedOn)) { throw error; }
+    if (points.has(row.date)) { fail(`${named(asset.id)} heeft twee standen op ${row.date}`, place); }
+    if (isDebt(asset.kind) && row.cents < 0) { fail(`${named(asset.id)} heeft een negatieve schuld op ${row.date}`, place); }
+    if (asset.closedOn && row.date > asset.closedOn) { fail(`${named(asset.id)} heeft een stand op ${row.date}, na de sluitdatum ${asset.closedOn}`, place); }
     points.set(row.date, row.cents);
     dates.set(row.assetId, points);
     measurements.push({ assetId: row.assetId, date: row.date, cents: row.cents });
-  }
+  });
   for (const asset of assets.values()) {
     const points = dates.get(asset.id);
-    if (!points?.size || (asset.closedOn && points.get(asset.closedOn) !== 0)) { throw error; }
+    const place = { list: 'assets', index: indexOf.get(asset.id) } as const;
+    if (!points?.size) { fail(`${named(asset.id)} heeft geen enkele stand`, place); }
+    if (asset.closedOn && points!.get(asset.closedOn) !== 0) { fail(`${named(asset.id)} is gesloten op ${asset.closedOn}, maar heeft daar geen stand van € 0`, place); }
   }
   const contributions: Contribution[] = [];
-  const endByAsset = new Map<string, string>();
-  const intervals: Contribution[] = [];
-  for (const row of value.contributions) {
+  const endByAsset = new Map<string, { to: string; index: number }>();
+  const intervals: { row: Contribution; index: number }[] = [];
+  data.contributions.forEach((row, index) => {
+    const place = { list: 'contributions', index } as const;
     // Recorded contributions can outlive the investment category.
     if (!record(row) || typeof row.assetId !== 'string' ||
-        !isDate(row.from) || !isDate(row.to) || row.from >= row.to || !validCents(row.cents)) { throw error; }
+        !isDate(row.from) || !isDate(row.to) || row.from >= row.to || !validCents(row.cents)) {
+      return fail(`inlegperiode ${index + 1} heeft geen geldige post, datums of bedrag`, place);
+    }
+    if (!assets.has(row.assetId)) { fail(`inlegperiode ${index + 1} hoort bij een onbekende post`, place); }
     const points = dates.get(row.assetId);
-    if (!points?.has(row.from) || !points.has(row.to)) { throw error; }
+    if (!points?.has(row.from) || !points.has(row.to)) {
+      fail(`de inleg van ${named(row.assetId)} van ${row.from} tot ${row.to} begint of eindigt niet op een stand`, place);
+    }
     const interval = { assetId: row.assetId, from: row.from, to: row.to, cents: row.cents };
     contributions.push(interval);
-    intervals.push(interval);
-  }
-  for (const row of intervals.sort((a, b) => a.from.localeCompare(b.from))) {
+    intervals.push({ row: interval, index });
+  });
+  for (const { row, index } of intervals.sort((a, b) => a.row.from.localeCompare(b.row.from))) {
     const previous = endByAsset.get(row.assetId);
-    if (previous && previous > row.from) { throw error; }
-    endByAsset.set(row.assetId, row.to);
+    if (previous && previous.to > row.from) {
+      fail(`de inlegperiodes van ${named(row.assetId)} overlappen: één loopt tot ${previous.to}, een andere begint op ${row.from}`, { list: 'contributions', index });
+    }
+    endByAsset.set(row.assetId, { to: row.to, index });
   }
   const notes: Note[] = [];
   const noteDates = new Set<string>();
-  const storedNotes = value.notes ?? [];
-  if (!Array.isArray(storedNotes)) { throw error; }
-  for (const row of storedNotes) {
-    if (!record(row) || !isDate(row.date) || typeof row.text !== 'string' || !row.text.trim() ||
-        row.text.length > 1000 || noteDates.has(row.date)) { throw error; }
+  const storedNotes = data.notes ?? [];
+  if (!Array.isArray(storedNotes)) { fail('de notities zijn geen lijst', { list: 'notes' }); }
+  (storedNotes as unknown[]).forEach((row, index) => {
+    const place = { list: 'notes', index } as const;
+    if (!record(row) || !isDate(row.date)) { return fail(`notitie ${index + 1} heeft geen geldige datum`, place); }
+    if (typeof row.text !== 'string' || !row.text.trim() || row.text.length > 1000) {
+      fail(`de notitie bij ${row.date} is leeg of langer dan 1000 tekens`, place);
+    }
+    if (noteDates.has(row.date)) { fail(`er zijn twee notities bij ${row.date}`, place); }
     noteDates.add(row.date);
-    notes.push({ date: row.date, text: row.text });
-  }
-  const { rhythm, chart, goal } = value.preferences;
-  const includeDebtReturn = value.preferences.includeDebtReturn ?? true;
-  const milestoneStep = value.preferences.milestoneStep ?? 1_000_000;
+    notes.push({ date: row.date, text: row.text as string });
+  });
+  const { rhythm, chart, goal } = data.preferences;
+  const includeDebtReturn = data.preferences.includeDebtReturn ?? true;
+  const milestoneStep = data.preferences.milestoneStep ?? 1_000_000;
   if ((rhythm !== 'week' && rhythm !== 'month') || (chart !== 'line' && chart !== 'bar') ||
-      typeof includeDebtReturn !== 'boolean' || !milestoneSteps.some(step => step === milestoneStep)) { throw error; }
-  const storedGoals = Object.hasOwn(value.preferences, 'goals') ? value.preferences.goals
+      typeof includeDebtReturn !== 'boolean' || !milestoneSteps.some(step => step === milestoneStep)) {
+    fail('het ritme, de grafieksoort, het rendement op schulden of de mijlpaalstap in de voorkeuren is ongeldig', { list: 'preferences' });
+  }
+  const storedGoals = Object.hasOwn(data.preferences, 'goals') ? data.preferences.goals
     : goal === null ? [] : record(goal) ? [{ ...goal, id: 'legacy-goal' }] : undefined;
-  if (!Array.isArray(storedGoals)) { throw error; }
+  if (!Array.isArray(storedGoals)) { fail('de spaardoelen zijn geen lijst', { list: 'goals' }); }
   const cleanAssets = [...assets.values()];
   const goalIds = new Set<string>();
-  const goals = storedGoals.map((row): Goal => {
-    if (!record(row) || !nonempty(row.id) || goalIds.has(row.id) ||
-        !nonempty(row.name) || !validCents(row.cents) || row.cents < 0 ||
-        !Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
-        !row.assetIds.every(id => typeof id === 'string' && assets.has(id)) ||
-        // Same rule as allowsZeroGoal, but with the map instead of a search through the asset list.
-        (row.cents === 0 && !row.assetIds.every(id => isDebt(assets.get(id)!.kind)))) { throw error; }
-    goalIds.add(row.id);
-    return { id: row.id, name: row.name, cents: row.cents, assetIds: row.assetIds };
+  const goals = (storedGoals as unknown[]).map((row, index): Goal => {
+    const place = { list: 'goals', index } as const;
+    if (!record(row)) { return fail(`spaardoel ${index + 1} is geen spaardoel`, place); }
+    const label = nonempty(row.name) ? `spaardoel „${row.name}”` : `spaardoel ${index + 1}`;
+    if (!nonempty(row.id) || goalIds.has(row.id)) { fail(`${label} heeft geen sleutel, of dezelfde als een eerder doel`, place); }
+    if (!nonempty(row.name)) { fail(`${label} heeft geen naam, of een naam van meer dan 200 tekens`, place); }
+    if (!validCents(row.cents) || row.cents < 0) { fail(`${label} heeft een ongeldig doelbedrag`, place); }
+    if (!Array.isArray(row.assetIds) || !row.assetIds.length || new Set(row.assetIds).size !== row.assetIds.length ||
+        !row.assetIds.every(id => typeof id === 'string' && assets.has(id))) {
+      fail(`${label} telt geen posten, dezelfde post twee keer of een onbekende post`, place);
+    }
+    const assetIds = row.assetIds as string[];
+    // Same rule as allowsZeroGoal, but with the map instead of a search through the asset list.
+    if (row.cents === 0 && !assetIds.every(id => isDebt(assets.get(id)!.kind))) { fail(`${label} heeft doelbedrag € 0 maar telt ook bezittingen`, place); }
+    goalIds.add(row.id as string);
+    return { id: row.id as string, name: row.name as string, cents: row.cents as number, assetIds };
   });
-  return { assets: cleanAssets, measurements, contributions, notes, preferences: { rhythm, chart, goals, includeDebtReturn, milestoneStep: milestoneStep as number } };
+  return { assets: cleanAssets, measurements, contributions, notes, preferences: { rhythm: rhythm as Preferences['rhythm'], chart: chart as Preferences['chart'], goals, includeDebtReturn: includeDebtReturn as boolean, milestoneStep: milestoneStep as number } };
 }

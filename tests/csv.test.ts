@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { csv, encrypt, parseCsv } from '../src/backup.ts';
+import { csv, encrypt } from '../src/backup.ts';
+import { parseCsv } from '../src/restore.ts';
 import { addAsset, blank } from '../src/ledger.ts';
 import { sample, sorted } from './fixtures.ts';
 

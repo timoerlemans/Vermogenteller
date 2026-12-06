@@ -95,7 +95,13 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
   assert.equal(conflict.status, 409);
   assert.match((await conflict.json()).error, /gewijzigd/);
   const invalid = await api(request('PUT', jwt, { ledger, expected: 1, data: { ...blank(), assets: 'kapot' } }), settings, keys);
-  assert.deepEqual([invalid.status, (await invalid.json()).error], [400, 'De administratie is ongeldig en is niet opgeslagen.']);
+  assert.deepEqual([invalid.status, (await invalid.json()).error],
+    [400, 'De administratie is ongeldig en is niet opgeslagen: de lijsten met posten, standen, inleg of de voorkeuren ontbreken.']);
+  // The reason names the row that breaks a rule, so a client sees what to fix.
+  const twice = sample();
+  twice.measurements.push({ ...twice.measurements[0] });
+  const duplicate = await api(request('PUT', jwt, { ledger, expected: 1, data: twice }), settings, keys);
+  assert.match((await duplicate.json()).error, /heeft twee standen op \d{4}-\d{2}-\d{2}\.$/);
   assert.equal((await api(request('PUT', jwt, { ledger, data: blank() }), settings, keys)).status, 400);
   assert.equal((await api(new Request('https://geld.example.nl/api/ledger', { method: 'PUT', body: '{', headers: { 'Cf-Access-Jwt-Assertion': jwt } }), settings, keys)).status, 400);
   assert.equal((await api(request('PUT', jwt, { ledger, expected: 1, data: { ...blank(), notes: [{ date: '2026-01-31', text: 'x'.repeat(1_000_001) }] } }), settings, keys)).status, 413);

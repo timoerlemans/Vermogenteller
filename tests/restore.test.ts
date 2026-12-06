@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { csv, encrypt } from '../src/backup.ts';
+import { blank, LedgerError, setNote, validate } from '../src/ledger.ts';
+import { parseCsv, prepare, readSource } from '../src/restore.ts';
+import { sample } from './fixtures.ts';
+
+const file = (text: string) => ({ size: text.length, text: async () => text });
+const header = '"Post";"Type";"Peildatum";"Saldo";"Inleg vanaf";"Netto-inleg"';
+
+test('een back-up met het goede wachtwoord geeft een voorstel met de wijzigingen', async () => {
+  const backup = await encrypt(sample(), 'een lang wachtwoord');
+  const read = await readSource(file(backup), 'backup', 'een lang wachtwoord', blank());
+  assert.ok('source' in read);
+  const prepared = prepare(read.source, blank());
+  assert.ok('proposal' in prepared);
+  assert.deepEqual(prepared.proposal.data, sample());
+  assert.ok(prepared.proposal.changes.includes('Spaarrekening (Spaargeld, Vastgezet) wordt toegevoegd'));
+});
+
+test('een fout wachtwoord hoort bij het wachtwoordveld, een ander bestand bij het bestandsveld', async () => {
+  const backup = await encrypt(sample(), 'een lang wachtwoord');
+  assert.deepEqual((await readSource(file(backup), 'backup', 'fout', blank())), {
+    failure: { field: 'password', text: 'De back-up gaat niet open met dit wachtwoord. Controleer het wachtwoord, of het bestand is beschadigd.' },
+  });
+  const csvAsBackup = await readSource(file(csv(sample())), 'backup', 'een lang wachtwoord', blank());
+  assert.ok('failure' in csvAsBackup && csvAsBackup.failure.field === 'file');
+  const backupAsCsv = await readSource(file(backup), 'csv', '', blank());
+  assert.ok('failure' in backupAsCsv && backupAsCsv.failure.field === 'file' && /versleutelde back-up/.test(backupAsCsv.failure.text));
+});
+
+test('een CSV wordt opnieuw gelezen op een nieuwere versie, en zegt waarom hij daar niet meer past', async () => {
+  const text = header + '\r\n"Sparen";"Spaargeld";"2026-01-31";"10,00";"";""';
+  const read = await readSource(file(text), 'csv', '', blank());
+  assert.ok('source' in read);
+  const newer = setNote(blank(), '2026-01-31', 'Notitie van een ander venster');
+  const prepared = prepare(read.source, newer);
+  assert.ok('proposal' in prepared);
+  assert.deepEqual(prepared.proposal.data.notes, newer.notes);
+  // The current notes come along, so a broken note in a newer version makes the CSV no longer fit.
+  const broken = { ...newer, notes: [{ date: '2026-01-31', text: '' }] };
+  const refused = prepare(read.source, broken);
+  assert.ok('error' in refused);
+  assert.match(refused.error, /^De CSV past niet bij je administratie: De notitie bij 2026-01-31 is leeg/);
+});
+
+test('een tegenstrijdige CSV noemt de regel en de reden', () => {
+  const twice = header + '\r\n"Sparen";"Spaargeld";"2026-01-31";"10,00";"";""\r\n"Sparen";"Spaargeld";"2026-01-31";"12,00";"";""';
+  assert.throws(() => parseCsv(twice, blank()), /^Error: Regel 3: „Sparen” heeft twee standen op 2026-01-31\.$/);
+  const gap = header + '\r\n"Fonds";"Beleggingen";"2026-02-28";"10,00";"2026-01-31";"5,00"';
+  assert.throws(() => parseCsv(gap, blank()), /^Error: Regel 2: de inleg van „Fonds” van 2026-01-31 tot 2026-02-28 begint of eindigt niet op een stand\.$/);
+});
+
+test('validate noemt reden en plaats van de eerste regel die niet klopt', () => {
+  const data = sample();
+  const check = (value: unknown) => {
+    try { validate(value); } catch (error) { assert.ok(error instanceof LedgerError); return [error.reason, error.place]; }
+    assert.fail('geaccepteerd');
+  };
+  assert.deepEqual(check({ ...data, assets: [...data.assets, { ...data.assets[0] }] }),
+    ['„Spaarrekening” heeft dezelfde sleutel als een eerdere post', { list: 'assets', index: 3 }]);
+  assert.deepEqual(check({ ...data, measurements: [...data.measurements, { assetId: 'loan', date: '2026-04-30', cents: -1 }] }),
+    ['„=Studieschuld” heeft een negatieve schuld op 2026-04-30', { list: 'measurements', index: data.measurements.length }]);
+  assert.deepEqual(check({ ...data, measurements: data.measurements.filter(row => row.assetId !== 'fund' || row.date !== '2026-03-31') }),
+    ['„Fonds; "groei"” is gesloten op 2026-03-31, maar heeft daar geen stand van € 0', { list: 'assets', index: 2 }]);
+  assert.deepEqual(check({ ...data, preferences: { ...data.preferences, goals: [{ ...data.preferences.goals[0], cents: -5 }] } }),
+    ['spaardoel „Buffer” heeft een ongeldig doelbedrag', { list: 'goals', index: 0 }]);
+  assert.match(new LedgerError('iets', undefined).message, /^De administratie in dit bestand is ongeldig: iets\.$/);
+});
