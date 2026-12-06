@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-
-const port = 8788;
+import { baseURL } from './e2e/env.ts';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -8,10 +7,11 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: a flaky test should fail, not pass on a second try.
+  retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL,
     locale: 'nl-NL',
     timezoneId: 'Europe/Amsterdam',
     trace: 'retain-on-failure',
@@ -19,7 +19,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'node e2e/server.ts',
-    url: `http://localhost:${port}/`,
+    url: baseURL + '/',
     // Always a fresh server, so every run starts from the same empty database.
     reuseExistingServer: false,
     timeout: 180_000,

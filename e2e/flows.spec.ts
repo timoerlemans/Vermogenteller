@@ -1,14 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { encrypt } from '../src/backup.ts';
-import { today } from '../src/clock.ts';
 import { example } from '../src/example.ts';
 import { seed, savings, stored } from './ledger.ts';
 
 test('een nieuwe stand blijft na herladen bewaard', async ({ page, request }) => {
   await seed(request, savings());
   await page.goto('/#bijwerken');
-  const card = page.locator('article.entry-card', { has: page.getByRole('heading', { name: 'Spaarrekening' }) });
+  const card = page.locator('article.entry-card', { has: page.getByRole('heading', { name: 'Testrekening' }) });
   await card.getByRole('textbox', { name: 'Saldo op de peildatum' }).fill('1250');
   await page.getByRole('button', { name: 'Standen opslaan' }).click();
   await expect(page.getByText('Standen opgeslagen.')).toBeVisible();
@@ -16,7 +15,9 @@ test('een nieuwe stand blijft na herladen bewaard', async ({ page, request }) =>
   await page.reload();
   await page.goto('/#bezittingen');
   await expect(page.getByText('€ 1.250,00').first()).toBeVisible();
-  expect((await stored(request)).measurements).toContainEqual({ assetId: 'spaar', date: today(), cents: 125_000 });
+  // The browser picks the date, so the test checks the amounts only and does not depend on the time zone of the runner.
+  const balances = (await stored(request)).measurements.filter(row => row.assetId === 'spaar').map(row => row.cents);
+  expect(balances.sort((a, b) => a - b)).toEqual([100_000, 125_000]);
 });
 
 test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async ({ page, request }, testInfo) => {
@@ -32,9 +33,9 @@ test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async (
   await dialog.getByLabel('Back-upwachtwoord').fill(password);
   await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
   // The proposal shows what the restore changes before anything is replaced.
+  await expect(dialog.getByText(`De back-up bevat ${example.assets.length} posten en ${example.measurements.length} metingen.`)).toBeVisible();
   const confirm = dialog.getByRole('button', { name: 'Herstel bevestigen' });
-  await expect(confirm).toBeVisible();
-  expect((await stored(request)).assets.map(asset => asset.name)).toEqual(['Spaarrekening']);
+  expect((await stored(request)).assets.map(asset => asset.name)).toEqual(['Testrekening']);
   await confirm.click();
   await expect(dialog).toBeHidden();
 
@@ -43,6 +44,7 @@ test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async (
   for (const asset of example.assets) {
     await expect(page.getByRole('heading', { name: asset.name, exact: true })).toBeVisible();
   }
+  await expect(page.getByRole('heading', { name: 'Testrekening' })).toHaveCount(0);
   const restored = await stored(request);
   expect(restored.assets.map(asset => asset.id).sort()).toEqual(example.assets.map(asset => asset.id).sort());
   expect(restored.measurements).toHaveLength(example.measurements.length);

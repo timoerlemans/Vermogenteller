@@ -22,7 +22,7 @@ npm test
 npm run build
 ```
 
-De browsertests in `e2e/` lopen met Playwright in Chromium door de app, de Worker en een eigen lokale D1 heen. Elke run bouwt de app, maakt in `.wrangler/e2e` een lege database aan met alle migraties en start de Worker op `localhost:8788` met een testgebruiker. Je eigen lokale database en `.dev.vars` blijven daarbuiten. De tests vullen de administratie zelf met fictieve gegevens.
+De browsertests in `e2e/` lopen met Playwright in Chromium door de app, de Worker en een eigen lokale D1 heen. Elke run bouwt de app, maakt in `.wrangler/e2e` een lege database aan met alle migraties en start de Worker op `127.0.0.1:8788` met een testgebruiker. Je eigen lokale database en `.dev.vars` blijven daarbuiten. De tests vullen de administratie zelf met fictieve gegevens.
 
 ```sh
 npx playwright install chromium   # eenmalig

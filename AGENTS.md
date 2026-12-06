@@ -14,7 +14,7 @@ Use Node.js 22.18 or newer. Run these commands from the repository root.
 - `npm run dev:api` starts the Worker with a local D1 on port 8787; put `DEV_USER_EMAIL` and an empty `ACCESS_AUD=` in `.dev.vars` (the login bypass only works without an `ACCESS_AUD`) and run `npm run db:migrate:local` first.
 - `npm run dev` starts the Vite development server and proxies `/api` to port 8787.
 - `npm test` runs the TypeScript test suite with Node’s built-in runner.
-- `npm run test:e2e` runs the Playwright browser tests in `e2e/` against the built app, the Worker, and a fresh local D1 in `.wrangler/e2e` on port 8788 (`npx playwright install chromium` once first).
+- `npm run test:e2e` runs the Playwright browser tests in `e2e/` against the built app, the Worker, and a fresh local D1 in `.wrangler/e2e` on 127.0.0.1:8788 (`npx playwright install chromium` once first).
 - `npm run lint` runs ESLint; `npm run lint -- --fix` repairs missing semicolons and braces.
 - `npm run build` checks the types of the app and the Worker and bundles the app into `dist/`.
 - `npm run mcp` starts the read-only MCP server in `mcp/` (local D1, or the remote one via Wrangler or the Cloudflare D1 REST API). It only reads the ledger of the user in `VERMOGENTELLER_EMAIL`.
