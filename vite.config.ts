@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite';
+import { shellPlugin } from './scripts/shellPlugin.ts';
 
 export default defineConfig({
   base: './',
+  // The production build adds the service worker of the app shell (src/sw.ts).
+  plugins: [shellPlugin()],
   // Hash routes stay in the browser. Missing assets should return a 404.
   appType: 'mpa',
   // In development the API runs on port 8787 via `npm run dev:api`.
