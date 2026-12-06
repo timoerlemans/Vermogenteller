@@ -63,7 +63,7 @@ test('gebruikers zien elkaars administratie niet', async () => {
 
 /**
  * A database on which a save in another request runs right after the first call of the code under test has answered,
- * like a save that lands between two queries of a load.
+ * like a save that lands between two queries of a load. A D1 batch is one transaction, so a save cannot land inside it.
  */
 function saveBetweenCalls(db: Database, save: () => Promise<unknown>): Database {
   let pending: (() => Promise<unknown>) | null = save;
@@ -89,7 +89,7 @@ function saveBetweenCalls(db: Database, save: () => Promise<unknown>): Database 
   };
 }
 
-test('een leesactie die met een opslag overlapt, geeft de hele oude of de hele nieuwe revisie', async () => {
+test('een opslag die tijdens het laden landt, mengt de revisie en de rijen niet', async () => {
   const db = memoryDatabase();
   const user = await userId(db, 'ann@example.nl');
   const before = sample();
@@ -97,6 +97,7 @@ test('een leesactie die met een opslag overlapt, geeft de hele oude of de hele n
   const after = { ...blank(), notes: [{ date: '2026-12-01', text: 'Alles verkocht' }] };
   const stored = await loadLedger(saveBetweenCalls(db, () => saveLedger(db, user, 1, after)), user);
   assert.equal((await loadLedger(db, user)).revision, 2);
-  const expected = stored.revision === 1 ? before : after;
-  assert.deepEqual(sorted(stored.data), sorted(expected));
+  // The whole ledger was read in the one call before the save, so it is revision 1 with its own rows.
+  assert.equal(stored.revision, 1);
+  assert.deepEqual(sorted(stored.data), sorted(before));
 });

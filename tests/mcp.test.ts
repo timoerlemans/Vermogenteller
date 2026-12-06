@@ -173,6 +173,7 @@ test('zonder schrijfvlag blijft de MCP-server alleen-lezen', async () => {
     new DatabaseSync(file).exec('CREATE TABLE t (x INTEGER CHECK (x > 0))');
     const readOnly = localSource(file);
     await assert.rejects(readOnly.batch([readOnly.prepare('INSERT INTO t VALUES (1)')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1; INSERT INTO t VALUES (1)')]), /leest alleen/);
     assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT COUNT(*) AS n FROM t')]), [{ results: [{ __proto__: null, n: 0 }] }]);
     await assert.rejects(readOnly.query('INSERT INTO t VALUES (1)'), /readonly/);
     const writable = localSource(file, true);
@@ -294,6 +295,7 @@ test('de REST-bron schrijft een batch in één verzoek en weigert zonder schrijf
     const settings = { accountId: 'a', databaseId: 'd', token: 't' };
     const readOnly = remoteSource(settings);
     await assert.rejects(readOnly.batch([readOnly.prepare('DELETE FROM notes')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1; DELETE FROM notes')]), /leest alleen/);
     // A batch of reads goes as one request too, and returns the rows of each statement.
     assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT 1'), readOnly.prepare('SELECT ?').bind(2)]), [{ results: [] }, { results: [] }]);
     assert.deepEqual(bodies.splice(0), [{ batch: [{ sql: 'SELECT 1', params: [] }, { sql: 'SELECT ?', params: [2] }] }]);
@@ -330,6 +332,9 @@ test('de Wrangler-bron importeert een batch als één SQL-bestand en ruimt het o
   try {
     const readOnly = wranglerSource(fake.root);
     await assert.rejects(readOnly.batch([readOnly.prepare('DELETE FROM notes')]), /leest alleen/);
+    await assert.rejects(readOnly.batch([readOnly.prepare('SELECT 1;\nDELETE FROM notes')]), /leest alleen/);
+    // With the write flag such a statement is no read either, so it goes to the file import and never to --command.
+    assert.deepEqual(await wranglerSource(fake.root, true).batch([readOnly.prepare('SELECT 1; DELETE FROM notes')]), [{ results: [] }]);
     assert.deepEqual(await readOnly.query('SELECT 1 AS x'), [{ x: 1 }]);
     // A batch of reads goes as one command, with or without the write flag, since an imported file returns no rows.
     assert.deepEqual(await readOnly.batch([readOnly.prepare('SELECT ? AS x').bind("Ann's")]), [{ results: [{ x: 1 }] }]);

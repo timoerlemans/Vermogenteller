@@ -67,8 +67,13 @@ function readingOnly(batch: Batch): Batch {
   };
 }
 
+/**
+ * Whether every statement is a single SELECT. A semicolon is refused anywhere in the SQL, since Wrangler runs the
+ * statements as one command with write access, where a second statement after a SELECT would write. Values are bound
+ * apart from the SQL, so a semicolon in a value does not count.
+ */
 function readsOnly(statements: Statement[]) {
-  return asBound(statements).every(({ sql }) => /^\s*SELECT\b/i.test(sql));
+  return asBound(statements).every(({ sql }) => /^\s*SELECT\b[^;]*$/i.test(sql));
 }
 
 /** A source on top of a function that runs SQL and one that runs a batch; without write it only reads. */
@@ -84,6 +89,7 @@ function source(execute: Execute, batch: Batch, write: boolean): Source {
 export function localSource(file: string, write = false): Source {
   const readerDatabase = new DatabaseSync(file, { readOnly: true });
   const reader = sqliteExecute(readerDatabase);
+  // query and a batch share the read-only connection; a batch runs synchronously, so no query can come in between.
   if (!write) { return source(reader, sqliteBatch(readerDatabase), false); }
   const writer = new DatabaseSync(file);
   return { ...source(sqliteExecute(writer), sqliteBatch(writer), true), query: sql => reader(sql, []) };
@@ -149,8 +155,9 @@ async function wrangler(root: string, args: string[]) {
 /**
  * The deployed D1 via the logged-in Wrangler (`wrangler login`), without a separate API token.
  * With write set, a batch becomes a temporary SQL file that Wrangler imports with --file, which D1 applies all or nothing.
- * Without it, a batch of reads goes as one --command to the query endpoint, which D1 runs as one request without other
- * writes in between; the rows of each statement come back in order.
+ * Without it, a batch of reads goes as one --command, which Wrangler sends to the query endpoint as one request with
+ * the rows of each statement in order; D1 runs that request without other writes in between. This follows from the
+ * source of Wrangler and the D1 documentation; the tests use a fake Wrangler, not a remote D1.
  */
 export function wranglerSource(root: string, write = false): Source {
   const run = async <T>(sql: string) => {
