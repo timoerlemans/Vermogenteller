@@ -1,0 +1,73 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { writeFile } from 'node:fs/promises';
+import { encrypt } from '../src/backup.ts';
+import { example } from '../src/example.ts';
+import { seed, savings } from './ledger.ts';
+
+/**
+ * The axe violations on the page, or inside the given element, as lines with the rule and the elements it flags, so a
+ * failing test names both without opening a report.
+ */
+async function violations(page: Page, include?: string) {
+  let builder = new AxeBuilder({ page });
+  if (include) {
+    builder = builder.include(include);
+  }
+  const results = await builder.analyze();
+  return results.violations.flatMap(violation => violation.nodes.map(node =>
+    `${violation.id} (${violation.impact}): ${violation.help} | ${node.target.join(' ')}`));
+}
+
+test('Bijwerken heeft geen axe-overtredingen, ook niet met een fout in een veld', async ({ page, request }) => {
+  await seed(request, savings());
+  await page.goto('/#bijwerken');
+  const balance = page.locator('article.entry-card', { has: page.getByRole('heading', { name: 'Testrekening' }) })
+    .getByRole('textbox', { name: 'Saldo op de peildatum' });
+  await expect(balance).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  await balance.fill('veel');
+  await page.getByRole('button', { name: 'Standen opslaan' }).click();
+  // A submit that finds an error moves the focus to the field with the error, which names it.
+  await expect(balance).toBeFocused();
+  await expect(balance).toHaveAttribute('aria-invalid', 'true');
+  await expect(balance).toHaveAccessibleDescription(/bedrag/i);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('de hersteldialoog heeft geen axe-overtredingen en houdt de focus bij de fout en de knop', async ({ page, request }, testInfo) => {
+  await seed(request, savings());
+  const file = testInfo.outputPath('vermogenteller-backup.json');
+  await writeFile(file, await encrypt(example, 'fictief-wachtwoord-123'));
+  await page.goto('/#instellingen');
+  const open = page.getByRole('button', { name: 'Back-up herstellen' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Back-up herstellen' });
+  await expect(dialog.getByLabel('Back-upwachtwoord')).toBeVisible();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  expect(await violations(page, 'dialog')).toEqual([]);
+
+  // Checking without a file puts the focus on the file field.
+  await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
+  await expect(dialog.getByLabel('Back-upbestand')).toBeFocused();
+  // A wrong password is an error of the password field, which then takes the focus.
+  await dialog.getByLabel('Back-upbestand').setInputFiles(file);
+  await dialog.getByLabel('Back-upwachtwoord').fill('fout-wachtwoord');
+  await dialog.getByRole('button', { name: 'Bestand controleren' }).click();
+  const password = dialog.getByLabel('Back-upwachtwoord');
+  await expect(password).toBeFocused();
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  expect(await violations(page, 'dialog')).toEqual([]);
+
+  // Escape closes the dialog and gives the focus back to the button that opened it.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // The close button does the same.
+  await open.click();
+  await dialog.getByRole('button', { name: 'Sluiten' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+});
