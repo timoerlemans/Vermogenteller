@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
+import { readStored, writeStored } from './browser.ts';
 import { today } from './clock.ts';
 import type { Ledger, Stored } from './types/ledger.ts';
 import { deleteLegacy, loadLegacy, migrationMarker, shouldOfferMigration } from './legacy.ts';
@@ -11,13 +12,13 @@ const modeKey = 'vermogenteller-mode';
 
 /** Whether the app shows the user's own ledger or the example data; remembered per browser. */
 export function useMode() {
-  const [own, setOwn] = useState(() => localStorage.getItem(modeKey) === 'own');
+  const [own, setOwn] = useState(() => readStored(modeKey) === 'own');
   function makeOwn() {
-    localStorage.setItem(modeKey, 'own');
+    writeStored(modeKey, 'own');
     setOwn(true);
   }
   function showExample() {
-    localStorage.removeItem(modeKey);
+    writeStored(modeKey, null);
     setOwn(false);
   }
   return { own, makeOwn, showExample };
@@ -39,7 +40,7 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
         return;
       }
       loadLegacy().then(local => {
-        const marker = localStorage.getItem(migrationMarker) ?? sessionStorage.getItem(migrationMarker);
+        const marker = readStored(migrationMarker) ?? readStored(migrationMarker, 'session');
         if (local && shouldOfferMigration(stored.revision, local, marker)) {
           setLegacy(local.data);
         }
@@ -65,8 +66,8 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
     }
     await save(legacy);
     // The dialog stays open, to offer removing the local copy; the marker keeps it from being offered again.
-    // The ledger is saved by now; a full or blocked storage only means the question may come back.
-    try { localStorage.setItem(migrationMarker, today()); } catch { /* the server is no longer empty, which also stops it */ }
+    // If storage is full or blocked, the server is no longer empty by now, which also stops the offer.
+    writeStored(migrationMarker, today());
   }
 
   /** Removes the local copy after a migration and closes the dialog. */
@@ -77,7 +78,7 @@ export function useLedger({ own, onLoaded }: { own: boolean; onLoaded(stored: St
 
   /** "Not now": ask again in a new session, but not in this one. */
   function skipMigration() {
-    sessionStorage.setItem(migrationMarker, today());
+    writeStored(migrationMarker, today(), 'session');
     setLegacy(null);
   }
 

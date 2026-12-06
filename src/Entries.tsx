@@ -6,6 +6,7 @@ import { planClosure, planNewAsset, planUpdate, yearEndLines, yearRangeErrors } 
 import { dateLabel, decimal, euros, monthYear, signed } from './format.ts';
 import { availabilityLabels, kinds } from './labels.ts';
 import { defaultAvailability, isDebt } from './ledger/model.ts';
+import { newId } from './browser.ts';
 import { unwrap } from './domain/result.ts';
 import { assetUnchanged, sameCategory, deleteAsset, moveAsset, moveMeasurement, nameError, updateAsset } from './ledger/operations.ts';
 import { fieldText, problemText } from './messages.ts';
@@ -61,7 +62,7 @@ export function AddDialog({ data, onClose, save }: { data: Ledger; onClose: () =
     setError('');
     let next;
     try {
-      next = plan.apply(crypto.randomUUID());
+      next = plan.apply(newId());
     } catch (error) {
       setError(errorText(error));
       reveal();

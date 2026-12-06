@@ -6,7 +6,9 @@ import { compactEuros, dateLabel, decimal, euros, monthYear, signed, wholeEuros 
 import { kinds } from './labels.ts';
 import type { Ledger } from './types/ledger.ts';
 import { chartSeriesKeys, chartSeriesOf, debtSeriesKeys, debtSeriesOf, overviewOf, rangeOf, type ChartSeries, type DebtSeries, type MonthStatement, type OverviewModel, type OverviewRange } from './overviewData.ts';
-import { downloadStatement, statementTitle } from './share.ts';
+import { saveFile } from './browser.ts';
+import { statementImage, statementTitle } from './share.ts';
+import { useStoredValue } from './useStoredValue.ts';
 import { AssetIcon, assetColor, colors, DateControl, Empty, TableScroll } from './ui.tsx';
 import type { ChartRow } from './types/overview.ts';
 
@@ -31,16 +33,6 @@ const debtSeriesLabels: Record<DebtSeries, { short: string; extra?: string; name
   loans: { short: 'Zonder hypotheek', extra: ' (alleen schulden)', name: 'Schulden zonder hypotheek' },
   mortgage: { short: 'Hypotheek', name: 'Hypotheek' },
 };
-
-/** A chart choice that this browser remembers between visits. */
-function useStoredSeries<T extends string | number>(storageKey: string, parse: (value: string | null) => T) {
-  const [shown, setShown] = useState(() => parse(localStorage.getItem(storageKey)));
-  const choose = (key: T) => {
-    localStorage.setItem(storageKey, String(key));
-    setShown(key);
-  };
-  return [shown, choose] as const;
-}
 
 const grid = <CartesianGrid vertical={false} stroke="#eeeaf3" strokeDasharray="4 5" />;
 const yAxis = <YAxis tickFormatter={compactEuros} axisLine={false} tickLine={false} width={62} tick={{ fill: '#716981', fontSize: 12 }} />;
@@ -128,7 +120,7 @@ function Statement({ statement }: { statement: MonthStatement }) {
   const amount = (cents: number | null, sign = false) => cents === null ? '–' : sign ? signed(cents) : euros(cents);
   async function download() {
     setError('');
-    try { await downloadStatement(statement); } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    try { saveFile(await statementImage(statement), 'vermogenteller-' + statement.month + '.png'); } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
   }
   return <article className="panel statement-panel">
     <div className="card-heading"><div><h2 id={titleId}>{statementTitle(statement)}</h2><p>Stand op {dateLabel(statement.date)}, vergeleken met de vorige maand</p></div>
@@ -158,11 +150,11 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
   data: Ledger; date: string; setDate: (date: string) => void; max: string;
   start: () => void; update: () => void; settings: () => void; assets: () => void;
 }) {
-  const [range, setRange] = useStoredSeries<OverviewRange>('vermogenteller.grafiekperiode', value => rangeOf(value, 12));
-  const [debtRange, setDebtRange] = useStoredSeries<OverviewRange>('vermogenteller.schuldperiode', value => rangeOf(value, 'all'));
+  const [range, setRange] = useStoredValue<OverviewRange>('vermogenteller.grafiekperiode', value => rangeOf(value, 12));
+  const [debtRange, setDebtRange] = useStoredValue<OverviewRange>('vermogenteller.schuldperiode', value => rangeOf(value, 'all'));
   const [trendAsset, setTrendAsset] = useState('');
-  const [storedSeries, setShownSeries] = useStoredSeries('vermogenteller.grafiekreeks', chartSeriesOf);
-  const [storedDebtSeries, setDebtSeries] = useStoredSeries('vermogenteller.schuldreeks', debtSeriesOf);
+  const [storedSeries, setShownSeries] = useStoredValue('vermogenteller.grafiekreeks', chartSeriesOf);
+  const [storedDebtSeries, setDebtSeries] = useStoredValue('vermogenteller.schuldreeks', debtSeriesOf);
   const view = overviewOf(data, date, { range, debtRange, trendAssetId: trendAsset, series: storedSeries, debtSeries: storedDebtSeries });
   const { current, hasStand, delta, grouped, splitTotal, goals, statement, insights, debt, contributions } = view;
   const shownLabel = chartSeriesLabels[view.wealth.series];
