@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Download, Flag, LogOut, Plus, ShieldCheck, Upload } from 'lucide-react';
-import { BackupPasswordError, changes, csv, decrypt, encrypt, fileSizeError, minPasswordLength, parseCsv, passwordErrors } from './backup.ts';
+import { BackupPasswordError, changes, csv, decrypt, encrypt, fileSizeError, minPasswordLength, readImport, parseCsv, passwordErrors } from './backup.ts';
 import { today } from './clock.ts';
 import { allowsZeroGoal, conflictId, euros, GoalConflictError, goalErrors, inputCents, mergeGoals, milestoneSteps, readGoals, wholeEuros, type Asset, type Goal, type GoalConflict, type GoalDraft, type Ledger, type Preferences } from './ledger.ts';
 import { withoutAttempt, type Choices } from './choices.ts';
@@ -319,7 +319,7 @@ function RestoreDialog({ data, revision, restore, csvImport, close }: {
     }
     setBusy(true);
     try {
-      const text = await file.text();
+      const text = await readImport(file, csvImport ? 'csv' : 'backup');
       if (csvImport) {
         // Read once here, so that a file that does not fit is reported at the file field.
         parseCsv(text, data);

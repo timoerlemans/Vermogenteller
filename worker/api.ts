@@ -1,11 +1,10 @@
 import type { JWTVerifyGetKey } from 'jose';
-import { maxLedgerBytes, validate } from '../src/ledger.ts';
+import { maxSaveBytes, validate } from '../src/ledger.ts';
 import { authenticate, type AuthEnv } from './auth.ts';
 import { ConflictError, loadLedger, saveLedger, userId, type Database } from './repository.ts';
 
 export type ApiEnv = AuthEnv & { DB: Database };
 
-const maxBody = maxLedgerBytes;
 
 /**
  * Reads the body of a request, counting bytes as they arrive; returns null as soon as it exceeds max bytes, and stops
@@ -72,9 +71,9 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
 
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
   // A quick refusal of an announced size; the count while reading is the real limit, also for a missing or wrong length.
-  if (Number(request.headers.get('Content-Length') ?? 0) > maxBody) { return tooLarge(); }
+  if (Number(request.headers.get('Content-Length') ?? 0) > maxSaveBytes) { return tooLarge(); }
   let bytes: Uint8Array | null;
-  try { bytes = await readBody(request, maxBody); } catch { return failure(400, 'De upload is afgebroken. Er is niets opgeslagen.'); }
+  try { bytes = await readBody(request, maxSaveBytes); } catch { return failure(400, 'De upload is afgebroken. Er is niets opgeslagen.'); }
   if (!bytes) { return tooLarge(); }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return failure(400, 'De opgestuurde gegevens zijn geen geldige JSON.'); }

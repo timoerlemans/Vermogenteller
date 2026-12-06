@@ -10,15 +10,15 @@ export const kinds = {
 } as const;
 
 export type Kind = keyof typeof kinds;
-
-/** The most bytes of JSON the server accepts for one save, the ledger id and revision included. */
-export const maxLedgerBytes = 1_000_000;
 export const availabilityLabels = {
   direct: 'Direct beschikbaar',
   convertible: 'Op korte termijn om te zetten',
   locked: 'Vastgezet',
 } as const;
 export type Availability = keyof typeof availabilityLabels;
+
+/** The most bytes of JSON the server accepts for one save, the ledger id and revision included. */
+export const maxSaveBytes = 1_000_000;
 export function defaultAvailability(kind: Kind): Availability {
   if (kind === 'savings') { return 'direct'; }
   if (kind === 'investment') { return 'convertible'; }
