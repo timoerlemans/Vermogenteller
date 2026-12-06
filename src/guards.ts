@@ -59,8 +59,8 @@ export function useExampleFallback({ own, loading }: { own: boolean; loading: bo
 }
 
 /**
- * Warns before the page closes while work is not saved, and returns whether another screen may be opened: saves keep
- * running on another screen, so only input that is not submitted yet makes that lose something.
+ * Warns before the page closes while work is not saved, and returns a check whether another screen may be opened that
+ * asks the user first: saves keep running on another screen, so only input that is not submitted yet makes that lose something.
  */
 export function useLeaveWarning(session: { hasUnsavedInput(): boolean; hasUnsavedWork(): boolean }) {
   useEffect(() => {
