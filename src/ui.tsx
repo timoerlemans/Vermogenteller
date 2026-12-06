@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Building2, CalendarDays, CircleDollarSign, House, Landmark, LoaderCircle, PiggyBank, TrendingUp, Wallet, X } from 'lucide-react';
 import { closeOnBack } from './dialogHistory.ts';
 import { dateLabel, type Asset, type Kind } from './ledger.ts';
@@ -49,6 +49,40 @@ export function DateControl({ ariaLabel, value, max, onChange }: { ariaLabel: st
         }
       }} onBlur={check.onLeave} />
   </label>{check.message}</div>;
+}
+
+/**
+ * Scrolls a wide table sideways on a narrow screen. It is a tab stop while the table overflows, so the table can be
+ * scrolled with the arrow keys; without overflow it adds no tab stop. It stays a named region either way, so its
+ * landmark does not come and go while the window is resized.
+ */
+export function TableScroll({ label, labelledBy, children }: { label?: string; labelledBy?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  // A layout effect, so a table that overflows is a tab stop from its first paint.
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    const measure = () => setOverflows(element.scrollWidth > element.clientWidth);
+    const resized = new ResizeObserver(measure);
+    // Observes the current table, and the new one when the content is replaced.
+    const observeContent = () => {
+      resized.disconnect();
+      resized.observe(element);
+      for (const child of element.children) {
+        resized.observe(child);
+      }
+      measure();
+    };
+    observeContent();
+    const replaced = new MutationObserver(observeContent);
+    replaced.observe(element, { childList: true });
+    return () => {
+      resized.disconnect();
+      replaced.disconnect();
+    };
+  }, []);
+  return <div ref={ref} className="table-scroll" role="region" aria-label={label} aria-labelledby={labelledBy}
+    tabIndex={overflows ? 0 : undefined}>{children}</div>;
 }
 
 export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
