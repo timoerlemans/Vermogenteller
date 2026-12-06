@@ -8,26 +8,34 @@ const shellPrefix = 'vermogenteller-shell-';
 export const shellCacheName = (version: string) => shellPrefix + version;
 
 /**
- * Whether a cache may go: an older version of the shell, or a cache of the offline version that kept the ledger in
- * the browser (vermogenteller:*), so its users move over cleanly.
+ * The caches that go when a version activates: the caches of the offline version that kept the ledger in the browser
+ * (vermogenteller:*), and older versions of the shell except the newest of them. A page still open on that version
+ * can then fetch its lazily loaded screens until it reloads. Keys come in the order they were created.
  */
-export const isOldCache = (key: string, current: string) =>
-  key.startsWith('vermogenteller:') || (key.startsWith(shellPrefix) && key !== current);
+export function oldCaches(keys: string[], current: string) {
+  const previous = keys.filter(key => key.startsWith(shellPrefix) && key !== current);
+  return keys.filter(key => key.startsWith('vermogenteller:') || (previous.includes(key) && key !== previous.at(-1)));
+}
 
 /**
  * How the service worker handles a request. pass: it does nothing, so the browser goes to the network as without a
- * service worker; that is every API call, every request that is not a GET, and everything outside the app.
- * navigate: a page, from the network, with the cached shell when there is no connection. shell: a file of the shell,
- * from the cache when it is there.
+ * service worker; that is every API call, every request that is not a GET, everything outside the app, and every file
+ * that is not part of the shell. navigate: a page, from the network, with the cached shell when there is no
+ * connection. shell: one of the files of the shell (relative to the scope), from the cache when it is there.
  */
-export function requestKind(request: { method: string; mode: string; url: string }, scope: string): 'pass' | 'navigate' | 'shell' {
+export function requestKind(request: { method: string; mode: string; url: string }, scope: string, files: readonly string[])
+  : 'pass' | 'navigate' | 'shell' {
   if (request.method !== 'GET' || !request.url.startsWith(scope)) {
     return 'pass';
   }
   if (new URL(request.url).pathname.startsWith(new URL('api/', scope).pathname)) {
     return 'pass';
   }
-  return request.mode === 'navigate' ? 'navigate' : 'shell';
+  if (request.mode === 'navigate') {
+    return 'navigate';
+  }
+  const file = request.url.slice(scope.length).split(/[?#]/)[0] || './';
+  return files.includes(file) ? 'shell' : 'pass';
 }
 
 /**

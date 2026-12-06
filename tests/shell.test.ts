@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isOldCache, requestKind, shellCacheName, shellFiles, storable, wasUpdated } from '../src/shell/policy.ts';
+import { oldCaches, requestKind as kindOf, shellCacheName, shellFiles, storable, wasUpdated } from '../src/shell/policy.ts';
 
 const scope = 'https://geld.example.nl/';
 const get = (url: string, mode = 'cors') => ({ method: 'GET', mode, url });
+const files = shellFiles(['assets/index-abc.js']);
+const requestKind = (request: Parameters<typeof kindOf>[0], at: string) => kindOf(request, at, files);
 
 test('de API en alles wat geen GET van de app zelf is, laat de service worker met rust', () => {
   assert.equal(requestKind(get(scope + 'api/ledger'), scope), 'pass');
@@ -19,14 +21,18 @@ test('een pagina komt van het netwerk, een bestand van de app uit de cache', () 
   assert.equal(requestKind(get(scope, 'navigate'), scope), 'navigate');
   assert.equal(requestKind(get(scope + 'assets/index-abc.js'), scope), 'shell');
   assert.equal(requestKind(get(scope + 'icon-192.png', 'no-cors'), scope), 'shell');
-  // A path that only starts like the API is part of the app.
-  assert.equal(requestKind(get(scope + 'apiweergave.png'), scope), 'shell');
+  assert.equal(requestKind(get(scope + 'assets/index-abc.js?v=1'), scope), 'shell');
+  assert.equal(requestKind(get(scope), scope), 'shell');
+  // A file outside the shell goes to the network, also one whose name only starts like the API.
+  assert.equal(requestKind(get(scope + 'assets/oud-123.js'), scope), 'pass');
+  assert.equal(requestKind(get(scope + 'apiweergave.png'), scope), 'pass');
+  assert.equal(requestKind(get(scope + 'apiweergave', 'navigate'), scope), 'navigate');
 });
 
 test('de API blijft buiten de cache als de app in een submap staat', () => {
   const nested = 'https://geld.example.nl/teller/';
   assert.equal(requestKind(get(nested + 'api/ledger'), nested), 'pass');
-  assert.equal(requestKind(get(nested + 'assets/index.js'), nested), 'shell');
+  assert.equal(requestKind(get(nested + 'assets/index-abc.js'), nested), 'shell');
   assert.equal(requestKind(get('https://geld.example.nl/api/ledger'), nested), 'pass');
 });
 
@@ -40,13 +46,13 @@ test('alleen een gewone 200 van de app zelf mag in de cache, nooit een doorverwi
   assert.equal(storable({ status: 206, type: 'basic', redirected: false }), false);
 });
 
-test('bij het activeren gaan oudere versies en de caches van de offline-versie weg, andere caches blijven', () => {
-  const current = shellCacheName('b2');
-  assert.equal(current, 'vermogenteller-shell-b2');
-  assert.equal(isOldCache('vermogenteller-shell-a1', current), true);
-  assert.equal(isOldCache('vermogenteller:ledger', current), true);
-  assert.equal(isOldCache(current, current), false);
-  assert.equal(isOldCache('iets-anders', current), false);
+test('bij het activeren gaan de caches van de offline-versie en oudere versies weg, behalve de vorige', () => {
+  const current = shellCacheName('c3');
+  assert.equal(current, 'vermogenteller-shell-c3');
+  const keys = ['vermogenteller:ledger', 'vermogenteller-shell-a1', 'iets-anders', 'vermogenteller-shell-b2', current];
+  // The previous version stays, so a page still open on it can load its screens until it reloads.
+  assert.deepEqual(oldCaches(keys, current), ['vermogenteller:ledger', 'vermogenteller-shell-a1']);
+  assert.deepEqual(oldCaches([current, 'iets-anders'], current), []);
 });
 
 test('de shell bevat de pagina, de gebouwde bestanden en de iconen, maar niet de service worker of source maps', () => {

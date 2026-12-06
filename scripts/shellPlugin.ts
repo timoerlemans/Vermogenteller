@@ -22,14 +22,15 @@ export function shellPlugin(): Plugin {
       const hash = createHash('sha256');
       for (const file of [...built].sort()) {
         const item = bundle[file];
-        if (file !== 'index.html') {
-          hash.update(file).update(item.type === 'chunk' ? item.code : item.source);
-        }
+        hash.update(file).update(item.type === 'chunk' ? item.code : item.source);
       }
       for (const file of [...publicShellFiles, '_headers']) {
         hash.update(file).update(readFileSync(`${publicDir}/${file}`));
       }
-      hash.update(readFileSync(new URL('../src/sw.ts', import.meta.url)));
+      // The sources of the service worker itself; the page still holds the marker at this point.
+      for (const source of ['../src/sw.ts', '../src/shell/policy.ts']) {
+        hash.update(readFileSync(new URL(source, import.meta.url)));
+      }
       const version = hash.digest('hex').slice(0, 12);
 
       const page = bundle['index.html'];

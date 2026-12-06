@@ -1,6 +1,6 @@
 // The service worker: it keeps the app shell (the page, its JavaScript and CSS, the manifest and the icons), so the app
 // starts from the cache and opens without a connection. The ledger itself stays on the server: API calls pass by.
-import { isOldCache, requestKind, shellCacheName, storable } from './shell/policy.ts';
+import { oldCaches, requestKind, shellCacheName, storable } from './shell/policy.ts';
 import type { ShellManifest, WorkerScope } from './types/serviceWorker.ts';
 
 const worker = self as unknown as WorkerScope;
@@ -28,20 +28,19 @@ async function precache() {
 worker.addEventListener('install', event => event.waitUntil(precache().then(() => worker.skipWaiting())));
 
 worker.addEventListener('activate', event => event.waitUntil((async () => {
-  for (const key of await caches.keys()) {
-    if (isOldCache(key, cacheName)) {
-      await caches.delete(key);
-    }
+  for (const key of oldCaches(await caches.keys(), cacheName)) {
+    await caches.delete(key);
   }
   await worker.clients.claim();
 })()));
 
 worker.addEventListener('fetch', event => {
-  const kind = requestKind(event.request, scope);
+  const kind = requestKind(event.request, scope, manifest.files);
   if (kind === 'navigate') {
     event.respondWith(fetch(event.request).catch(async () => await caches.match(scope, { cacheName }) ?? Response.error()));
   } else if (kind === 'shell') {
-    event.respondWith(caches.match(event.request, { cacheName }).then(hit => hit ?? fetch(event.request)));
+    // Any version of the shell: a page of the previous version still finds its files there.
+    event.respondWith(caches.match(event.request).then(hit => hit ?? fetch(event.request)));
   }
 });
 

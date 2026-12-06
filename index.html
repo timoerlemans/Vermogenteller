@@ -11,7 +11,8 @@
     <meta name="apple-mobile-web-app-title" content="Vermogenteller" />
     <!-- The build puts the version of the app shell here (scripts/shellPlugin.ts); src/serviceWorker.ts reads it. -->
     <meta name="app-version" content="__APP_VERSION__" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- Without credentials the manifest request gets the login redirect of Cloudflare Access, even on the same origin. -->
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
     <title>Vermogenteller</title>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
