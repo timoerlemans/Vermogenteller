@@ -64,6 +64,14 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
     assert.ok(rows.every(row => row.id === ann.userId), table);
   }
   assert.deepEqual((await sql(ann, 'SELECT email FROM users')).rows, [{ email: 'ann@example.nl' }]);
+  // A parenthesis too many may not close the subquery around the query, which would leave the rest outside the scope.
+  for (const escape of ['SELECT text FROM notes) UNION SELECT text FROM (SELECT text FROM notes',
+    'SELECT email FROM users) UNION ALL SELECT email FROM (SELECT email FROM users WHERE (1',
+    "SELECT text FROM notes WHERE text = ')' ) UNION SELECT text FROM (SELECT text FROM notes",
+    "SELECT text FROM notes WHERE text = 'x", 'SELECT text FROM notes /* ) UNION']) {
+    await assert.rejects(sql(ann, escape), /niet goed zijn afgesloten/, escape);
+  }
+  assert.deepEqual((await sql(ann, "SELECT (1 + (2)) AS n, ')' AS p, '(' AS q -- )")).rows, [{ n: 3, p: ')', q: '(' }]);
   assert.deepEqual((await sql(ann, "SELECT COUNT(*) AS n FROM notes WHERE text = 'van Bob'")).rows, [{ n: 0 }]);
   assert.deepEqual((await sql(ann, '/* eerst */ WITH x AS (SELECT email FROM users) SELECT * FROM x')).rows, [{ email: 'ann@example.nl' }]);
   assert.deepEqual((await sql(ann, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) SELECT COUNT(*) AS c FROM n, users')).rows, [{ c: 3 }]);

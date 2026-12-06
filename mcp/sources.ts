@@ -46,6 +46,8 @@ function queryInProcess(file: string, limits: QueryLimits) {
             resolve(result.rows);
           }
         });
+      // A process that is killed early closes its stdin; the callback above reports that, not a write error.
+      child.stdin?.on('error', () => undefined);
       child.stdin?.end(sql);
     });
   };
@@ -182,7 +184,11 @@ export function remoteSource({ accountId, databaseId, token }: { accountId: stri
     if (limited) {
       try {
         response = await fetch(url, { ...init, signal: AbortSignal.timeout(limits.timeoutMs) });
-        result = JSON.parse(await limitedText(response, limits)) as D1Response<T>;
+        const text = await limitedText(response, limits);
+        if (!text) {
+          throw new Error('D1 gaf een leeg antwoord (HTTP ' + response.status + ').');
+        }
+        result = JSON.parse(text) as D1Response<T>;
       } catch (error) {
         throw error instanceof DOMException && error.name === 'TimeoutError' ? tooSlow(limits) : error;
       }

@@ -72,6 +72,19 @@ function keywords(query: string) {
     match => (/^(--|\/\*)/.test(match) ? ' ' : '#').repeat(match.length));
 }
 
+/** Whether every parenthesis in the code closes one that opened before it, and all of them close. */
+function balanced(code: string) {
+  let depth = 0;
+  for (const char of code) {
+    if (char === '(') {
+      depth++;
+    } else if (char === ')' && --depth < 0) {
+      return false;
+    }
+  }
+  return depth === 0;
+}
+
 /** Shadows users and every user table with a CTE that only holds the rows of this user. */
 function scope(userId: string) {
   const id = inline('?', [userId]);
@@ -121,6 +134,11 @@ export async function sql({ db, userId }: Account, text: string) {
   }
   if (escapes.test(code)) {
     throw new Error('Gebruik tabelnamen zonder schema, zoals assets in plaats van main.assets.');
+  }
+  // The query goes inside a subquery below; a parenthesis too many would close it early, and what follows would read
+  // the real tables outside the scope of this user. An unclosed string or comment could likewise swallow the end.
+  if (!balanced(code) || /['"`[]/.test(code) || /\/\*(?![\s\S]*\*\/)/.test(query)) {
+    throw new Error('De query heeft haakjes, aanhalingstekens of commentaar die niet goed zijn afgesloten.');
   }
   const lead = /^\s*with\s+(recursive\s+)?/i.exec(code);
   const scoped = lead
