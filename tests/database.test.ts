@@ -141,3 +141,19 @@ test('de repository valideert zelf en slaat een ongeldige administratie niet op'
   assert.equal(stored.revision, 1);
   assert.deepEqual(sorted(stored.data), sorted(sample()));
 });
+
+test('een ongeldige opgeslagen administratie geeft een fout zonder de namen van posten', async () => {
+  const db = memoryDatabase();
+  const user = await userId(db, 'ann@example.nl');
+  const data = sample();
+  await saveLedger(db, user, 0, data);
+  const asset = data.assets[0];
+  // A bug that stored a broken row; the error goes to the Worker logs, so it may name the rule but not the user's data.
+  await db.batch([db.prepare('UPDATE assets SET color = ? WHERE user_id = ? AND id = ?').bind('geen kleur', user, asset.id)]);
+
+  const error = await loadLedger(db, user).then(() => assert.fail('het laden had moeten falen'), (failure: unknown) => failure);
+  assert.ok(error instanceof Error);
+  assert.match(error.message, /assetColor/);
+  assert.match(error.message, /assets\[0\]/);
+  assert.ok(!error.message.includes(asset.name), error.message);
+});
