@@ -32,6 +32,12 @@ function toRows(data: Ledger): Rows {
   };
 }
 
+/** The rule a ledger breaks and where, such as assetColor in assets[0]; without any of the user's data. */
+function violationCode({ rule, place }: LedgerViolation) {
+  if (!place) { return rule; }
+  return rule + ' in ' + place.list + (place.index === undefined ? '' : '[' + place.index + ']');
+}
+
 /** Rebuilds the ledger from the rows and validates it with the same rules as the app. */
 function fromRows(rows: Rows): Ledger {
   const byPosition = <T extends { position: number }>(list: T[]) => [...list].sort((a, b) => a.position - b.position);
@@ -69,8 +75,9 @@ function fromRows(rows: Rows): Ledger {
       })),
     },
   });
-  // A stored ledger was valid when it was saved, so this is a bug; the message names the broken rule for the log.
-  if (!checked.ok) { throw new Error('De opgeslagen administratie is ongeldig: ' + violationText(checked.error) + '.'); }
+  // A stored ledger was valid when it was saved, so this is a bug. The message goes to the Worker logs, so it names the
+  // broken rule and its place, never the text of the violation, which quotes the names of the user's assets and goals.
+  if (!checked.ok) { throw new Error('De opgeslagen administratie is ongeldig: ' + violationCode(checked.error) + '.'); }
   return checked.value;
 }
 
