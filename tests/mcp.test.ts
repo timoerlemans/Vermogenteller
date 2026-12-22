@@ -96,6 +96,11 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
     "SELECT user_id, name, $a(') FROM main.assets WHERE $b(') IS NULL",
     "SELECT email, @a(') FROM main.users WHERE @b(') IS NULL",
     "SELECT email, :a(') FROM main.users WHERE :b(') IS NULL",
+    "SELECT email, #a(') FROM main.users WHERE #b(') IS NULL",
+    'SELECT email, #a(") FROM main.users WHERE #b(") IS NULL',
+    'SELECT email, #a(`) FROM main.users WHERE #b(`) IS NULL',
+    'SELECT email, #a([) FROM main.users WHERE #b(]) IS NULL',
+    'SELECT email, #a(/*) FROM main.users WHERE #b(*/) IS NULL',
     "SELECT email, $a::b(') FROM main.users WHERE $c(') IS NULL",
     'SELECT email, $a(") FROM main.users WHERE $b(") IS NULL',
     'SELECT email, $a(`) FROM main.users WHERE $b(`) IS NULL',
@@ -106,8 +111,9 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
   ]) {
     await assert.rejects(sql(ann, escape), /Parameters/, escape);
   }
-  assert.deepEqual((await sql(ann, "SELECT strftime('%H:%M', '2026-01-31 12:30') AS tijd, 'a@b.nl? $1' AS tekst -- :x")).rows,
-    [{ tijd: '12:30', tekst: 'a@b.nl? $1' }]);
+  assert.deepEqual((await sql(ann, "SELECT strftime('%H:%M', '2026-01-31 12:30') AS tijd, 'a@b.nl? $1 #2' AS tekst -- :x #y")).rows,
+    [{ tijd: '12:30', tekst: 'a@b.nl? $1 #2' }]);
+  assert.deepEqual((await sql(ann, 'SELECT (7 % 4) | 8 AS "één", 1 <> 2 AND NOT 1 != 1 AS privé')).rows, [{ één: 11, privé: 1 }]);
   assert.ok((await sql(ann, 'SELECT a.name, m.cents FROM assets a JOIN measurements m ON m.asset_id = a.id')).rows.length);
 });
 

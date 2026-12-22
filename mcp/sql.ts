@@ -12,15 +12,20 @@ export const maxResultBytes = 1_000_000;
 // SQLite also allows WITH before DELETE, INSERT, UPDATE and REPLACE; the remote D1 has no read-only mode.
 const writes = /\b(insert|update|delete|replace\s+into|drop|create|alter|attach|detach|pragma|vacuum|reindex|analyze|begin|commit|rollback|savepoint|release)\b/i;
 // A schema-qualified name such as main.assets or "main"."assets" would bypass the per-user CTEs below.
-const escapes = /(\b(main|temp|temporary)|#)\s*\.|\b(sqlite_dbpage|dbstat)\b/i;
+const escapes = /(\b(main|temp|temporary)|\u0001)\s*\.|\b(sqlite_dbpage|dbstat)\b/i;
+
+// SQLite reads $a(...), @a(...), :a(...) and #a(...) as one parameter, quotes included, where keywords() sees a string
+// start; that difference could hide main.assets. So code outside quotes may only use characters that both read alike:
+// anything else is refused. The quotes themselves pass here, since a check of its own reports the unclosed ones.
+const unknown = /[^\w \t\n\r\f.,()*+\-/%<>=!|&~'"`[\u0001\u0080-\uffff]/;
 
 /**
- * Keeps only the keywords, at the same positions: comments become spaces and quoted text becomes #.
+ * Keeps only the keywords, at the same positions: comments become spaces and quoted text becomes \u0001, which SQLite itself never accepts.
  * Quoted text still marks its place, so "main".assets is caught as a schema-qualified name.
  */
 function keywords(query: string) {
   return query.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
-    match => (/^(--|\/\*)/.test(match) ? ' ' : '#').repeat(match.length));
+    match => (/^(--|\/\*)/.test(match) ? ' ' : '\u0001').repeat(match.length));
 }
 
 /** Whether every parenthesis in the code closes one that opened before it, and all of them close. */
@@ -86,10 +91,9 @@ export async function sql({ db, userId }: Account, text: string) {
   if (escapes.test(code)) {
     throw new Error('Gebruik tabelnamen zonder schema, zoals assets in plaats van main.assets.');
   }
-  // SQLite reads $a(...) as one parameter, quotes included, where keywords() sees a string start; that difference could
-  // hide main.assets from the check above. The tool binds no values, so no parameter has a use here.
-  if (/[$@:?]/.test(code)) {
-    throw new Error('Parameters zoals $naam, @naam, :naam en ? zijn niet toegestaan. Zet waarden direct in de query.');
+  const refused = unknown.exec(code);
+  if (refused) {
+    throw new Error(`Het teken ${refused[0]} is buiten aanhalingstekens niet toegestaan. Parameters werken niet; zet waarden direct in de query.`);
   }
   // The query goes inside a subquery below; a parenthesis too many would close it early, and what follows would read
   // the real tables outside the scope of this user. An unclosed string or comment could likewise swallow the end.
