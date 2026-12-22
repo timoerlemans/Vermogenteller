@@ -24,7 +24,9 @@ function request(method: string, jwt?: string, body?: unknown, host = 'https://g
     method, headers: jwt ? { 'Cf-Access-Jwt-Assertion': jwt } : {}, body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({ DB: memoryDatabase(), ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ...extra });
+const env = (extra: Partial<ApiEnv> = {}): ApiEnv => ({
+  DB: memoryDatabase(), SAVE_LIMITER: { limit: async () => ({ success: true }) }, ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: aud, ...extra,
+});
 /** The id of the ledger of the user behind this token, as the app reads it when it loads. */
 async function ledgerOf(settings: ApiEnv, jwt: string): Promise<string> {
   return (await (await api(request('GET', jwt), settings, keys)).json()).ledger;
@@ -175,6 +177,26 @@ test('de API weigert conflicten, ongeldige gegevens en onbekende verzoeken', asy
   assert.equal((await api(request('GET'), settings, keys)).status, 401);
   assert.equal((await api(request('DELETE', jwt), settings, keys)).status, 405);
   assert.equal((await api(new Request('https://geld.example.nl/api/iets'), settings, keys)).status, 404);
+});
+
+test('de API begrenst het aantal opslagen per gebruiker en slaat daarboven niets op', async () => {
+  const counts = new Map<string, number>();
+  const settings = env({ SAVE_LIMITER: { limit: async ({ key }) => {
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return { success: counts.get(key)! <= 1 };
+  } } });
+  const ann = await token();
+  const bob = await token({ email: 'bob@example.nl' });
+  const ledger = await ledgerOf(settings, ann);
+  const save = (jwt: string, id: string, expected: number) => api(request('PUT', jwt, { ledger: id, expected, data: sample() }), settings, keys);
+  assert.equal((await save(ann, ledger, 0)).status, 200);
+  const refused = await save(ann, ledger, 1);
+  assert.equal(refused.status, 429);
+  assert.match((await refused.json()).error, /Er is niets opgeslagen/);
+  // Loading does not count, and another user has a limit of their own.
+  assert.equal((await (await api(request('GET', ann), settings, keys)).json()).revision, 1);
+  assert.equal((await save(bob, await ledgerOf(settings, bob), 0)).status, 200);
+  assert.equal(counts.size, 2);
 });
 
 test('een opslag voor de administratie van een ander account wordt geweigerd, ook bij dezelfde revisie', async () => {

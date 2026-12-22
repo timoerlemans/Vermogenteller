@@ -86,6 +86,11 @@ export async function sql({ db, userId }: Account, text: string) {
   if (escapes.test(code)) {
     throw new Error('Gebruik tabelnamen zonder schema, zoals assets in plaats van main.assets.');
   }
+  // SQLite reads $a(...) as one parameter, quotes included, where keywords() sees a string start; that difference could
+  // hide main.assets from the check above. The tool binds no values, so no parameter has a use here.
+  if (/[$@:?]/.test(code)) {
+    throw new Error('Parameters zoals $naam, @naam, :naam en ? zijn niet toegestaan. Zet waarden direct in de query.');
+  }
   // The query goes inside a subquery below; a parenthesis too many would close it early, and what follows would read
   // the real tables outside the scope of this user. An unclosed string or comment could likewise swallow the end.
   if (!balanced(code) || /['"`[]/.test(code) || /\/\*(?![\s\S]*\*\/)/.test(query)) {

@@ -54,7 +54,7 @@ test('ook de API-responses hebben beveiligingsheaders', async () => {
   const check = (response: Response) => {
     for (const [name, value] of Object.entries(securityHeaders)) { assert.equal(response.headers.get(name), value, name); }
   };
-  const env = { DB: memoryDatabase(), ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud' };
+  const env = { DB: memoryDatabase(), SAVE_LIMITER: { limit: async () => ({ success: true }) }, ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud' };
   check(await api(new Request('https://geld.example.nl/api/ledger'), env));
   check(await api(new Request('https://geld.example.nl/api/iets'), env));
   check(await api(new Request('https://geld.example.nl/api/ledger', { method: 'DELETE' }), env));

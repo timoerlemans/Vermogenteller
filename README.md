@@ -61,6 +61,8 @@ npx wrangler d1 execute DB --local --command "SELECT * FROM assets"
 3. Zet in het dashboard Cloudflare Access aan voor de Worker (bij **Settings → Domains & Routes** kan dat ook voor de `workers.dev`-URL) en beperk de policy tot de gewenste e-mailadressen. Zie [Inlogmethodes](#inlogmethodes) om in te loggen zonder Cloudflare-account.
 4. Zet in het dashboard onder **Settings → Variables and Secrets** van de Worker de variabelen `ACCESS_TEAM_DOMAIN` (bijvoorbeeld `jouwteam.cloudflareaccess.com`) en `ACCESS_AUD` (de Application Audience-tag van de Access-applicatie). Ze staan bewust niet in `wrangler.jsonc`; dankzij `keep_vars` blijven ze bij elke deploy staan. Zonder deze waarden weigert de API elk verzoek.
 
+De API staat per gebruiker ongeveer 60 opslagen per minuut toe (`ratelimits` in `wrangler.jsonc`). Cloudflare telt bij benadering en per locatie. Gebruikt een andere Worker in je account al `namespace_id` 1001, kies dan een ander nummer.
+
 ### Inlogmethodes
 
 Nieuwe Zero Trust-organisaties laten standaard alleen inloggen met een Cloudflare-account. Je gebruikers hebben dat niet nodig als je in Access andere inlogmethodes aanzet:
@@ -86,7 +88,7 @@ Laat de policy alleen de e-mailadressen toe die de app mogen gebruiken. Bij de e
 
 `mcp/server.ts` is een MCP-server voor Claude en andere MCP-clients, met de leestools `administratie`, `schema`, `vermogen`, `rendement` en `sql`, en, als je dat aanzet, de schrijftool `standen_toevoegen` (zie onder). Hij rekent met dezelfde functies als de app.
 
-Hij leest alleen de administratie van het e-mailadres in `VERMOGENTELLER_EMAIL`. Ook de tool `sql` ziet alleen de rijen van die gebruiker; tabelnamen met een schema, zoals `main.assets`, worden geweigerd. De database haalt voor `sql` hoogstens 501 rijen op. Het antwoord bevat maximaal 500 rijen en 1 MB, en `truncated` geeft aan of er rijen zijn weggelaten. Elke bron breekt een query af die langer dan 10 seconden duurt of meer dan 5 MB oplevert. Bij de lokale D1 draait de query daarvoor in een apart proces.
+Hij leest alleen de administratie van het e-mailadres in `VERMOGENTELLER_EMAIL`. Ook de tool `sql` ziet alleen de rijen van die gebruiker; tabelnamen met een schema, zoals `main.assets`, en parameters, zoals `$naam` of `?`, worden geweigerd. De database haalt voor `sql` hoogstens 501 rijen op. Het antwoord bevat maximaal 500 rijen en 1 MB, en `truncated` geeft aan of er rijen zijn weggelaten. Elke bron breekt een query af die langer dan 10 seconden duurt of meer dan 5 MB oplevert. Bij de lokale D1 draait de query daarvoor in een apart proces.
 
 - Zonder extra instellingen leest hij de lokale D1 van `wrangler dev`.
 - Met `VERMOGENTELLER_DB=remote` leest hij de uitgerolde database via de ingelogde Wrangler (`npx wrangler login`).

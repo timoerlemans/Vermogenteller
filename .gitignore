@@ -1,7 +1,10 @@
 node_modules/
 dist/
 .wrangler/
-.dev.vars
+# Local settings and tokens, such as CLOUDFLARE_API_TOKEN for the MCP server.
+.dev.vars*
+.env*
+.mcp.json
 test-results/
 playwright-report/
 

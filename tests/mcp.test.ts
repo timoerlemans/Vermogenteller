@@ -91,6 +91,23 @@ test('de SQL-tool ziet alleen de gegevens van de eigen gebruiker', async () => {
   ]) {
     await assert.rejects(sql(ann, escape), /zonder schema/, escape);
   }
+  // SQLite reads $a(') as one parameter; read as the start of a string, it would hide the schema name from the check.
+  for (const escape of [
+    "SELECT user_id, name, $a(') FROM main.assets WHERE $b(') IS NULL",
+    "SELECT email, @a(') FROM main.users WHERE @b(') IS NULL",
+    "SELECT email, :a(') FROM main.users WHERE :b(') IS NULL",
+    "SELECT email, $a::b(') FROM main.users WHERE $c(') IS NULL",
+    'SELECT email, $a(") FROM main.users WHERE $b(") IS NULL',
+    'SELECT email, $a(`) FROM main.users WHERE $b(`) IS NULL',
+    'SELECT email, $a([) FROM main.users WHERE $b(]) IS NULL',
+    'SELECT email, $a(/*) FROM main.users WHERE $b(*/) IS NULL',
+    'SELECT email FROM users WHERE id = ?',
+    'SELECT email FROM users WHERE id = ?1',
+  ]) {
+    await assert.rejects(sql(ann, escape), /Parameters/, escape);
+  }
+  assert.deepEqual((await sql(ann, "SELECT strftime('%H:%M', '2026-01-31 12:30') AS tijd, 'a@b.nl? $1' AS tekst -- :x")).rows,
+    [{ tijd: '12:30', tekst: 'a@b.nl? $1' }]);
   assert.ok((await sql(ann, 'SELECT a.name, m.cents FROM assets a JOIN measurements m ON m.asset_id = a.id')).rows.length);
 });
 

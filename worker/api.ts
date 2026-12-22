@@ -70,6 +70,10 @@ export async function api(request: Request, env: ApiEnv, keys?: JWTVerifyGetKey)
   // The ledger id ties an open tab to the account it loaded; a tab that is logged in as someone else since may not save.
   if (request.method === 'GET') { return json({ ...await loadLedger(env.DB, user), email, ledger: user } satisfies LoadResponse); }
 
+  // Every save rewrites the whole ledger, so one account may not keep the database busy; refused before reading the body.
+  const { success } = await env.SAVE_LIMITER.limit({ key: user });
+  if (!success) { return failure(429, 'Je slaat te vaak achter elkaar op. Er is niets opgeslagen. Wacht een minuut en probeer het opnieuw.'); }
+
   const tooLarge = () => failure(413, 'De administratie is te groot om op te slaan.');
   // A quick refusal of an announced size; the count while reading is the real limit, also for a missing or wrong length.
   if (Number(request.headers.get('Content-Length') ?? 0) > maxSaveBytes) { return tooLarge(); }
