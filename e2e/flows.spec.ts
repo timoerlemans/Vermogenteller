@@ -20,6 +20,24 @@ test('een nieuwe stand blijft na herladen bewaard', async ({ page, request }) =>
   expect(balances.sort((a, b) => a - b)).toEqual([100_000, 125_000]);
 });
 
+test('met nul rendement telt het hele verschil als inleg, en de volgende keer weer', async ({ page, request }) => {
+  await seed(request, savings());
+  await page.goto('/#bijwerken');
+  const card = page.locator('article.entry-card', { has: page.getByRole('heading', { name: 'Testrekening' }) });
+  await page.getByLabel('Peildatum bijwerken').fill('2026-02-28');
+  await card.getByRole('textbox', { name: 'Saldo op de peildatum' }).fill('1250');
+  await card.getByRole('combobox', { name: 'Netto-inleg' }).selectOption('difference');
+  await expect(card.getByText('telt als inleg: € 250,00.')).toBeVisible();
+  await expect(card.getByText('Rendement € 0,00')).toBeVisible();
+  await page.getByRole('button', { name: 'Standen opslaan' }).click();
+  await expect(page.getByText('Standen opgeslagen.')).toBeVisible();
+  expect((await stored(request)).contributions).toEqual([{ assetId: 'spaar', from: '2026-01-31', to: '2026-02-28', cents: 25_000 }]);
+
+  await page.goto('/#bijwerken');
+  await page.getByLabel('Peildatum bijwerken').fill('2026-03-31');
+  await expect(card.getByRole('combobox', { name: 'Netto-inleg' })).toHaveValue('difference');
+});
+
 test('een versleutelde back-up wordt na het herstelvoorstel teruggezet', async ({ page, request }, testInfo) => {
   await seed(request, savings());
   const password = 'fictief-wachtwoord-123';

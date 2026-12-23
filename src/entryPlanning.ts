@@ -19,17 +19,30 @@ function initialContribution(saved?: number): ContributionDraft {
   return { mode: 'amount', amount: inputCents(saved) };
 }
 
+/** The balance of an asset on exactly this date. */
+function balanceOn(data: Ledger, assetId: string, date: string) {
+  return history(data, assetId).find(row => row.date === date)?.cents;
+}
+
+/**
+ * The contribution of the previous period, and whether it was the whole change in value. A period in which nothing
+ * changed does not tell, so then the period before it decides; otherwise one quiet month would drop the choice.
+ */
 function lastContribution(data: Ledger, assetId: string, date: string) {
-  return data.contributions.filter(row => row.assetId === assetId && row.to < date)
-    .sort((a, b) => a.to.localeCompare(b.to)).at(-1)?.cents;
+  const periods = data.contributions.filter(row => row.assetId === assetId && row.to < date)
+    .sort((a, b) => a.to.localeCompare(b.to))
+    .map(row => ({ cents: row.cents, change: balanceOn(data, assetId, row.to)! - balanceOn(data, assetId, row.from)! }));
+  const telling = periods.findLast(row => row.cents !== 0 || row.change !== 0);
+  return { cents: periods.at(-1)?.cents, difference: telling !== undefined && telling.cents === telling.change };
 }
 
 /** The contribution used while the user has not chosen one, and whether it was proposed from the previous period. */
-function defaultContribution(data: Ledger, asset: Asset, date: string, unsaved: boolean, defaults: ContributionDefaults) {
+function defaultContribution(data: Ledger, asset: Asset, date: string, unsaved: boolean, defaults: ContributionDefaults, difference?: number) {
   if (!unsaved) { return { cents: undefined, suggested: false }; }
   if (defaults.calculated !== undefined) { return { cents: defaults.calculated, suggested: false, calculated: true }; }
-  const suggestion = defaults.suggest ? lastContribution(data, asset.id, date) : undefined;
-  if (suggestion !== undefined) { return { cents: suggestion, suggested: true }; }
+  const last = defaults.suggest ? lastContribution(data, asset.id, date) : undefined;
+  if (last?.difference && defaults.automatic) { return { cents: difference, suggested: true, mode: 'difference' as const }; }
+  if (last?.cents !== undefined) { return { cents: last.cents, suggested: true }; }
   return { cents: defaults.automatic && defaults.newBalance ? 0 : undefined, suggested: false };
 }
 
@@ -43,17 +56,22 @@ function planContribution(data: Ledger, asset: Asset, date: string, input?: Cont
   // A zero contribution on a debt would count every repayment as return, so debts are never automatic.
   const automatic = defaults.automatic === true && !isDebt(asset.kind);
   const unsaved = !entry.split && entry.saved === undefined;
-  const fallback = defaultContribution(data, asset, date, unsaved, { ...defaults, automatic });
+  // The whole change in value since the start of the contribution period, which for a split is not always the previous balance.
+  const start = balanceOn(data, asset.id, entry.from);
+  const difference = defaults.balance !== undefined && start !== undefined ? defaults.balance - start : undefined;
+  const fallback = defaultContribution(data, asset, date, unsaved, { ...defaults, automatic }, difference);
 
   function read(): Result<number | null | undefined, MoneyProblem> {
     if (!input) { return ok(fallback.cents); }
     if (input.mode === 'unknown') { return ok(null); }
+    // Without a balance there is no difference yet; the missing balance has an error of its own.
+    if (input.mode === 'difference') { return ok(difference); }
     return input.mode === 'zero' ? ok(0) : parseCents(input.amount);
   }
 
-  const draft = input ?? initialContribution(entry.saved ?? fallback.cents);
+  const draft: ContributionDraft = input ?? ('mode' in fallback ? { mode: 'difference', amount: '' } : initialContribution(entry.saved ?? fallback.cents));
   const labels = { ...(!input && fallback.suggested ? { suggested: true } : {}), ...(!input && 'calculated' in fallback ? { calculated: true } : {}),
-    ...(automatic ? { automatic } : {}) };
+    ...(automatic ? { automatic } : {}), ...(draft.mode === 'difference' && difference !== undefined ? { difference } : {}) };
   if (!entry.split) { return { field: { kind: 'input', draft, ...labels }, read }; }
 
   const { from, to, cents, preview } = entry.split;
@@ -94,11 +112,11 @@ export function planUpdate(data: Ledger, date: string, drafts: Record<string, En
     const draft = Object.hasOwn(drafts, asset.id) ? drafts[asset.id] : undefined;
     const proposal = loanProposal(asset, points, date);
     const balance = draft?.balance ?? (existing ? inputCents(existing.cents) : proposal ? inputCents(proposal.cents) : '');
-    const contribution = planContribution(data, asset, date, draft?.contribution,
-      { suggest: true, automatic: true, newBalance: !existing, ...(proposal ? { calculated: proposal.paid } : {}) });
-    const field = contribution.field;
     const parsed = balance.trim() ? parseCents(balance) : undefined;
     const cents = parsed?.ok ? parsed.value : undefined;
+    const contribution = planContribution(data, asset, date, draft?.contribution,
+      { suggest: true, automatic: true, newBalance: !existing, balance: cents, ...(proposal ? { calculated: proposal.paid } : {}) });
+    const field = contribution.field;
     const typed = draft?.contribution;
     // A contribution without a balance cannot be saved; the field shows this once it is left or the form is submitted.
     const balanceError = parsed ? fieldText(parsed.ok ? undefined : parsed.error)
