@@ -46,11 +46,16 @@ export function ContributionField({ field, error, debt = false, onChange }: {
     {split && <p className="field-note">De totale inleg van {dateLabel(split.from)} t/m {dateLabel(split.to)} is {euros(split.cents)}. Vul in welk deel vóór of op deze peildatum viel.</p>}
     <label className="field">{label}<select aria-label={label} value={draft.mode} {...choice.describe}
       onChange={event => { choice.onLeave(); onChange({ ...draft, mode: event.target.value as ContributionDraft['mode'] }); }}>
-      <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option><option value="amount">Bedrag invoeren</option>
+      <option value="unknown">Weet ik niet</option><option value="zero">{field.automatic ? 'Bereken rendement automatisch' : '€ 0'}</option>
+      {field.automatic && <option value="difference">Alles is inleg of opname (€ 0 rendement)</option>}
+      <option value="amount">Bedrag invoeren</option>
     </select>{choice.message}</label>
     {typed && <Amount label={'Bedrag ' + label.toLowerCase()} value={draft.amount} onChange={amount => onChange({ ...draft, amount })} required
       calculated={field.calculated} error={error ?? split?.error} />}
-    <p className="field-note">{debt ? 'Wat je in deze periode hebt betaald. Daalt de schuld minder, dan is het verschil rente.'
+    <p className="field-note">{draft.mode === 'difference'
+      ? 'Het hele verschil met de ' + (split ? 'stand van ' + dateLabel(split.from) : 'vorige stand') + ' telt als '
+        + (field.difference ? (field.difference < 0 ? 'opname' : 'inleg') + ': ' + euros(Math.abs(field.difference)) + '.' : 'inleg of opname.')
+      : debt ? 'Wat je in deze periode hebt betaald. Daalt de schuld minder, dan is het verschil rente.'
       : 'Ingelegd min opgenomen. Een negatief bedrag betekent dat je meer hebt opgenomen.'}
       {field.suggested && ' Voorgesteld op basis van de vorige periode.'}
       {field.calculated && ' Berekend uit het maandbedrag.'}</p>

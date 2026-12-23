@@ -183,6 +183,60 @@ test('Bijwerken stelt een vorige inleg van nul voor', () => {
   assert.deepEqual([fund.flow, fund.gain], [0, 10_000]);
 });
 
+test('Bijwerken telt met nul rendement het hele verschil als inleg of opname', () => {
+  const data = withPeriod(90_000);
+  const difference = { mode: 'difference' as const, amount: '' };
+  const up = planUpdate(data, '2026-04-30', { cash: { balance: '1250', contribution: difference }, fund: { balance: '2900', contribution: difference } });
+  const cash = rowOf(up, 'cash')!;
+  assert.deepEqual(cash.contribution, { kind: 'input', draft: difference, automatic: true, difference: 25_000 });
+  assert.deepEqual([cash.flow, cash.gain], [25_000, 0]);
+  assert.deepEqual([rowOf(up, 'fund')!.flow, rowOf(up, 'fund')!.gain], [-10_000, 0]);
+  assert.deepEqual([up.totals.contribution, up.totals.gain], [15_000, 0]);
+  const saved = up.apply();
+  assert.deepEqual(saved.contributions.filter(row => row.to === '2026-04-30').map(row => [row.assetId, row.cents]).sort(),
+    [['cash', 25_000], ['fund', -10_000]]);
+  // Correcting a balance that is already saved replaces its contribution.
+  const corrected = planUpdate(saved, '2026-04-30', { cash: { balance: '1300', contribution: difference } }).apply();
+  assert.deepEqual(corrected.contributions.filter(row => row.assetId === 'cash').map(row => row.cents), [30_000]);
+});
+
+test('Bijwerken vraagt bij nul rendement om een geldig saldo', () => {
+  const difference = { mode: 'difference' as const, amount: '' };
+  const empty = planUpdate(withPeriod(90_000), '2026-04-30', { cash: { contribution: difference } });
+  assert.deepEqual(rowOf(empty, 'cash')!.contribution, { kind: 'input', draft: difference, automatic: true });
+  assert.throws(() => empty.apply(), /Vul ook het saldo in voor Spaarrekening/);
+  const invalid = planUpdate(withPeriod(90_000), '2026-04-30', { cash: { balance: '12,5,0', contribution: difference } });
+  assert.throws(() => invalid.apply(), /Controleer het saldo van Spaarrekening/);
+});
+
+test('Bijwerken stelt nul rendement opnieuw voor, ook na een periode zonder verschil', () => {
+  const start = unwrap(addAsset(blank(), { id: 'cash', name: 'Spaarrekening', kind: 'savings' }, firstDate, 100_000));
+  const moved = unwrap(applyRound(start, splitDate, [{ assetId: 'cash', cents: 120_000, contribution: 20_000 }]));
+  const quiet = planUpdate(moved, lastDate, { cash: { balance: '1200' } }).apply();
+  assert.equal(quiet.contributions.at(-1)?.cents, 0);
+  for (const data of [moved, quiet]) {
+    const plan = planUpdate(data, '2026-04-30', { cash: { balance: '900' } });
+    const cash = rowOf(plan, 'cash')!;
+    assert.deepEqual(cash.contribution,
+      { kind: 'input', draft: { mode: 'difference', amount: '' }, suggested: true, automatic: true, difference: -30_000 });
+    assert.equal(cash.gain, 0);
+    assert.equal(plan.apply().contributions.at(-1)?.cents, -30_000);
+  }
+  // Without a new balance the proposal saves nothing.
+  assert.throws(() => planUpdate(moved, lastDate, {}).apply(), /minstens één/);
+});
+
+test('Bijwerken rekent nul rendement bij een splitsing vanaf het begin van de inlegperiode', () => {
+  const data = withPeriod(90_000);
+  const between = planUpdate(data, '2026-02-10', { fund: { balance: '2200' } }).apply();
+  const plan = planUpdate(between, splitDate, { fund: { balance: '2500', contribution: { mode: 'difference', amount: '' } } });
+  const field = rowOf(plan, 'fund')!.contribution;
+  assert.ok(field.kind === 'input');
+  assert.deepEqual([field.difference, field.split?.remaining], [50_000, 40_000]);
+  assert.deepEqual(plan.apply().contributions.map(row => [row.from, row.to, row.cents]),
+    [[firstDate, splitDate, 50_000], [splitDate, lastDate, 40_000]]);
+});
+
 test('Bijwerken berekent het rendement van een schuld niet automatisch', () => {
   const data = unwrap(addAsset(withPeriod(90_000), { id: 'loan', name: 'Hypotheek', kind: 'mortgage' }, firstDate, 50_000));
   const plan = planUpdate(data, '2026-04-30', { loan: { balance: '490' } });

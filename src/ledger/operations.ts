@@ -155,6 +155,8 @@ export function contributionEntry(data: Ledger, asset: Asset, date: string) {
   if (aggregate) { return { kind: 'aggregate', from: aggregate.from } as const; }
   return {
     kind: 'input',
+    /** The start of the period the contribution counts for. */
+    from: covering?.from ?? previous.date,
     saved: ending?.cents,
     split: covering && {
       from: covering.from,
