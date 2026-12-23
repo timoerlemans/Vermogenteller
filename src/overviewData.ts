@@ -63,23 +63,13 @@ function percent(part: number, whole: number) {
   return Math.round(part / whole * 1000) / 10;
 }
 
+/**
+ * The highest balance of each debt up to the date, added together. The peaks may lie on different dates, so what was
+ * repaid on one debt before another was added still counts as repaid.
+ */
 function peakDebtThrough(data: Ledger, assetIds: readonly string[], date: string) {
-  const changes = new Map<string, number>();
-  for (const id of assetIds) {
-    let previous = 0;
-    for (const point of history(data, id)) {
-      if (point.date > date) { break; }
-      changes.set(point.date, (changes.get(point.date) ?? 0) + point.cents - previous);
-      previous = point.cents;
-    }
-  }
-  let debt = 0;
-  let peak = 0;
-  for (const day of [...changes.keys()].sort()) {
-    debt += changes.get(day)!;
-    peak = Math.max(peak, debt);
-  }
-  return peak;
+  return assetIds.reduce((total, id) => total + history(data, id)
+    .reduce((peak, point) => point.date <= date ? Math.max(peak, point.cents) : peak, 0), 0);
 }
 
 /** The first balance date of the posts of the given kinds, up to the given date. */

@@ -354,7 +354,7 @@ export function Overview({ data, date, setDate, max, start, update, settings, as
               {goal.pct !== null && <>
                 <progress max={100} value={goal.pct} aria-label={'Aflosvoortgang van ' + goal.name}>{goal.pct}%</progress>
                 <div className="goal-meta"><b>{euros(goal.repaid ?? 0)} afgelost ({decimal(goal.pct)}%)</b>
-                  <span>Hoogste schuldstand {euros(goal.peak)}</span></div>
+                  <span>{goal.assetNames.length > 1 ? 'Hoogste schuldstanden samen' : 'Hoogste schuldstand'} {euros(goal.peak)}</span></div>
               </>}</>
             : <><p className="goal-balance"><strong>{euros(goal.value)}</strong> van {euros(goal.cents)}</p>
               <progress max={100} value={goal.bar} aria-label={'Voortgang van ' + goal.name}>{goal.pct}%</progress>

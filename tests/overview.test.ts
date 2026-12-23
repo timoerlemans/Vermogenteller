@@ -113,15 +113,26 @@ test('een schuldenvrij doel toont het openstaande bedrag op de gekozen peildatum
   }
 });
 
-test('schuldvoortgang gebruikt de gezamenlijke historische piek tot de peildatum, ook buiten de grafiekperiode', () => {
+test('schuldvoortgang telt de hoogste stand van iedere schuld tot de peildatum op, ook buiten de grafiekperiode', () => {
   const start = unwrap(addAsset(blank(), { id: 'loan', name: 'Lening', kind: 'debt' }, '2025-01-01', 10_000));
   const both = unwrap(addAsset(start, { id: 'mortgage', name: 'Hypotheek', kind: 'mortgage' }, '2025-01-01', 5_000));
   const peak = unwrap(applyRound(both, '2025-02-01', [{ assetId: 'loan', cents: 1_000 }, { assetId: 'mortgage', cents: 19_000 }]));
   const repaid = unwrap(applyRound(peak, '2026-01-01', [{ assetId: 'loan', cents: 0 }, { assetId: 'mortgage', cents: 5_000 }]));
   const data = unwrap(applyRound(repaid, '2026-02-01', [{ assetId: 'mortgage', cents: 30_000 }]));
   data.preferences.goals = [{ id: 'debt-free', name: 'Schuldenvrij', cents: 0, assetIds: ['loan', 'mortgage'] }];
-  assert.equal(overview(data, '2026-01-15', 3, '').goals[0].pct, 75);
-  assert.equal(overview(data, '2026-02-15', 3, '').goals[0].pct, 0);
+  assert.equal(overview(data, '2026-01-15', 3, '').goals[0].pct, 82.8);
+  assert.equal(overview(data, '2026-02-15', 3, '').goals[0].pct, 25);
+});
+
+test('een later toegevoegd hypotheekdeel laat de eerdere aflossing op het eerste deel meetellen', () => {
+  const start = unwrap(addAsset(blank(), { id: 'part-1', name: 'Hypotheek deel 1', kind: 'mortgage' }, '2018-01-31', 20_000_000));
+  const lower = unwrap(applyRound(start, '2025-01-31', [{ assetId: 'part-1', cents: 15_000_000 }]));
+  const both = unwrap(addAsset(lower, { id: 'part-2', name: 'Hypotheek deel 2', kind: 'mortgage' }, '2025-02-28', 5_000_000));
+  const data = unwrap(applyRound(both, '2026-01-31', [{ assetId: 'part-1', cents: 14_000_000 }, { assetId: 'part-2', cents: 4_500_000 }]));
+  data.preferences.goals = [{ id: 'debt-free', name: 'Hypotheekvrij', cents: 0, assetIds: ['part-1', 'part-2'] }];
+  const goal = overview(data, '2026-01-31', 3, '').goals[0];
+  assert.ok(goal.kind === 'debt-free');
+  assert.deepEqual([goal.peak, goal.remaining, goal.repaid, goal.pct], [25_000_000, 18_500_000, 6_500_000, 26]);
 });
 
 test('de voortgang van een schuldenvrij doel bereikt pas 100 procent bij een nulstand', () => {
