@@ -6,7 +6,7 @@ Een Nederlandstalige webapp om je bezittingen, schulden en vermogensdoel te volg
 
 ## Lokaal gebruiken
 
-Met Node.js 22.18 of hoger. De app draait als Cloudflare Worker met een D1-database. Lokaal simuleert Wrangler die database.
+Met Node.js 22.19 of hoger. De app draait als Cloudflare Worker met een D1-database. Lokaal simuleert Wrangler die database.
 
 ```sh
 npm ci

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { unwrap } from '../src/domain/result.ts';
 import { isDate, nextMeasurement } from '../src/domain/dates.ts';
 import { maxCents, parseCents } from '../src/domain/money.ts';
@@ -39,8 +39,8 @@ const turns = [['2026-12-31'], ['2026-01-31'], ['2026-01-30'], ['2024-01-31'], [
 // Dates are cheap to check, so more runs reach the rarer month ends.
 const dateRuns = { numRuns: 1000, examples: turns };
 
-test('een bedrag in centen komt via het invoerveld ongewijzigd terug', () => {
-  fc.assert(fc.property(cents, value => {
+test('een bedrag in centen komt via het invoerveld ongewijzigd terug', async () => {
+  await fc.assert(fc.property(cents, value => {
     assert.equal(unwrap(parseCents(inputCents(value))), value);
   }), { examples: [[0], [1], [-1], [99], [100_000_000_000_000], [-100_000_000_000_000]] });
 });
@@ -51,16 +51,16 @@ test('een bedrag buiten het bereik wordt geweigerd', () => {
   }
 });
 
-test('een bedrag zoals de app het toont, wordt bij plakken als hetzelfde bedrag gelezen', () => {
+test('een bedrag zoals de app het toont, wordt bij plakken als hetzelfde bedrag gelezen', async () => {
   // A fixed example, so a wrong format that parseCents happens to accept still fails.
   assert.equal(euros(-123_456_789).replace(/\s/g, ' '), '€ -1.234.567,89');
-  fc.assert(fc.property(cents, value => {
+  await fc.assert(fc.property(cents, value => {
     assert.equal(unwrap(parseCents(euros(value))), value);
   }), { examples: [[0], [-1], [123_456_789], [-100_000_000_000_000]] });
 });
 
-test('de volgende maandelijkse peildatum is een geldige datum in de maand erna, op dezelfde dag of het maandeinde', () => {
-  fc.assert(fc.property(dates, date => {
+test('de volgende maandelijkse peildatum is een geldige datum in de maand erna, op dezelfde dag of het maandeinde', async () => {
+  await fc.assert(fc.property(dates, date => {
     const next = nextMeasurement(date, 'month');
     assert.ok(isDate(next), next);
     assert.ok(next > date);
@@ -70,8 +70,8 @@ test('de volgende maandelijkse peildatum is een geldige datum in de maand erna, 
   }), dateRuns);
 });
 
-test('de volgende wekelijkse peildatum is een geldige datum precies zeven dagen later', () => {
-  fc.assert(fc.property(dates, date => {
+test('de volgende wekelijkse peildatum is een geldige datum precies zeven dagen later', async () => {
+  await fc.assert(fc.property(dates, date => {
     const next = nextMeasurement(date, 'week');
     assert.ok(isDate(next), next);
     assert.equal(Date.parse(next) - Date.parse(date), 7 * day);
